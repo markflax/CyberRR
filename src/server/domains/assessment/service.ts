@@ -708,3 +708,99 @@ export async function listApprovals(ctx: RequestContext, status: "PENDING" | "DE
     }),
   }));
 }
+
+/** Assessments are listed from this many records at most; a returned assessment is current only if no later version exists. */
+const MY_ASSESSMENT_SCAN = 200;
+
+/**
+ * Assessments the caller is working on or waiting for: drafts, assessments awaiting approval,
+ * and the latest assessment of a risk that was returned. Approved and superseded assessments
+ * are history and are not listed. Risks the caller cannot see, and archived risks, are left out.
+ */
+export async function listMyAssessments(ctx: RequestContext, limit: number) {
+  requirePermission(ctx, "risk.view");
+  const rows = await getDb().riskAssessment.findMany({
+    where: {
+      organizationId: ctx.organizationId,
+      assessorId: ctx.userId,
+      AND: [
+        { risk: { AND: [riskVisibilityWhere(ctx), { isArchived: false }] } },
+        { OR: [{ status: { in: ["DRAFT", "SUBMITTED"] } }, { status: "REJECTED", risk: { assessmentState: "RETURNED" } }] },
+      ],
+    },
+    orderBy: { updatedAt: "desc" },
+    take: MY_ASSESSMENT_SCAN,
+    select: {
+      id: true,
+      status: true,
+      version: true,
+      wizardStep: true,
+      updatedAt: true,
+      submittedAt: true,
+      risk: {
+        select: {
+          riskNumber: true,
+          title: true,
+          assessments: { select: { version: true }, orderBy: { version: "desc" }, take: 1 },
+        },
+      },
+    },
+  });
+  const current = rows.filter((a) => a.status !== "REJECTED" || a.risk.assessments[0]?.version === a.version);
+  return {
+    total: current.length,
+    rows: current.slice(0, limit).map(({ risk, ...a }) => ({ ...a, risk: { riskNumber: risk.riskNumber, title: risk.title } })),
+  };
+}
+
+/** Approval requests waiting on a decision, checked against the same rule the approvals page and the decision itself use. */
+const MY_APPROVAL_SCAN = 500;
+
+/**
+ * Pending approvals that the caller may decide now, and pending approvals that the caller
+ * submitted. A request the caller is barred from deciding (segregation of duties, or an approver
+ * of the wrong authority) is not listed as theirs to decide.
+ */
+export async function listMyApprovals(ctx: RequestContext, limit: number) {
+  requirePermission(ctx, "risk.view");
+  const pending = await getDb().approvalRequest.findMany({
+    where: { organizationId: ctx.organizationId, status: "PENDING", risk: riskVisibilityWhere(ctx) },
+    orderBy: { requestedAt: "asc" },
+    take: MY_APPROVAL_SCAN + 1,
+    select: {
+      id: true,
+      requestedAt: true,
+      requestedById: true,
+      requestedBy: { select: { name: true } },
+      risk: { select: { riskNumber: true, title: true, ownerId: true } },
+      assessment: {
+        select: {
+          version: true,
+          assessorId: true,
+          submittedById: true,
+          residualRating: true,
+          residualScore: true,
+          appetiteStatus: true,
+        },
+      },
+    },
+  });
+  const truncated = pending.length > MY_APPROVAL_SCAN;
+  const scanned = pending.slice(0, MY_APPROVAL_SCAN);
+  const toDecide = scanned.filter(
+    (row) =>
+      approvalBlocker(ctx, {
+        assessorId: row.assessment.assessorId,
+        submittedById: row.assessment.submittedById,
+        riskOwnerId: row.risk.ownerId,
+        residualRating: row.assessment.residualRating,
+        appetiteStatus: row.assessment.appetiteStatus,
+      }) === null,
+  );
+  const submitted = scanned.filter((row) => row.requestedById === ctx.userId);
+  return {
+    truncated,
+    toDecide: { total: toDecide.length, rows: toDecide.slice(0, limit) },
+    submitted: { total: submitted.length, rows: submitted.slice(0, limit) },
+  };
+}

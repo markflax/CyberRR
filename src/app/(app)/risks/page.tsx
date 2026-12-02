@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SavedViews } from "@/components/SavedViews";
 import { Alert, AppetiteBadge, EmptyState, PageHeader, RatingBadge, StatusBadge } from "@/components/ui";
 import { fmtDate, label, qs } from "@/lib/format";
 import { getContext } from "@/server/auth/session";
@@ -7,6 +8,8 @@ import { can } from "@/server/authz/authorize";
 import { AppError } from "@/server/errors";
 import { RATING_FILTERS, SORT_FIELDS } from "@/server/domains/risk/schemas";
 import { getRiskFormOptions, listRisks } from "@/server/domains/risk/service";
+import { currentViewQuery, sameQuery } from "@/server/domains/savedview/rules";
+import { listSavedViews } from "@/server/domains/savedview/service";
 import { LIFECYCLE_ORDER } from "@/server/domains/workflow/lifecycle";
 
 export const metadata: Metadata = { title: "Cyber Risk Register" };
@@ -63,7 +66,7 @@ export default async function RiskRegisterPage({ searchParams }: { searchParams:
     if (e instanceof AppError && e.code === "VALIDATION") error = "One of the filters in the address is not valid. Showing no results; clear the filters to continue.";
     else throw e;
   }
-  const options = await getRiskFormOptions(ctx);
+  const [options, savedViews] = await Promise.all([getRiskFormOptions(ctx), listSavedViews(ctx)]);
 
   const { page: _p, pageSize: _ps, sort: _s, dir: _d, ...filterParams } = params;
   const href = (overrides: Record<string, string | number | undefined>) => `/risks${qs({ ...params, ...overrides })}`;
@@ -78,6 +81,15 @@ export default async function RiskRegisterPage({ searchParams }: { searchParams:
     const { [key]: _removed, page: _pg, ...rest } = params;
     chips.push({ text, remove: `/risks${qs(rest)}` });
   }
+
+  const { page: _vp, pageSize: _vps, ...viewParams } = params;
+  const current = currentViewQuery(viewParams);
+  const viewItems = savedViews.map((v) => ({
+    id: v.id,
+    name: v.name,
+    href: v.query ? `/risks${qs(v.query)}` : null,
+    active: !!(v.query && current && sameQuery(v.query, current)),
+  }));
 
   const totalPages = result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1;
 
@@ -106,6 +118,8 @@ export default async function RiskRegisterPage({ searchParams }: { searchParams:
           </>
         }
       />
+
+      <SavedViews views={viewItems} currentQuery={viewParams} canSave={!error} />
 
       <form method="get" action="/risks" className="panel mb-3 grid grid-cols-2 gap-2 p-3 md:grid-cols-4 xl:grid-cols-8" aria-label="Filter risks">
         <div className="col-span-2">

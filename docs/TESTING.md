@@ -68,6 +68,34 @@ change they propose is a permitted transition.
   mark, unclosed quotes) and the row validator, including that the downloadable template imports
   cleanly.
 
+- `workspace.test.ts` (integration, saved views): save with a canonical query, audit event,
+  any role with register view can save and a role without it cannot; privacy (another person
+  and another organization cannot list, see or delete a view); duplicate names ignoring case
+  and simultaneous saves; invalid names and queries refused with nothing written; organization
+  or user in the input ignored; the 25-view limit; delete with audit and repeat delete refused;
+  a stored query that no longer validates listed as unusable; a view grants no access (a
+  Restricted risk stays hidden from a lower-cleared reader); a view gives the same register
+  result as the same address; database checks and the case-insensitive unique index.
+- `workspace.test.ts` (integration, My Workspace): permission; empty workspace; my risks by
+  owner, sponsor and risk manager, unassessed counted separately, outside appetite counted
+  under Accept, closed and archived left out, other organizations left out, limit with full
+  count; my assessments by state, the latest returned assessment only, other assessors and
+  organizations excluded; my approvals with segregation of duties (the CISO who assessed a risk
+  is not offered it), no offer to roles without approval authority, decided approvals dropped;
+  my treatments with due state against a supplied date, completed work offered only to someone
+  who may validate it and not to its owner or reporter, a Restricted risk hiding the treatment
+  from an owner below clearance, validated work dropped.
+- `saved-view.test.ts` (unit): name rules, canonical query (paging and unknown keys dropped,
+  default sort omitted, flags, stability, refusal of values the register refuses), comparison
+  of queries. `workspace.test.ts` (unit): due-state boundaries, party roles, assessment
+  grouping, and that every role that can view the register can use both features.
+
+**End-to-end** (`workspace.spec.ts`): a risk manager saves the register's filters and sort
+order, a duplicate name is refused, the view restores the same result from the unfiltered
+register, another user does not see it, it is deleted after confirmation, and the audit history
+shows both events; a risk owner's workspace lists their risks and opens one; a read-only user
+sees honest empty states; an approver's workspace shows the approvals section.
+
 **End-to-end** (`risk-workflow.spec.ts`)
 
 1. A risk manager creates a risk, assigns an owner and identifies it; an assessor completes the
@@ -94,9 +122,9 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 174 passed, 0 failed, 9 files |
-| Vitest, integration | 114 passed, 0 failed, 7 files |
-| Playwright with installed Chrome | 9 passed, 0 failed |
+| Vitest, unit | 205 passed, 0 failed, 11 files |
+| Vitest, integration | 147 passed, 0 failed, 8 files |
+| Playwright with installed Chrome | 13 passed, 0 failed |
 | `next build` | succeeded |
 
 The methodology change added `tests/unit/methodology.test.ts` (18 tests: band construction,
@@ -118,6 +146,12 @@ organization isolation; runtime-role privileges and migration-role constraints) 
 `tests/e2e/snapshots.spec.ts` (capture, read back, duplicate label refused, compare with the
 current register, audit entry; a read-only user is refused). The refusal tests for lower
 clearance temporarily grant a permission in the in-memory policy table and restore it.
+
+Saved views and My Workspace added `tests/unit/saved-view.test.ts` and `tests/unit/workspace.test.ts`
+(31 tests), `tests/integration/workspace.test.ts` (33 tests) and `tests/e2e/workspace.spec.ts`
+(4 tests); the counts above are from the run after the final code change, with `next build`
+also succeeding. During that work a browser run again stalled at sign-in (see below) until
+`.next` was deleted.
 
 Rerun these yourself; a recorded result is not a substitute.
 

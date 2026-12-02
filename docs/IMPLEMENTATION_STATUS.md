@@ -28,6 +28,8 @@ passed on the last run recorded in [TESTING.md](TESTING.md).
 | Import | CSV of risks: template, line-by-line check of every row, all-or-nothing import, file hash guard against changed or repeated files, imported risks Draft and unassessed, batch record and audit events |
 | Methodology and appetite change | propose a scoring change (labels, definitions, three thresholds) or an appetite statement (enterprise or per category); a different person approves or rejects (CISO only); activation supersedes the one in force; the preview of an appetite change is simulated and writes nothing; database checks on status, separation of duties and one active or pending per scope |
 | Position snapshots | on-demand capture of the dashboard figures and every non-archived risk, in one repeatable-read transaction with its audit event; append-only for the runtime role; list, detail, comparison of two snapshots or a snapshot with the current register; metrics compared only when computed with the same definitions; capture refused when the caller cannot see the whole register |
+| Saved views | a person saves the register's filters and sort order under a name (up to 25, unique ignoring case), applies it with one click, and deletes it; private to its owner; creating and deleting are audited; a stored view is validated again when read and applying it runs the register query under the caller's own access |
+| My Workspace | `/workspace`, open to every role that can view the register: my risks (owner, sponsor or risk manager; open risks only; unassessed and outside-appetite counts), my assessments (in progress, awaiting approval, returned), my approvals (waiting for my decision, using the approval rule including segregation of duties; submitted by me), my treatments (owned and unfinished with overdue and due-soon marking; completed work waiting for my validation, excluding work I own or reported); each list shows 25 rows and the full count; reads only through domain services |
 | Export | CSV of the filtered register; authorized, audited, formula-safe |
 | API | `GET /api/v1/health`, `/risks`, `/risks/export` |
 | User administration | add users, change roles, deactivate and reactivate; reason required; no self-change; authority re-checked inside the transaction; audited |
@@ -49,8 +51,7 @@ passed on the last run recorded in [TESTING.md](TESTING.md).
 | Item |
 |---|
 | Import from Excel or JSON |
-| Saved views; kanban and other register layouts |
-| My Workspace |
+| Kanban and other register layouts; shared or team views; a default view |
 | Command palette |
 | Scheduled snapshot capture; trend charts across more than two snapshots; snapshot figures on the executive dashboard |
 | Excel or PDF export |

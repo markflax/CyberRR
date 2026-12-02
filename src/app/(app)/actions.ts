@@ -23,6 +23,7 @@ import {
   proposeScoringChange,
 } from "@/server/domains/methodology/service";
 import { commitImport, dryRunImport } from "@/server/domains/risk/import";
+import { createSavedView, deleteSavedView } from "@/server/domains/savedview/service";
 import { captureSnapshot } from "@/server/domains/snapshot/service";
 import { assignOwner, closeRisk, createRisk, identifyRisk, reopenRisk, updateRisk } from "@/server/domains/risk/service";
 import { progressTreatment } from "@/server/domains/treatment/service";
@@ -192,6 +193,19 @@ export async function captureSnapshotAction(input: { label: string }) {
   const result = await run((ctx) => captureSnapshot(ctx, input));
   if (result.ok) revalidatePath("/snapshots");
   return result;
+}
+
+/** Saves the register's current filters and sort order as a view that only the caller can see. */
+export async function createSavedViewAction(input: { name: string; query: Record<string, string> }) {
+  const result = await run((ctx) => createSavedView(ctx, input));
+  if (result.ok) revalidatePath("/risks");
+  return result;
+}
+
+export async function deleteSavedViewAction(id: string) {
+  const result = await run((ctx) => deleteSavedView(ctx, id));
+  if (result.ok) revalidatePath("/risks");
+  return result.ok ? { ok: true as const, data: undefined } : result;
 }
 
 export async function progressTreatmentAction(treatmentId: string, riskNumber: string, input: Record<string, unknown>) {

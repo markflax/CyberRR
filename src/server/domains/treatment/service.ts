@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { recordAudit } from "@/server/audit/audit";
-import { RISK_ACCESS_SELECT, canOnRisk, canViewRisk, type RequestContext } from "@/server/authz/authorize";
+import type { Prisma } from "@/generated/prisma/client";
+import {
+  RISK_ACCESS_SELECT,
+  can,
+  canOnRisk,
+  canViewRisk,
+  requirePermission,
+  riskVisibilityWhere,
+  type RequestContext,
+} from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
 import { conflict, forbidden, notFound, validation, workflow } from "@/server/errors";
 import { WORKFLOW_VERSION, canTransition } from "@/server/domains/workflow/lifecycle";
@@ -158,4 +167,72 @@ export async function progressTreatment(ctx: RequestContext, treatmentId: string
     }
     return { id: treatment.id, status, riskNumber: risk.riskNumber, riskLifecycle: target ?? current.lifecycleStatus };
   });
+}
+
+const MY_TREATMENT_SELECT = {
+  id: true,
+  treatmentNumber: true,
+  strategy: true,
+  action: true,
+  status: true,
+  originalDueDate: true,
+  currentDueDate: true,
+  completedAt: true,
+  ownerId: true,
+  completedById: true,
+  owner: { select: { name: true } },
+  risk: { select: { ...RISK_ACCESS_SELECT, id: true, riskNumber: true, title: true, isArchived: true, lifecycleStatus: true } },
+} satisfies Prisma.RiskTreatmentSelect;
+
+const UNFINISHED: Prisma.RiskTreatmentWhereInput = { status: { in: ["PLANNED", "IN_PROGRESS", "COMPLETED_SELF_REPORTED"] } };
+
+/**
+ * The caller's treatment work: treatments they own that are not finished, and treatments whose
+ * completion was reported and now waits for a validator, when the caller may validate them.
+ * The validation list applies the same rule as the validation itself, so it never offers work
+ * the caller owns or reported complete. Treatments on risks the caller cannot see, and on
+ * archived risks, are left out.
+ */
+export async function listMyTreatments(ctx: RequestContext, limit: number, now: Date = new Date()) {
+  requirePermission(ctx, "risk.view");
+  const db = getDb();
+  const visible: Prisma.RiskTreatmentWhereInput = {
+    organizationId: ctx.organizationId,
+    risk: { AND: [riskVisibilityWhere(ctx), { isArchived: false }] },
+  };
+
+  const owned: Prisma.RiskTreatmentWhereInput = { AND: [visible, UNFINISHED, { ownerId: ctx.userId }] };
+  const overdue: Prisma.RiskTreatmentWhereInput = {
+    AND: [owned, { status: { in: ["PLANNED", "IN_PROGRESS"] } }, { currentDueDate: { lt: todayUtc(now) } }],
+  };
+  const ownedPromise = Promise.all([
+    db.riskTreatment.count({ where: owned }),
+    db.riskTreatment.count({ where: overdue }),
+    db.riskTreatment.findMany({ where: owned, select: MY_TREATMENT_SELECT, orderBy: [{ currentDueDate: "asc" }, { treatmentNumber: "asc" }], take: limit }),
+  ]);
+
+  const mayValidate = can(ctx, "risk.review");
+  const toValidate: Prisma.RiskTreatmentWhereInput = {
+    AND: [
+      visible,
+      { status: "COMPLETED_SELF_REPORTED" },
+      { ownerId: { not: ctx.userId } },
+      { OR: [{ completedById: null }, { completedById: { not: ctx.userId } }] },
+    ],
+  };
+  const validatePromise = mayValidate
+    ? Promise.all([
+        db.riskTreatment.count({ where: toValidate }),
+        db.riskTreatment.findMany({ where: toValidate, select: MY_TREATMENT_SELECT, orderBy: [{ completedAt: "asc" }, { treatmentNumber: "asc" }], take: limit }),
+      ])
+    : Promise.resolve([0, []] as const);
+
+  const [[ownedTotal, ownedOverdue, ownedRows], [validateTotal, validateRows]] = await Promise.all([ownedPromise, validatePromise]);
+  return {
+    owned: { total: ownedTotal, overdue: ownedOverdue, rows: ownedRows },
+    awaitingValidation: {
+      total: validateTotal,
+      rows: validateRows.filter((t) => treatmentActionBlocker("VALIDATE", treatmentFacts(ctx, t, t.risk)) === null),
+    },
+  };
 }

@@ -352,3 +352,60 @@ comparison and later reporting by field).
 
 **Consequence.** Snapshots exist only where someone captured them. Period comparison between
 two moments is possible only if both were recorded.
+
+## ADR-017: Personal saved views and My Workspace
+
+**Status:** accepted
+
+**Decisions.**
+
+1. Saved views are personal. A view belongs to one user, and only that user can list or delete
+   it; another person's view, or one in another organization, is reported as not found. There
+   are no shared or team views and no administrator access. A shared view would need its own
+   permission, a rule for who may edit it, and a decision about whether sharing a filter is
+   sharing a risk list. The backlog scope (my risks, my assessments, my approvals, my
+   treatments) is personal, so shared views are a follow-up, not a gap in this item.
+2. A view stores the register's filters, sort and direction as canonical URL parameter strings,
+   validated by the register's own filter schema when saved and again when read. It stores no
+   record identifiers and grants no access: applying it runs the register query under the
+   caller's own organization, visibility and clearance. A stored query that stops validating
+   (for example after a filter is retired) is shown as not usable and can be deleted; it is not
+   applied.
+3. Any role that can view the register can keep views. No new permission was added, because a
+   view reads nothing the register would not already show that person.
+4. Creating and deleting a view are audited in the same transaction. The audit event holds the
+   view's name and filters, including any search text the person typed. Renaming is not built;
+   delete and save again.
+5. A person may keep 25 views. The limit and the case-insensitive name check run under a row
+   lock on the user, so simultaneous saves cannot pass both; the database backs the name rule
+   with a unique index on `(userId, lower(name))` and the shape rules with check constraints.
+6. My Workspace is a read-only composition. It calls `listMyRisks`, `listMyAssessments`,
+   `listMyApprovals` and `listMyTreatments`, one in each owning domain's service, so each
+   list applies that domain's organization scoping, record visibility and permission rules. The
+   workspace module adds only pure grouping and labelling (`workspace/rules.ts`). It writes
+   nothing and is not audited, as with the register and the dashboard.
+7. "Mine" is defined from named relationships, not from roles:
+   - Risks: the person is accountable owner, executive sponsor or risk manager, and the risk is
+     open (not closed or archived).
+   - Assessments: the person is the assessor of a draft, of one awaiting approval, or of the
+     latest assessment of a risk that was returned.
+   - Approvals: pending requests the person may decide now, using `approvalBlocker`, the same
+     function the approvals page and the decision use, so a request the person assessed,
+     submitted or owns is never offered; and pending requests the person submitted.
+   - Treatments: unfinished treatments the person owns, and completed treatments awaiting
+     validation that the person may validate under the treatment rules (not their own, not
+     reported by them).
+8. Counts are complete; each list shows 25 rows. Unassessed risks are counted separately and
+   shown as unassessed; risks outside appetite are counted whatever their strategy, including
+   Accept.
+
+**Alternatives not taken.** Storing the view's result (rejected: it would go stale and could
+outlive a change of access). Putting the workspace queries in one new module that reads the
+other domains' tables (rejected: it would duplicate each domain's visibility rules; the
+architecture has domains call each other through exported service functions). A separate
+`workspace.view` permission (rejected: it would grant nothing the register does not).
+
+**Consequence.** A treatment owner whose clearance is below a risk's classification does not
+see that treatment in the workspace, consistent with the existing refusal to let them act on it.
+The workspace reads at most 500 pending approvals, 200 assessments and 25 rows of each other
+list per request.

@@ -39,6 +39,14 @@ has been performed.
 - Closing a risk: CISO only, with a reason, and not by the risk's accountable owner. Reopening:
   CISO or Cyber Risk Manager, with a reason.
 - System Administrator cannot assess or approve risk.
+- Saved views are private to their owner. Every query is restricted to the caller's organization
+  and user id, another person's view is reported as not found, and creating or deleting one is
+  audited. A view holds filters only and carries no access: the register query it triggers runs
+  under the caller's own visibility and clearance.
+- My Workspace reads through the domain services, so it shows no record, assessment, approval or
+  treatment that the register, the approvals page or the risk page would not show to the same
+  person. Approvals offered for decision use the same segregation-of-duties function as the
+  decision itself.
 - User administration: only System Administrators; nobody can change their own roles or status;
   role and status changes need a reason and are audited; the administrator's authority is
   re-read under a lock inside the transaction. An administrator can still grant another person
