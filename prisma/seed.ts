@@ -17,6 +17,7 @@ import { getDb } from "@/server/db";
 import { decideApproval, saveAssessmentDraft, startAssessment, submitAssessment } from "@/server/domains/assessment/service";
 import { createControl } from "@/server/domains/control/service";
 import { assignOwner, createRisk, identifyRisk } from "@/server/domains/risk/service";
+import { seedDemoExceptions } from "./demo-exceptions";
 import { BUSINESS_UNITS, CONTROLS, DEMO_ORG, LEGAL_ENTITIES, PEOPLE, REGIONS, RISKS, emailOf, type DemoRisk } from "./demo-data";
 
 const EFFECTIVENESS = { E: "EFFECTIVE", P: "PARTIALLY_EFFECTIVE", I: "INEFFECTIVE", N: "NOT_TESTED", X: "INSUFFICIENT_EVIDENCE" } as const;
@@ -197,9 +198,13 @@ async function main() {
     await decideApproval(approver, approval.id, { decision: "APPROVE", rationale: "Assessment is supported by the evidence referenced." });
   }
 
+  const exceptionCounts = await seedDemoExceptions(db, organizationId, as, { controls, units, regions });
+
   const total = await db.risk.count({ where: { organizationId } });
-  console.log(`Seeded "${DEMO_ORG.name}" (fictional): ${PEOPLE.length} personas, ${CONTROLS.length} controls, ${total} risks.`);
+  const exceptions = await db.exception.count({ where: { organizationId } });
+  console.log(`Seeded "${DEMO_ORG.name}" (fictional): ${PEOPLE.length} personas, ${CONTROLS.length} controls, ${total} risks, ${exceptions} exceptions.`);
   console.log(`Risk states: ${Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(", ")}`);
+  console.log(`Exception states: ${Object.entries(exceptionCounts).map(([k, v]) => `${k}=${v}`).join(", ")}`);
   console.log("Development sign-in personas (no passwords; development only):");
   for (const p of PEOPLE) console.log(`  ${emailOf(p).padEnd(48)} ${p.roles.join(", ")}`);
 }
