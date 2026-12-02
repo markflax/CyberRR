@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { RiskRating } from "@/generated/prisma/enums";
 import { requirePermission, type RequestContext } from "@/server/authz/authorize";
 import { getDb, type Tx } from "@/server/db";
@@ -200,13 +201,22 @@ export const METRICS: MetricDefinition[] = [
   },
 ];
 
+/**
+ * Identifies the metric definitions in force. A snapshot records it so that two snapshots are
+ * subtracted only when their values were computed the same way.
+ */
+export const METRICS_VERSION = createHash("sha256")
+  .update(JSON.stringify(METRICS.map((m) => [m.key, m.calculation, m.filters])))
+  .digest("hex")
+  .slice(0, 12);
+
 /** Metrics the specification calls for that have no data source yet. Shown as unavailable, never as zero. */
 export const UNAVAILABLE_METRICS: { label: string; reason: string }[] = [
   { label: "Expiring acceptances", reason: "Formal acceptance records arrive in Phase 2." },
   { label: "Failed controls and control assessment coverage", reason: "Control testing arrives in Phase 2." },
   { label: "KRI breaches", reason: "Indicators arrive in Phase 3." },
   { label: "Estimated annual loss exposure and projected reduction", reason: "Quantification arrives in Phase 4." },
-  { label: "Period-over-period comparison", reason: "Historical snapshots are not captured yet." },
+  { label: "Period-over-period comparison", reason: "The dashboard shows no trend. Compare two captured position snapshots on the Position Snapshots page." },
 ];
 
 export type HeatStage = "inherent" | "residual" | "target";
