@@ -32,7 +32,7 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 |---|---|
 | `src/proxy.ts` | per-request correlation id, Content Security Policy, redirect to sign-in |
 | `src/app/login`, `src/app/api/auth` | sign-in page and next-auth handler |
-| `src/app/(app)` | authenticated pages: dashboard, risks, controls, approvals, audit, methodology |
+| `src/app/(app)` | authenticated pages: dashboard, workspace, risks, controls, approvals, snapshots, audit, methodology |
 | `src/app/(app)/actions.ts` | server actions; thin wrappers over domain services |
 | `src/app/api/v1` | `health`, `risks`, `risks/export` |
 | `src/components` | UI components; `shell/` for the application frame |
@@ -48,6 +48,8 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/server/domains/assessment` | submission rules (pure), assessment and approval service |
 | `src/server/domains/control` | controls library service |
 | `src/server/domains/dashboard` | metric definitions and dashboard queries |
+| `src/server/domains/savedview` | personal saved register views: query canonicalization (pure) and service |
+| `src/server/domains/workspace` | My Workspace: due state, party roles and assessment grouping (pure); composes the `listMy*` functions of the risk, assessment and treatment services |
 | `src/server/{api,csv,db,errors,validation}.ts` | cross-cutting helpers |
 | `prisma` | schema, migrations, seed and demo data |
 | `scripts` | database setup, demo data removal |

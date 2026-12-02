@@ -26,6 +26,36 @@ Search, filter, sort and page through risks. The address bar holds the current v
 can be shared. **Export CSV** downloads the current filter (if your role allows) and is recorded
 in audit history.
 
+### Saved views
+
+Above the filters, **Your saved views** lists the views you have saved. Set the filters and sort
+order you want, type a name, and choose **Save view**. Choosing a saved view later restores those
+filters and that sort order, and the register shows what matches now. Views are yours alone;
+nobody else can see, use or delete them, and you can keep up to 25. Names must be unique to you,
+ignoring capitals. To remove a view, choose its **×** and confirm. To change one, save the new
+filters under a new name and delete the old one. A view never widens what you can see: the
+register applies your own access every time. Saving and deleting a view are recorded in audit
+history, including the filters and any search text.
+
+## My Workspace
+
+**My Workspace** (every role that can see the register) lists your own work:
+
+- **My risks**: open risks where you are the accountable owner, executive sponsor or risk
+  manager, with how you are named. A risk with no approved assessment is shown as unassessed,
+  not low, and is counted separately. A risk outside appetite is counted even if its strategy is
+  Accept.
+- **My assessments**: drafts you are working on, assessments you submitted that await a
+  decision, and assessments that were returned for rework.
+- **My approvals**: requests you may decide now (never one you assessed, submitted or own the
+  risk of, and only at the authority your role carries), and requests you submitted. Decide them
+  on the **Approvals** page.
+- **My treatments**: treatments you own that are not finished, marked overdue or due soon, and
+  completed treatments waiting for you to validate (never your own, or ones you reported).
+
+Each list shows up to 25 items and always gives the full count. Work on a risk you are not
+cleared to see is not shown.
+
 ## Creating a risk
 
 **New risk** asks for a title, category, date identified and the four parts of the risk statement:
@@ -188,6 +218,6 @@ System Administrators add people, change their roles and deactivate accounts her
 
 ## Not available yet
 
-Importing risks from Excel or JSON, updating existing risks by import, saved views, a personal workspace, notifications, adding a
+Importing risks from Excel or JSON, updating existing risks by import, shared saved views, notifications, adding a
 treatment outside an assessment, formal acceptance with expiry, and reports. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

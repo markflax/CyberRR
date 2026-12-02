@@ -12,6 +12,8 @@ document explains the model; it does not repeat every column.
 | `20261202170000_treatment_progress` | treatment progress columns, `TreatmentDueDateChange`, their check constraints and privilege restriction. Hand-written; apply with `prisma migrate deploy` |
 | `20261202180000_csv_import` | `ImportBatch` table with a unique file hash per organization. Generated from the schema diff |
 | `20261202190000_methodology_governance` | `ChangeStatus` on `ScoringModelVersion` and `AppetiteStatement`, proposer, approver and rejecter columns, backfill of existing rows to ACTIVE or SUPERSEDED, consistency and separation-of-duties checks, one active and one pending per scope. DDL generated from the schema diff; checks and indexes written by hand |
+| `20261202200000_position_snapshots` | `PositionSnapshot` and `PositionSnapshotRisk`, two checks, privilege restriction for the runtime role |
+| `20261202210000_saved_views` | `SavedView` table. DDL generated from the schema diff; the name and query checks and the case-insensitive unique index are written by hand |
 
 ## Entities
 
@@ -26,6 +28,7 @@ Organization ─┬─ LegalEntity
               │                                       └─ RatingBand
               ├─ AppetiteStatement
               ├─ Control
+              ├─ SavedView (one user's private views)
               ├─ Risk ─┬─ RiskAssessment ─┬─ AssessmentImpactRating
               │        │                  ├─ AssessmentControl ── Control
               │        │                  └─ ApprovalRequest
@@ -57,6 +60,7 @@ Organization ─┬─ LegalEntity
 | `ImportBatch` | one accepted CSV import: file name, SHA-256 of the file, row count, who and when. Unique per organization and file hash |
 | `PositionSnapshot` | one captured position: label (unique per organization), time, who, `metricsVersion` (identifies the metric definitions), `metrics` (key to value) and risk count. Append-only for the runtime role |
 | `PositionSnapshotRisk` | one non-archived risk as it stood at capture: number, title, category name, lifecycle, residual score and rating, appetite status, treatment strategy. Unique per snapshot and risk number; append-only for the runtime role |
+| `SavedView` | a user's private saved register view: name (unique per user ignoring case), `query` (canonical register filters, sort and direction as strings). Read and deleted only by its owner through the service |
 | `ApprovalRequest` | request to approve an assessment and its decision |
 | `AuditEvent` | append-only history |
 
@@ -99,6 +103,8 @@ records arrive in Phase 2.
 | An activated change, when proposed by a person, was approved by someone else | checks `ScoringModelVersion_approval_segregation_of_duties`, `AppetiteStatement_approval_segregation_of_duties` |
 | A rejected change records who rejected it, when, and that it was not the proposer | checks `ScoringModelVersion_rejection_recorded`, `AppetiteStatement_rejection_recorded` |
 | One open (draft or submitted) assessment per risk | partial unique index |
+| A saved view has a real name (1 to 80 characters after trimming) and an object as its query | checks `SavedView_name_not_blank`, `SavedView_query_is_object` |
+| A user's saved view names are unique ignoring case | unique index `SavedView_userId_lower_name_key` on `(userId, lower(name))` |
 | Band ranges valid; tolerance not below appetite; levels positive; counters non-negative | check constraints |
 
 Limitation: the table owner or a superuser can disable triggers. Audit history is

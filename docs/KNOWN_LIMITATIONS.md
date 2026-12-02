@@ -62,6 +62,26 @@ Stated plainly so that nobody relies on something that is not there.
 - All demo records were created at seed time, so the demo shows no overdue reviews or treatments
   and no history spread over time.
 
+## Saved views and My Workspace
+
+- Saved views are personal. There are no shared or team views, no default view, no renaming
+  (delete and save again), and at most 25 per person. They apply to the register only, not to
+  the dashboard, approvals or audit pages, and there is no API for them.
+- A view stores filters, not a result, so it shows the register as it is when opened. If a
+  filter the view uses is later retired, the view is listed as not usable and must be deleted.
+- The audit event for a saved view includes the filters, including any search text.
+- My Workspace shows 25 rows per list with complete counts, and no way yet to page further or
+  to open the full list as a pre-filtered register. The approvals list reads at most the 500
+  oldest pending requests and says so when there are more; the assessments list scans at most
+  the 200 most recently changed.
+- "My risks" covers owner, executive sponsor and risk manager. A risk the person only assessed
+  or created appears under assessments or not at all.
+- A person cannot see, in the workspace, work on a risk above their clearance, even if the work
+  is theirs (for example a treatment they own). This matches what they can open.
+- The workspace is not a notification system: nothing tells a person that work has arrived.
+- Demo data removal (`db:remove-demo`) deletes saved views of the demo organization, but still
+  stops on position snapshots if any were captured there, since it does not delete them.
+
 ## Security
 
 See the gaps table in [SECURITY.md](SECURITY.md). The main ones: no rate limiting, no database

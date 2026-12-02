@@ -64,7 +64,9 @@ It is a system of record with governance built in, not a reporting dashboard ove
 | P1-22 | Point-in-time snapshots and period comparison |
 | P1-23 | Editing of methodology and appetite through the UI, with versioning |
 
-P1-01 to P1-19 are delivered. P1-20 to P1-23 are not; see the backlog.
+P1-01 to P1-19 are delivered. P1-20 is delivered for CSV only. P1-21 is delivered except the command
+palette: saved views and My Workspace are personal (no shared views). P1-22 and P1-23 are delivered;
+see the backlog for follow-ups.
 
 ## 5. Later phases (summary)
 

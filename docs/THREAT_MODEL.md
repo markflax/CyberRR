@@ -47,6 +47,7 @@ with database access.
 | 17 | Elevation of privilege | Cross-site scripting | React escaping; nonce-based CSP | inline styles permitted |
 | 18 | Elevation of privilege | Cross-site request forgery | framework protections for server actions and next-auth | not independently tested |
 | 19 | Elevation of privilege | SQL injection | Prisma parameterization; Zod validation | none known |
+| 19a | Information disclosure | A saved view or the workspace used to reach risks above the caller's clearance, or another person's views | a view stores filters only and its query is authorized at run time; views are scoped to organization and owner and another person's view is not found; the workspace composes the domain services' own visibility rules; tested, including a Restricted risk and another organization | search text saved in a view appears in audit events; no audit of workspace reads |
 | 20 | Supply chain | Compromised dependency | versions pinned for core packages; lockfile | no scanning |
 
 ## Abuse cases specific to risk governance
