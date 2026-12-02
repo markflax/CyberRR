@@ -120,8 +120,46 @@ history, and a treatment record is created unless the strategy is Accept.
 
 ## Risk detail
 
-Tabs: Overview, Assessment, Controls, Treatment, Approvals and Activity. Activity is the audit
-history for that risk.
+Tabs: Overview, Assessment, Controls, Treatment, Approvals, Exceptions and Activity. Activity is
+the audit history for that risk. Exceptions lists the policy exceptions linked to the risk that
+you can see, and how many more are linked but not visible to you; **Request exception** starts
+an exception request linked to the risk.
+
+## Exception Management
+
+Under **Risk Management → Exception Management**. An exception is an approved, time-limited
+deviation from a security policy or standard. Full description:
+[EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).
+
+**Requesting.** Choose **Create Exception** (or **Request exception** on a risk), give a title
+and category, then complete the seven steps. **Save and continue** saves each step; you can leave
+and come back with **Continue editing** on the exception. The last step lists anything still
+missing and links to the step that fixes it. The risk assessment step is completed by the cyber
+risk team or a risk assessor if your role cannot assess.
+
+**What you assess.** Inherent risk (no compensating controls), current residual risk (with the
+controls in place today), projected residual (once planned controls are in place) and target
+(after remediation). Each is rated separately. Current residual can be lower than inherent only
+if a compensating control is in place and effective or partially effective, with evidence, or
+you write an override rationale. The longest period you can request depends on current residual:
+365 days for Low, 180 for Moderate, 90 for High, 30 for Critical.
+
+**Approval.** After you submit, a Cyber Risk Manager or the CISO gives security concurrence, then
+the accountable risk owner accepts the risk. A High residual also needs a Risk Approver or the
+CISO, and a Critical residual or one outside tolerance needs the CISO. Nobody can approve an
+exception they requested, submitted or assessed, and nobody can decide two steps. Approvers can
+ask you for information; you edit and resubmit, and if you changed anything that matters,
+approval starts again. An approver can shorten the period or add conditions, not extend it.
+
+**Validity.** An approved exception is **Active** from its effective date and **Expired** the day
+after its expiration date, and the **Valid** badge says whether it authorizes the deviation
+today. Accepting an exception does not change its appetite status and does not change any linked
+risk.
+
+**Lists.** Exception Register (search, filters, CSV export), My Exceptions, My Approvals (steps
+waiting for you; the menu shows how many), Expiring Exceptions (next 30 days), Overdue Exceptions
+(expired), Risk Acceptance Records, and Audit History for oversight roles. The Governance
+**Approvals** page links to My Approvals when exception steps are waiting for you.
 
 ## Working a treatment
 
@@ -219,5 +257,7 @@ System Administrators add people, change their roles and deactivate accounts her
 ## Not available yet
 
 Importing risks from Excel or JSON, updating existing risks by import, shared saved views, notifications, adding a
-treatment outside an assessment, formal acceptance with expiry, and reports. See
+treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
+reports. For exceptions: renewal, suspension, revocation, closure, emergency exceptions, file
+upload, remediation plans and the overview dashboard. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

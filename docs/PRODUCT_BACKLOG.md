@@ -41,7 +41,16 @@ L (a week or more). Nothing here has been started unless noted.
 | Item | Size |
 |---|---|
 | Formal risk acceptance: approver by level, conditions, expiry, renewal, expiring-acceptance metric | L |
-| Exceptions and POA&M with milestones | L |
+| Exceptions: Phase 1 done (request, assessment, separated approval, validity, acceptance records, register, risk links; see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)). Remaining phases, in order: | |
+| — E2 full lifecycle: renewal (a new version; never extends a current authorization; cumulative age kept), suspension, revocation, closure with independent validation, emergency path (72 hours, CISO, retrospective review), non-waivable requirements, periodic reviews, reassessment-required flag on linked risks, new Draft risk from an exception | L |
+| — E3 evidence: document versions, upload with type and size checks, hashing, optional malware scanning, append-only comments | L |
+| — E4 compensating control testing history and remediation plans with tasks | L |
+| — E5 business-unit and regional scoping of exception access (D5) | M |
+| — E6 exception overview dashboard, charts, saved views for the exception register, snapshots and as-of validity, reports, printable exception report, My Workspace widget | L |
+| — E7 notifications, expiry and review reminders, idempotent sweep, delegation and escalation | L |
+| — E8 policy and category administration (propose and approve, as ADR-015) | M |
+| — E9 integrations, AI assistance behind a flag, audit hash chain, performance and accessibility review | L |
+| POA&M with milestones | L |
 | Control testing: method, result, deficiency severity, test history | L |
 | Evidence repository: upload, hash, collector, expiry | L |
 | Framework catalogs and control mapping in the product | L |

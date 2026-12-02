@@ -162,8 +162,57 @@ version; the methodology page is read-only.
 
 ## 11. What this methodology does not do yet
 
-Quantitative estimation (probability and monetary loss), formal acceptance records with expiry,
-control testing, aggregation across correlated risks, and key risk indicators. The research in
+Quantitative estimation (probability and monetary loss), formal acceptance records with expiry
+for risks (exceptions have them, section 12), control testing, aggregation across correlated risks, and key risk indicators. The research in
 [RESEARCH_AND_BENCHMARKS.md](RESEARCH_AND_BENCHMARKS.md) notes that the NIST IR 8286 series
 registers are quantitative; this qualitative model is a starting point, not a claim of
 conformance. See [FRAMEWORK_TRACEABILITY.md](FRAMEWORK_TRACEABILITY.md).
+
+## 12. Exceptions
+
+A policy exception is assessed with the same scales, rule, bands and scoring model version as a
+risk. The version is stored with the exception's assessment. See
+[EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).
+
+| Position | Meaning |
+|---|---|
+| Inherent | the deviation with no compensating controls |
+| Current residual | with the compensating controls in place today |
+| Projected residual | an estimate once planned compensating controls are in place |
+| Target | an estimate after remediation ends the exception |
+
+- Each position is assessed by a person and scored with the same rule. None is calculated from
+  another.
+- Current residual may not exceed inherent. Projected residual and target may not exceed current
+  residual.
+- Current residual below inherent requires at least one compensating control that is in place
+  and asserted effective or partially effective in both design and operation, with an evidence
+  reference, or a written override rationale. Planned controls never lower current residual.
+- A control asserted effective or partially effective must name its evidence. A planned control
+  cannot be asserted effective.
+- Impact includes a Privacy dimension (shared with risk assessments). An exception flagged as
+  having privacy implications must rate it.
+- Appetite status is evaluated on current residual against the statement for the category's
+  linked risk category, or the enterprise statement, and stored at submission. Approval and
+  acceptance do not change it.
+
+**Maximum authorization by current residual rating** (project defaults in exception policy v1,
+not requirements of NIST or any framework; a category may set a shorter limit):
+
+| Current residual | Maximum period |
+|---|---|
+| Low | 365 days |
+| Moderate | 180 days |
+| High | 90 days |
+| Critical | 30 days |
+
+Emergency exceptions (at most 72 hours) are recorded in the policy but not available until
+Phase 2.
+
+**Approval** (exception policy v1): security concurrence by a Cyber Risk Manager or the CISO,
+then acceptance by the named accountable risk owner, with in parallel a Risk Approver or the
+CISO for a High current residual, and the CISO for Critical or outside tolerance. The
+requester, submitter and assessor decide no step, and one person decides at most one step per
+version.
+
+An accepted exception does not change any linked risk's approved position.

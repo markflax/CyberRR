@@ -16,7 +16,8 @@ Stated plainly so that nobody relies on something that is not there.
 - Control effectiveness is the assessor's recorded judgment. There is no control testing.
 - Evidence is a text reference. Nothing is uploaded, hashed or checked for currency.
 - Selecting the Accept strategy marks the risk as requiring formal acceptance, but there is no
-  acceptance record with approver, conditions or expiry.
+  acceptance record with approver, conditions or expiry. (Exceptions have acceptance records;
+  risks do not yet.)
 - Approval rules (who may approve what) are fixed in code.
 - The lifecycle is fixed in code. Triage, Review and Treatment Planning are defined but no
   screen moves a risk into them.
@@ -79,8 +80,43 @@ Stated plainly so that nobody relies on something that is not there.
 - A person cannot see, in the workspace, work on a risk above their clearance, even if the work
   is theirs (for example a treatment they own). This matches what they can open.
 - The workspace is not a notification system: nothing tells a person that work has arrived.
-- Demo data removal (`db:remove-demo`) deletes saved views of the demo organization, but still
-  stops on position snapshots if any were captured there, since it does not delete them.
+- Demo data removal (`db:remove-demo`) deletes saved views, position snapshots and exception
+  records of the demo organization.
+
+## Exception management
+
+Phase 1 of the plan is built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).
+
+- No renewal, suspension, revocation, closure or emergency path. An exception simply expires;
+  to continue, a new exception must be requested.
+- No periodic reviews. The next review date is set at approval but nothing uses it yet.
+  "Overdue Exceptions" therefore lists expired exceptions only.
+- Supporting documents are text references. Nothing is uploaded, versioned, hashed or scanned.
+  There are no comments.
+- Compensating controls are library controls with an asserted effectiveness and an evidence
+  reference. There is no control testing, and a failing control does not flag the exception.
+- The remediation plan is the exit strategy text and a target date. There are no tasks or
+  milestones.
+- Policy v1 and the categories are fixed; there is no administration screen. Approval routing
+  has no privacy, legal, compliance, finance or committee steps.
+- Access is by role, clearance and party. Business-unit and regional scoping is not built (D5).
+- No overview dashboard, charts, reports, saved views for the exception register, snapshots or
+  "valid on date D" history view. Expiring and overdue lists reflect today only.
+- No notifications. Approvers see waiting steps only in My Approvals and the menu count. Target
+  dates for approval steps are shown, not enforced.
+- The stored status can lag the status shown (derived from dates) until the record is next
+  changed. Every screen, list, count and export uses the derived status.
+- The register and the export are capped (100 per page, 10,000 rows); My Approvals reads at most
+  500 steps; the acceptance records page shows the latest 200.
+- A person who decided one step of a version cannot decide another, so in a small organization
+  a CISO who gave security concurrence cannot also be the Critical tier approver of the same
+  version; another eligible person must.
+- Changing the requested dates or any other material content after an information request
+  starts approval again from the first step.
+- The Privacy impact dimension is shared with risk assessments, where it is optional.
+- Demo exceptions have business dates in the past but audit events at the seed time, so their
+  audit history does not match their timeline.
+- The development database has no demo exceptions until its demo organization is re-seeded.
 
 ## Security
 
@@ -114,6 +150,7 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 ## Platform
 
 - No notifications, background jobs, file storage or integrations.
+- The API is read-only for exceptions too: no single-exception endpoint and no write endpoints.
 - The API is read-only and session-authenticated; there are no API tokens.
 - Performance is unmeasured beyond about 60 risks.
 - Accessibility has had no formal audit.

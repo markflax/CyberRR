@@ -32,9 +32,9 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 |---|---|
 | `src/proxy.ts` | per-request correlation id, Content Security Policy, redirect to sign-in |
 | `src/app/login`, `src/app/api/auth` | sign-in page and next-auth handler |
-| `src/app/(app)` | authenticated pages: dashboard, workspace, risks, controls, approvals, snapshots, audit, methodology |
+| `src/app/(app)` | authenticated pages: dashboard, workspace, risks, exceptions, controls, approvals, snapshots, audit, methodology |
 | `src/app/(app)/actions.ts` | server actions; thin wrappers over domain services |
-| `src/app/api/v1` | `health`, `risks`, `risks/export` |
+| `src/app/api/v1` | `health`, `risks`, `risks/export`, `exceptions`, `exceptions/export` |
 | `src/components` | UI components; `shell/` for the application frame |
 | `src/lib` | navigation definition and formatting helpers |
 | `src/server/auth` | next-auth options, configuration checks, session to context |
@@ -49,6 +49,7 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/server/domains/control` | controls library service |
 | `src/server/domains/dashboard` | metric definitions and dashboard queries |
 | `src/server/domains/savedview` | personal saved register views: query canonicalization (pure) and service |
+| `src/server/domains/exception` | exception management: lifecycle and validity, submission rules, approval routing, policy document, register filters and default taxonomy (pure); service. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md) |
 | `src/server/domains/workspace` | My Workspace: due state, party roles and assessment grouping (pure); composes the `listMy*` functions of the risk, assessment and treatment services |
 | `src/server/{api,csv,db,errors,validation}.ts` | cross-cutting helpers |
 | `prisma` | schema, migrations, seed and demo data |
@@ -72,7 +73,8 @@ API handlers map them to 401, 403, 404, 409 and 422.
 
 - **One filter definition.** `riskFilterSchema` drives the register, the CSV export, the API and
   every dashboard drill-down, so a dashboard number and the list behind it come from the same
-  query definition.
+  query definition. `exceptionFilterSchema` and `exceptionFilterWhere` do the same for
+  exceptions.
 - **Snapshot on the risk.** When an assessment is approved, its scores, ratings, appetite status
   and treatment strategy are copied onto the `Risk` row. Lists and dashboards read the snapshot;
   the assessments remain the history.
@@ -82,7 +84,14 @@ API handlers map them to 401, 403, 404, 409 and 422.
   duties, rationale on approval, one open assessment per risk and audit immutability are enforced
   in services and again in the database.
 - **Feature flags in navigation.** Unbuilt modules are listed in `src/lib/navigation.ts` with
-  `enabled: false` and are not rendered.
+  `enabled: false` and are not rendered. An item can have one level of children (Exception
+  Management) and a permission; the layout drops items the person lacks the permission for.
+  Counts (exception approvals waiting) come from the owning service.
+- **Validity derived when read.** An exception's active or expired status and whether its
+  authorization is valid are computed from its dates and today's date, in the service and as
+  SQL date predicates in its filters, so nothing depends on a scheduled job (ADR-018).
+- **Approval bound to content.** An exception's approval steps and decisions reference an
+  immutable version of its content and that content's SHA-256.
 
 ## Multi-organization
 

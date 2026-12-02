@@ -409,3 +409,80 @@ architecture has domains call each other through exported service functions). A 
 see that treatment in the workspace, consistent with the existing refusal to let them act on it.
 The workspace reads at most 500 pending approvals, 200 assessments and 25 rows of each other
 list per request.
+
+## ADR-018: Exception management on existing primitives, with version-bound approval and read-time expiry
+
+**Status:** accepted
+
+**Context.** The exception management specification asks for its own workflow engine, audit
+tables, roles and background processing. The platform already has a scoring engine, appetite
+evaluation, a controls library, an append-only audit log, a permission table with record scope
+and classification, and a rule that nothing depends on a job (ADR-016). Mark accepted decisions
+D1 to D6 of the plan: Exception Management as an expandable item under Risk Management; security
+concurrence then business risk acceptance with a tier approver; no new roles; Confidential by
+default; business-unit scoping deferred; the specification's durations and a shared Privacy
+impact dimension.
+
+**Decisions.**
+
+1. **One domain on existing primitives.** Exceptions are a new domain
+   (`src/server/domains/exception`) that calls the scoring engine, appetite evaluation, the
+   controls library and the risk service through their exported functions. It reuses `Control`
+   for compensating controls, `AuditEvent` for history and `RoleKey` for roles. There is no
+   separate exception audit table and no generic workflow engine: the lifecycle is a versioned
+   pure table (`exception-v1`), and the configurable parts (durations, approver roles, target
+   days) are a policy document in `ExceptionPolicyVersion`, validated by Zod, whose version is
+   stored on every step and acceptance record. Policy v1 is fixed until the administration phase.
+2. **Approval is bound to an immutable version.** Submission writes the material content as an
+   `ExceptionVersion` with its SHA-256, and every step and decision references that version.
+   A decision on a superseded version, or on a record changed since the approver opened it, is
+   refused. A resubmission that changes anything material creates a new version, invalidates
+   the old version's steps and routes again; a resubmission with no material change continues
+   on the same version. Versions, decisions, authorization periods and acceptance records are
+   append-only for the runtime role (privileges revoked; no trigger, so the migration role can
+   still remove demo data).
+3. **Separated concurrence and acceptance.** Security concurrence (Cyber Risk Manager or CISO)
+   comes first; the named accountable risk owner accepts, with a tier approver in parallel
+   (High: Risk Approver or CISO; Critical or outside tolerance: CISO). Nobody who requested,
+   submitted or assessed the exception decides any step, and one person decides at most one
+   step per version. Both rules are enforced in the service and in the database. An owner who
+   requested or submitted the exception is replaced by the tier's roles rather than skipped.
+4. **Expiry is enforced when read.** `effectiveStatus` and `isValidAuthorization` derive active
+   and expired from the approved dates and today's date (UTC). The register filters express the
+   same rules as SQL date predicates, so lists, counts, the API and exports are correct even if
+   no process has updated the stored status. The day of expiry is inside the authorization. The
+   next mutation of a record writes the derived status with an audit event. No scheduled job is
+   introduced; ADR-016 stands.
+5. **No backdating and no extension by approvers.** The authorization starts on the requested
+   date or the decision date, whichever is later, and ends on the earliest of the requested
+   date, the policy maximum for the current residual rating (and the category's limit), and any
+   shorter date an approver set.
+6. **An exception never changes a risk.** Linked risks keep their approved scores and appetite
+   status. Accepting an exception does not change the exception's own appetite status either;
+   an accepted exception outside appetite stays outside appetite.
+7. **Navigation children.** `NavItem` gained `children`, a per-item permission and a count key.
+   Children are rendered only when built and only when the person holds the permission. The
+   parent shows the waiting-approval count while collapsed.
+8. **A linked-but-hidden count on risk pages.** A risk's Exceptions tab says how many linked
+   exceptions the person cannot see. This discloses that such exceptions exist, but only to
+   someone who can already see the risk, and reveals nothing about them; it avoids a risk owner
+   concluding that no exception touches their risk.
+9. **Demo records in the past.** The demo seed calls the services with an earlier "now" so it
+   can show exceptions that were approved months ago or have expired. The business dates are
+   therefore in the past while audit events carry the real seed time. This applies only to the
+   seed; the server actions always use the real time.
+
+**Alternatives not taken.** A generic workflow engine (rejected: framework-level, needs its own
+ADR, and the lifecycle is not configurable in the specification's own terms beyond what the
+policy document covers). A separate exception audit table (rejected: two logs, two protection
+checks). Computing residual risk from inherent and control effectiveness (rejected: residual is
+assessed, never derived). A nightly expiry job (rejected: validity would be wrong between runs,
+and ADR-016 has no service identity to run it as). New roles for security reviewer and approver
+(rejected by D3: existing roles cover them).
+
+**Consequence.** The stored status of an exception can lag its effective status until the record
+is next changed; anything that reads the stored column directly, rather than through the
+service or `exceptionFilterWhere`, would be wrong. The demo removal script must clear an
+exception's version references before deleting versions, and sets the status to Withdrawn to
+satisfy `Exception_authorized_requires_dates` while doing so; it runs as the migration role on
+demo organizations only.

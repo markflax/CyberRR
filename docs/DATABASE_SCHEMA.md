@@ -14,6 +14,8 @@ document explains the model; it does not repeat every column.
 | `20261202190000_methodology_governance` | `ChangeStatus` on `ScoringModelVersion` and `AppetiteStatement`, proposer, approver and rejecter columns, backfill of existing rows to ACTIVE or SUPERSEDED, consistency and separation-of-duties checks, one active and one pending per scope. DDL generated from the schema diff; checks and indexes written by hand |
 | `20261202200000_position_snapshots` | `PositionSnapshot` and `PositionSnapshotRisk`, two checks, privilege restriction for the runtime role |
 | `20261202210000_saved_views` | `SavedView` table. DDL generated from the schema diff; the name and query checks and the case-insensitive unique index are written by hand |
+| `20261202220000_exception_enums` | `CounterKind` value `EXCEPTION` and `ImpactDimension` value `PRIVACY`. Separate because PostgreSQL cannot use a new enum value in the transaction that adds it |
+| `20261202230000_exception_core` | exception tables and enums, the checks, indexes and trigger listed below, privilege restriction on the append-only exception tables, and a backfill of the default categories and policy v1 for existing organizations (idempotent). DDL generated from the schema diff; rules and backfill written by hand. Rollback SQL: `prisma/rollback/20261202230000_exception_core.sql` |
 
 ## Entities
 
@@ -29,6 +31,13 @@ Organization ─┬─ LegalEntity
               ├─ AppetiteStatement
               ├─ Control
               ├─ SavedView (one user's private views)
+              ├─ ExceptionCategory (tree) · ExceptionPolicyVersion
+              ├─ Exception ─┬─ ExceptionRiskAssessment ── ExceptionImpactRating
+              │             ├─ ExceptionScopeItem · ExceptionControl ── Control · ExceptionDocument
+              │             ├─ ExceptionRiskLink ── Risk
+              │             ├─ ExceptionVersion ─┬─ ExceptionApprovalStep ── ExceptionApprovalDecision
+              │             │                    └─ ExceptionAuthorizationPeriod
+              │             └─ RiskAcceptanceRecord
               ├─ Risk ─┬─ RiskAssessment ─┬─ AssessmentImpactRating
               │        │                  ├─ AssessmentControl ── Control
               │        │                  └─ ApprovalRequest
@@ -62,6 +71,20 @@ Organization ─┬─ LegalEntity
 | `PositionSnapshotRisk` | one non-archived risk as it stood at capture: number, title, category name, lifecycle, residual score and rating, appetite status, treatment strategy. Unique per snapshot and risk number; append-only for the runtime role |
 | `SavedView` | a user's private saved register view: name (unique per user ignoring case), `query` (canonical register filters, sort and direction as strings). Read and deleted only by its owner through the service |
 | `ApprovalRequest` | request to approve an assessment and its decision |
+| `ExceptionCategory` | exception taxonomy; `parentId` for subcategories; linked risk category (for appetite), review frequency, optional maximum duration, required fields and document kinds; retired, never deleted |
+| `ExceptionPolicyVersion` | the exception governance policy (`policy` JSON validated by `exception/policy.ts`): durations by rating, approver roles, target days; `status` and one active per organization |
+| `Exception` | the request: number (`EXC-YYYY-NNNNNN`), category, classification (default Confidential), requester and five owners, organization attributes, policy deviation, justification, scope flags, exit strategy, requested and approved dates, original and current expiration, `firstAuthorizedAt`, renewal count, `currentVersionId`, `approvedVersionId`, `policyVersionId`, wizard step, information request, `rowVersion` |
+| `ExceptionScopeItem` | an asset, application, service, identity or other item in scope (or explicitly excluded); free text |
+| `ExceptionRiskAssessment` | one per exception: scenario, inherent, current residual, projected residual and target inputs, scores and ratings, rationales, override rationale, confidence, appetite status and statement at submission, scoring model version, assessor |
+| `ExceptionImpactRating` | impact level per dimension for the inherent position |
+| `ExceptionControl` | a library control used as a compensating control: planned or in place, asserted design and operating effectiveness, evidence reference, mitigation rationale |
+| `ExceptionDocument` | a supporting document reference: kind, title, URL or location, classification. No file |
+| `ExceptionRiskLink` | exception to risk: relationship (created from, affects, introduces), rationale, who |
+| `ExceptionVersion` | immutable submitted content (`content` JSON) and its SHA-256, version number, reason. Append-only for the runtime role |
+| `ExceptionApprovalStep` | one routed step of a version: kind, sequence, eligible roles or named approver, status, target date, policy version |
+| `ExceptionApprovalDecision` | the decision on a step: approve or reject, rationale, conditions, shortened expiry, the version hash approved, and the requester, submitter and assessor copied for the database check. Append-only for the runtime role |
+| `ExceptionAuthorizationPeriod` | the dated authorization granted by a version. Append-only for the runtime role |
+| `RiskAcceptanceRecord` | formal acceptance of an exception's residual risk: who, under which authority, accepted score and rating, appetite status, scoring, exception and policy versions, conditions, validity. Append-only for the runtime role |
 | `AuditEvent` | append-only history |
 
 ## Enumerations
@@ -71,7 +94,10 @@ Organization ─┬─ LegalEntity
 `MonitoringStatus`, `AppetiteStatus`, `RiskRating`, `EffectivenessState`, `ControlNature`,
 `ControlAutomation`, `ControlImplementationStatus`, `Confidence`, `ImpactDimension`,
 `AssessmentStage`, `Classification`, `CategoryStatus`, `ScoringLevelKind`, `CounterKind`, `ChangeStatus` (DRAFT, PENDING_APPROVAL, ACTIVE, SUPERSEDED,
-REJECTED; the current code does not use DRAFT).
+REJECTED; the current code does not use DRAFT). Exceptions add `ExceptionStatus` (15 states;
+Phase 1 uses ten), `ExceptionRequestSource`, `ExceptionScopeKind`, `ExceptionControlStatus`,
+`ExceptionApprovalStepKind`, `ExceptionStepStatus`, `ExceptionDecision`,
+`ExceptionRiskRelationship`, `ExceptionDocumentKind` and `FundingStatus`.
 
 `AcceptanceStatus` and `MonitoringStatus` are set on approval (an Accept strategy marks the risk
 as requiring formal acceptance) but have no workflow of their own yet; formal acceptance
@@ -105,6 +131,19 @@ records arrive in Phase 2.
 | One open (draft or submitted) assessment per risk | partial unique index |
 | A saved view has a real name (1 to 80 characters after trimming) and an object as its query | checks `SavedView_name_not_blank`, `SavedView_query_is_object` |
 | A user's saved view names are unique ignoring case | unique index `SavedView_userId_lower_name_key` on `(userId, lower(name))` |
+| An authorized exception (approved and later states) carries its approved version, approval time, effective date, original and current expiration and first authorization time | check `Exception_authorized_requires_dates` |
+| Exception expiry is not before its effective date (requested and approved) | check `Exception_expiry_after_effective` |
+| Without a renewal, the current expiration is not later than the original | check `Exception_original_expiry_preserved` |
+| A submitted exception names its exception owner, risk owner, submitter and current version | check `Exception_submitted_requires_owners` |
+| Original expiration, first authorization time and exception number never change once set | trigger `exception_original_dates_immutable` |
+| Nobody decides a step of an exception they requested, submitted or assessed | check `ExceptionApprovalDecision_segregation_of_duties` |
+| One decision per person per exception version | unique index `ExceptionApprovalDecision_one_per_person_per_version` |
+| A decision has a rationale of at least 10 characters | check `ExceptionApprovalDecision_rationale_required` |
+| A step has a named approver or eligible roles; one step of each kind per version | check `ExceptionApprovalStep_has_approver`; unique index |
+| A version hash is a SHA-256 hex digest | check `ExceptionVersion_sha256_format` |
+| Authorization periods and acceptance records have valid ranges | checks `ExceptionAuthorizationPeriod_range`, `RiskAcceptanceRecord_validity_range` |
+| One active exception policy per organization | check `ExceptionPolicyVersion_active_matches_status`; partial unique index `ExceptionPolicyVersion_one_active_per_org` |
+| Runtime role cannot UPDATE, DELETE or TRUNCATE exception versions, decisions, authorization periods or acceptance records | privileges revoked from `crip_app` (no trigger; the owner role can) |
 | Band ranges valid; tolerance not below appetite; levels positive; counters non-negative | check constraints |
 
 Limitation: the table owner or a superuser can disable triggers. Audit history is

@@ -1,6 +1,6 @@
 # API Documentation
 
-Base path: `/api/v1`. The API is small in Phase 1: one public health check and two read
+Base path: `/api/v1`. The API is small in Phase 1: one public health check and four read
 endpoints. All writes go through the web application.
 
 ## Authentication
@@ -75,7 +75,45 @@ Requires `risk.export`. Accepts the same filters as the list (no paging). Return
 `text/csv` as a download, UTF-8 with a byte order mark, up to 10,000 rows. Cells that could be
 read as formulas are neutralised. Each export writes a `risk.exported` audit event.
 
+## GET /api/v1/exceptions
+
+Requires `exception.view`. Returns one page of the exception register, limited to exceptions the
+caller may see (organization, classification clearance, or being a party to the exception).
+
+| Parameter | Values | Default |
+|---|---|---|
+| `page` | 1 and up | 1 |
+| `pageSize` | 1–100 | 25 |
+| `sort` | `exceptionNumber`, `title`, `status`, `residualScore`, `currentExpirationDate`, `createdAt` | `exceptionNumber` |
+| `dir` | `asc`, `desc` | `desc` |
+
+| Filter | Meaning |
+|---|---|
+| `q` | text search on number, title, description and policy reference |
+| `status` | status as of today: an authorized exception past its expiration date is `EXPIRED`, and an approved one past its effective date is `ACTIVE`, whatever is stored |
+| `validity` | `valid` or `not_valid` (a valid authorization today) |
+| `residualRating` | `LOW`, `MODERATE`, `HIGH`, `CRITICAL`, or `UNASSESSED` |
+| `appetiteStatus` | as for risks |
+| `categoryId`, `businessUnitId`, `regionId` | by reference |
+| `ownerId` | the requester or any named owner |
+| `riskNumber` | linked to this risk |
+| `expiringWithinDays` | valid and expiring within this many days (0–3650) |
+| `mine` | `1`: requested, owned or assessed by the caller |
+
+Response: `{ "data": [ …rows ], "meta": { "total", "page", "pageSize", "sort", "dir" } }`. Each
+row has `effectiveStatus` and `valid` computed for today.
+
+## GET /api/v1/exceptions/export
+
+Requires `exception.export`. Same filters as the list (no paging). CSV as a download, UTF-8 with
+a byte order mark, up to 10,000 rows, formula-safe, named `exception-register-YYYY-MM-DD.csv`.
+Columns include the status as of today, whether the authorization is valid, owners, scores,
+appetite status, all requested, approved, original and current dates, renewals and the number of
+linked risks. Each export writes an `exception.exported` audit event with the filters and row
+count.
+
 ## Not available
 
-Create, update, assessment and approval endpoints; API tokens; webhooks; an OpenAPI document;
+Create, update, assessment and approval endpoints (for risks and exceptions); a single
+exception by number; API tokens; webhooks; an OpenAPI document;
 rate limiting. See the backlog.
