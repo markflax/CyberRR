@@ -19,6 +19,7 @@ const confirm = process.argv.includes("--confirm");
 const STEPS: [label: string, sql: string][] = [
   ["audit events", `DELETE FROM "AuditEvent" WHERE "organizationId" = ANY($1)`],
   ["approval requests", `DELETE FROM "ApprovalRequest" WHERE "organizationId" = ANY($1)`],
+  ["saved views", `DELETE FROM "SavedView" WHERE "organizationId" = ANY($1)`],
   ["import batches", `DELETE FROM "ImportBatch" WHERE "organizationId" = ANY($1)`],
   ["treatment due date changes", `DELETE FROM "TreatmentDueDateChange" WHERE "organizationId" = ANY($1)`],
   ["treatments", `DELETE FROM "RiskTreatment" WHERE "organizationId" = ANY($1)`],

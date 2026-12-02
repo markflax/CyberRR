@@ -483,6 +483,52 @@ export async function listRisks(ctx: RequestContext, rawQuery: unknown) {
   return { rows, total, page: query.page, pageSize: query.pageSize, sort: query.sort, dir: query.dir, query };
 }
 
+const MY_RISK_SELECT = {
+  id: true,
+  riskNumber: true,
+  title: true,
+  lifecycleStatus: true,
+  assessmentState: true,
+  residualScore: true,
+  residualRating: true,
+  appetiteStatus: true,
+  nextReviewDate: true,
+  ownerId: true,
+  executiveSponsorId: true,
+  securityRiskManagerId: true,
+} satisfies Prisma.RiskSelect;
+
+export type MyRiskRow = Prisma.RiskGetPayload<{ select: typeof MY_RISK_SELECT }>;
+
+/**
+ * Open risks on which the caller is the accountable owner, executive sponsor or risk manager.
+ * Closed and archived risks are left out, as in the register. The caller's own visibility rules
+ * still apply. Unassessed risks are counted separately and never as low; every risk outside
+ * appetite is counted, whatever its treatment strategy.
+ */
+export async function listMyRisks(ctx: RequestContext, limit: number) {
+  requirePermission(ctx, "risk.view");
+  const db = getDb();
+  const where: Prisma.RiskWhereInput = {
+    AND: [
+      riskScopeWhere(ctx, {}),
+      { OR: [{ ownerId: ctx.userId }, { executiveSponsorId: ctx.userId }, { securityRiskManagerId: ctx.userId }] },
+    ],
+  };
+  const [total, unassessed, outsideAppetite, rows] = await Promise.all([
+    db.risk.count({ where }),
+    db.risk.count({ where: { AND: [where, { residualRating: null }] } }),
+    db.risk.count({ where: { AND: [where, { appetiteStatus: { in: ["OUTSIDE_APPETITE", "OUTSIDE_TOLERANCE"] } }] } }),
+    db.risk.findMany({
+      where,
+      select: MY_RISK_SELECT,
+      orderBy: [{ residualScore: { sort: "desc", nulls: "last" } }, { riskNumber: "asc" }],
+      take: limit,
+    }),
+  ]);
+  return { rows, total, unassessed, outsideAppetite };
+}
+
 /** All matching rows for export, capped. Requires export permission in addition to view. */
 export async function exportRisks(ctx: RequestContext, rawFilters: unknown, limit = 10_000) {
   requirePermission(ctx, "risk.export");

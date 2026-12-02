@@ -33,6 +33,8 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "AppetiteStatement_rejection_recorded",
   "PositionSnapshot_risk_count_non_negative",
   "PositionSnapshot_label_not_blank",
+  "SavedView_name_not_blank",
+  "SavedView_query_is_object",
 ] as const;
 
 export const REQUIRED_UNIQUE_INDEXES = [
@@ -44,6 +46,7 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "RiskAssessment_one_open_per_risk",
   "PositionSnapshot_organizationId_label_key",
   "PositionSnapshotRisk_snapshotId_riskNumber_key",
+  "SavedView_userId_lower_name_key",
 ] as const;
 
 export const FORBIDDEN_AUDIT_PRIVILEGES = ["UPDATE", "DELETE", "TRUNCATE"] as const;

@@ -239,6 +239,7 @@ model Organization {
   importBatches           ImportBatch[]
   positionSnapshots       PositionSnapshot[]
   positionSnapshotRisks   PositionSnapshotRisk[]
+  savedViews              SavedView[]
   auditEvents             AuditEvent[]
 }
 
@@ -313,6 +314,7 @@ model User {
   treatmentDueDateChanges   TreatmentDueDateChange[]
   importBatches             ImportBatch[]
   positionSnapshotsCaptured PositionSnapshot[]       @relation("SnapshotCapturedBy")
+  savedViews                SavedView[]
   approvalsRequested        ApprovalRequest[]        @relation("ApprovalRequester")
   approvalsDecided          ApprovalRequest[]        @relation("ApprovalDecider")
   auditEvents               AuditEvent[]
@@ -789,6 +791,23 @@ model TreatmentDueDateChange {
   changedAt       DateTime      @default(now()) @db.Timestamptz(6)
 
   @@index([treatmentId])
+}
+
+/// A user's private saved register view: a named set of register filters and a sort order.
+/// Only its owner can read or delete it. Applying one runs the register query again under the
+/// caller's own authorization, so a view never carries access to any risk.
+model SavedView {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId         String
+  user           User         @relation(fields: [userId], references: [id])
+  name           String
+  /// Canonical register query as URL parameter strings (filters, sort, dir). Validated when saved and again when read.
+  query          Json
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@index([organizationId, userId])
 }
 
 /// One accepted CSV import. The file's SHA-256 is unique per organization, so the same file
