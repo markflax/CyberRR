@@ -5,7 +5,12 @@ export interface NavItem {
   href: string;
   /** Feature flag. Modules that are not implemented stay hidden rather than showing dead links. */
   enabled: boolean;
-  permission?: Permission;
+  /** Shown when the caller holds this permission, or any of them when a list is given. */
+  permission?: Permission | Permission[];
+  /** One level of sub-items, shown under the parent. The parent's href is the default sub-item. */
+  children?: NavItem[];
+  /** A server-computed count shown beside the label. */
+  countKey?: "exceptionApprovals";
 }
 
 export interface NavGroup {
@@ -36,7 +41,34 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Risk Treatment", href: "/treatments", enabled: false },
       { label: "POA&M", href: "/poam", enabled: false },
       { label: "Risk Acceptance", href: "/acceptances", enabled: false },
-      { label: "Exceptions", href: "/exceptions", enabled: false },
+      {
+        label: "Exception Management",
+        href: "/exceptions/register",
+        enabled: true,
+        permission: "exception.view",
+        children: [
+          { label: "Exception Overview", href: "/exceptions/overview", enabled: false },
+          { label: "Exception Register", href: "/exceptions/register", enabled: true, permission: "exception.view" },
+          { label: "Create Exception", href: "/exceptions/new", enabled: true, permission: "exception.create" },
+          { label: "My Exceptions", href: "/exceptions/mine", enabled: true, permission: "exception.view" },
+          {
+            label: "My Approvals",
+            href: "/exceptions/approvals",
+            enabled: true,
+            permission: ["exception.securityReview", "exception.accept"],
+            countKey: "exceptionApprovals",
+          },
+          { label: "Expiring Exceptions", href: "/exceptions/expiring", enabled: true, permission: "exception.view" },
+          { label: "Overdue Exceptions", href: "/exceptions/overdue", enabled: true, permission: "exception.view" },
+          { label: "Compensating Controls", href: "/exceptions/controls", enabled: false },
+          { label: "Remediation Plans", href: "/exceptions/remediation", enabled: false },
+          { label: "Renewal Requests", href: "/exceptions/renewals", enabled: false },
+          { label: "Risk Acceptance Records", href: "/exceptions/acceptances", enabled: true, permission: "exception.view" },
+          { label: "Reports and Analytics", href: "/exceptions/reports", enabled: false },
+          { label: "Audit History", href: "/exceptions/audit", enabled: true, permission: "audit.view" },
+          { label: "Administration", href: "/exceptions/admin", enabled: false },
+        ],
+      },
     ],
   },
   {

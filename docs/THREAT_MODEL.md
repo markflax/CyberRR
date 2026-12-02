@@ -6,6 +6,8 @@ not produced by an independent review, and should be revisited before any produc
 ## Assets
 
 1. Risk records, including Restricted ones that describe unremediated weaknesses.
+1a. Exception records, which describe known deviations from policy and the compensating
+    controls that stand in for them, and their acceptance records.
 2. Assessment and approval decisions, which carry accountability.
 3. Audit history.
 4. Credentials: session secret, Entra client secret, database passwords.
@@ -48,6 +50,8 @@ with database access.
 | 18 | Elevation of privilege | Cross-site request forgery | framework protections for server actions and next-auth | not independently tested |
 | 19 | Elevation of privilege | SQL injection | Prisma parameterization; Zod validation | none known |
 | 19a | Information disclosure | A saved view or the workspace used to reach risks above the caller's clearance, or another person's views | a view stores filters only and its query is authorized at run time; views are scoped to organization and owner and another person's view is not found; the workspace composes the domain services' own visibility rules; tested, including a Restricted risk and another organization | search text saved in a view appears in audit events; no audit of workspace reads |
+| 19b | Information disclosure | Exception above the caller's clearance reached through a risk link, the API, the register or the export | one visibility rule (`exceptionVisibilityWhere` and `canViewException`) used by every read; unseen exceptions reported as not found; tested with a Restricted exception and another organization | a risk's Exceptions tab shows the number of linked exceptions hidden from the caller; audit event values can show exception content to audit viewers |
+| 19c | Tampering | Approving content that changed after review, or deciding on a stale page | decisions carry the version id, its SHA-256 and the row version; a superseded version or changed record is refused; a material change creates a new version and invalidates earlier steps; tested | none known |
 | 20 | Supply chain | Compromised dependency | versions pinned for core packages; lockfile | no scanning |
 
 ## Abuse cases specific to risk governance
@@ -60,8 +64,14 @@ with database access.
 | Assigning every risk to the CISO | no default owner; owner must be chosen explicitly |
 | Quietly changing the scoring scale to improve ratings | assessments keep their methodology version; no recalculation; no editing screen yet |
 | Approving one's own work | segregation of duties in the service and the database |
+| Approving one's own exception, or one person giving both concurrence and acceptance | requester, submitter and assessor cannot decide; one decision per person per version; both enforced in the service and the database; a risk owner who requested the exception is replaced by the tier approver |
+| Keeping an exception alive past its expiry | validity derived from dates on every read; expired exceptions shown as expired and not valid with no job; approvers cannot extend; no renewal yet |
+| Backdating an exception to cover a past deviation | authorization starts no earlier than the approval date; the requested effective date cannot be in the past at submission (the demo seed alone uses an earlier clock) |
+| Understating an exception's residual risk to get a longer period or a lighter approval | the same residual rule as risks (in-place effective control with evidence, or an override rationale); planned controls never count; period and approvers follow current residual; projected and target cannot exceed current residual |
+| Using an accepted exception to hide an appetite breach | appetite status stored at submission and never changed by acceptance; a linked risk's position is never changed by an exception |
 
 ## Not yet modelled
 
 Integrations, file upload, notifications, production infrastructure, backup and recovery. None
-of these exist yet.
+of these exist yet. Exception renewal, suspension, revocation and closure (Phase 2) need their
+own abuse cases when built.

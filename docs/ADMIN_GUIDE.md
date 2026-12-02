@@ -59,6 +59,14 @@ Roles and what they grant are defined in `src/server/authz/permissions.ts` and s
 | Executive | view, export |
 | Treatment Owner, Legal Reviewer, Finance Reviewer, Board Viewer, Read-only User | view |
 
+Exceptions (see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)): every role can view
+exceptions within its clearance. CISO and Cyber Risk Manager create, edit, assess and give
+security concurrence; the CISO also accepts. Risk Approver accepts (tier approval). Business
+Risk Owner creates, edits and assesses their own, and accepts as the named risk owner. Security
+Analyst creates and edits and assesses their own. Risk Assessor creates, assesses any and edits
+their own. Control Owner and Treatment Owner create and edit their own. Export follows risk
+export. System Administrator can view and export exceptions, nothing more.
+
 Clearance: CISO, Cyber Risk Manager, Risk Approver, Internal Auditor and Legal Reviewer can see
 Restricted risks. Board Viewer and Read-only User see Public and Internal only. Others see up to
 Confidential. Named parties always see their own risks.
@@ -96,8 +104,14 @@ approver rejects it. Rationales are recorded in the audit history.
 | Preview removal | `npm run db:remove-demo` |
 | Remove | `npm run db:remove-demo -- --confirm` |
 
+The seed creates 54 risks and 26 exceptions. Demo exceptions are created through the services
+with an earlier date passed as "now", so their submitted, approved, effective and expiry dates
+can be in the past; their audit events carry the real seed time.
+
 Removal deletes only organizations flagged `isDemo = true`, in one transaction, using the
-migration role. Because audit events are protected by a trigger, the script disables that
+migration role. It deletes exception records before risks, controls and users; to remove
+exception versions it first clears each exception's version references and sets its status to
+Withdrawn, which the database requires once those references are gone. Because audit events are protected by a trigger, the script disables that
 trigger for the duration of the transaction and re-enables it before committing. Run it only
 when no one else is using the database.
 
@@ -121,3 +135,14 @@ None are configured. Use standard PostgreSQL backup for the `cyber_risk` databas
 | Browser tests cannot launch a browser | set `PLAYWRIGHT_CHANNEL=chrome` or `msedge` |
 | Every page fails and the health check returns 503 | the database is missing a governance protection, or the application is connected as a role that can modify audit history; the server log entry `db.protections_missing` lists what is wrong |
 | Seed refuses to run | the demo organization already exists; remove it first |
+
+## Exception policy and categories
+
+Every organization has 19 default exception categories (4 with subcategories) and exception
+policy v1 (`exception-default-v1`): maximum periods of 365, 180, 90 and 30 days for Low,
+Moderate, High and Critical current residual; security concurrence by a Cyber Risk Manager or
+the CISO; tier approvers Risk Approver or CISO for High and CISO for Critical or outside
+tolerance; a five-day target per approval step; a 30-day expiring window. New organizations get
+them from `npm run org:bootstrap`; the `exception_core` migration backfilled existing ones.
+There is no screen to change the policy or the categories yet; a change needs a migration that
+inserts a new policy version, and existing exceptions keep the version that governed them.

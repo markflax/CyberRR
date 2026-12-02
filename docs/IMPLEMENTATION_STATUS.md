@@ -7,9 +7,9 @@ passed on the last run recorded in [TESTING.md](TESTING.md).
 
 | Area | What exists |
 |---|---|
-| Application shell | authenticated layout, navigation with unbuilt modules hidden, breadcrumbs |
+| Application shell | authenticated layout, navigation with unbuilt modules hidden and expandable groups shown by permission, breadcrumbs |
 | Authentication | next-auth sessions; development sign-in outside production |
-| Authorization | 16 roles, 21 permissions, record scope, classification clearance, organization isolation |
+| Authorization | 16 roles, 28 permissions, record scope, classification clearance, organization isolation |
 | Organization hierarchy | legal entities, regions, business units as risk attributes and filters |
 | Risk register | create, edit (with concurrency check), standardized statement, identifiers, search, filters, sort, paging |
 | Ownership | explicit owner assignment; owner required to leave Draft (service and database) |
@@ -30,12 +30,13 @@ passed on the last run recorded in [TESTING.md](TESTING.md).
 | Position snapshots | on-demand capture of the dashboard figures and every non-archived risk, in one repeatable-read transaction with its audit event; append-only for the runtime role; list, detail, comparison of two snapshots or a snapshot with the current register; metrics compared only when computed with the same definitions; capture refused when the caller cannot see the whole register |
 | Saved views | a person saves the register's filters and sort order under a name (up to 25, unique ignoring case), applies it with one click, and deletes it; private to its owner; creating and deleting are audited; a stored view is validated again when read and applying it runs the register query under the caller's own access |
 | My Workspace | `/workspace`, open to every role that can view the register: my risks (owner, sponsor or risk manager; open risks only; unassessed and outside-appetite counts), my assessments (in progress, awaiting approval, returned), my approvals (waiting for my decision, using the approval rule including segregation of duties; submitted by me), my treatments (owned and unfinished with overdue and due-soon marking; completed work waiting for my validation, excluding work I own or reported); each list shows 25 rows and the full count; reads only through domain services |
-| Export | CSV of the filtered register; authorized, audited, formula-safe |
-| API | `GET /api/v1/health`, `/risks`, `/risks/export` |
+| Exception management (Phase 1) | see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md): request from scratch or from a risk; seven-step guided form with saved drafts and live submission checks shared with the server; four independently assessed positions scored by the engine; compensating controls from the library; immutable versions with SHA-256; routed approval (security concurrence, then acceptance by the named risk owner with a tier approver by rating or tolerance); segregation of duties and one decision per person per version (service and database); information requests and resubmission; rejection and withdrawal; no backdating; validity and expiry derived from dates when read; authorization periods and risk acceptance records (append-only); register with filters, sort, paging and CSV export; My Exceptions, My Approvals with a navigation count, Expiring, Overdue, Risk Acceptance Records and exception audit history; Exceptions tab and Request exception action on risks; 19 default categories with 4 subcategories and policy v1 for every organization |
+| Export | CSV of the filtered risk register and exception register; authorized, audited, formula-safe |
+| API | `GET /api/v1/health`, `/risks`, `/risks/export`, `/exceptions`, `/exceptions/export` |
 | User administration | add users, change roles, deactivate and reactivate; reason required; no self-change; authority re-checked inside the transaction; audited |
 | Organization bootstrap | `npm run org:bootstrap` creates a real organization and its first administrator in one transaction |
 | Database protection check | the application refuses to serve if audit triggers, integrity constraints or audit privilege restrictions are missing |
-| Demo data | fictional enterprise, 54 risks, created through domain services; removal script |
+| Demo data | fictional enterprise, 54 risks and 26 exceptions, created through domain services; removal script |
 
 ## Delivered, not verified
 
@@ -56,12 +57,15 @@ passed on the last run recorded in [TESTING.md](TESTING.md).
 | Scheduled snapshot capture; trend charts across more than two snapshots; snapshot figures on the executive dashboard |
 | Excel or PDF export |
 | Editing a user's name, title or email; managing organization structure and categories |
-| Formal acceptance records (approver, expiry) |
+| Formal acceptance records for risks (approver, expiry); exceptions have them |
 
 ## Later phases
 
-Not started: control testing, evidence repository, framework mapping in the product, exceptions,
-POA&M, configurable workflow, notifications, indicators, integrations, incident materiality,
+Exception management Phases 2 to 9 (renewal, suspension, revocation, closure, emergency
+exceptions, evidence files, remediation plans, scoping, overview dashboard, notifications,
+administration, integrations): see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).
+
+Not started: control testing, evidence repository, framework mapping in the product, POA&M, configurable workflow, notifications, indicators, integrations, incident materiality,
 quantification, board reporting.
 
 ## State of the development database
@@ -84,6 +88,12 @@ The `treatment_progress` migration was applied to the development database with
 `prisma migrate deploy` on 2 December 2026 (additive; existing treatments had their current due
 date set to the original). The protections check passes there as the runtime role. Browser
 tests run against this database and leave their risks in it.
+
+The exception migrations (`20261202220000_exception_enums`, `20261202230000_exception_core`)
+are applied to the development database, which therefore has the backfilled default categories
+and exception policy v1, but no demo exceptions. Adding them means removing and re-seeding the
+demo organization, which needs the owner's approval. The test database has the full demo seed
+(54 risks, 26 exceptions).
 
 ## Repository
 

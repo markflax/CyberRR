@@ -1,8 +1,9 @@
 import { getDb } from "@/server/db";
 
 /**
- * Verifies that the governance protections created by the `integrity_and_audit_protection`
- * and `treatment_progress` migrations are really present in the connected database.
+ * Verifies that the governance protections created by the migrations (audit protection, treatment
+ * progress, methodology governance, snapshots, saved views and exception management) are really
+ * present in the connected database.
  *
  * Migration history alone is not proof: a database was once found recorded as migrated while
  * holding none of these objects. The application therefore checks for them itself and refuses
@@ -10,7 +11,7 @@ import { getDb } from "@/server/db";
  *
  * When a migration adds a protection, add its name here and to the tests.
  */
-export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate"] as const;
+export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable"] as const;
 
 export const REQUIRED_CHECK_CONSTRAINTS = [
   "Risk_active_requires_owner",
@@ -35,6 +36,19 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "PositionSnapshot_label_not_blank",
   "SavedView_name_not_blank",
   "SavedView_query_is_object",
+  "Exception_title_not_blank",
+  "Exception_authorized_requires_dates",
+  "Exception_expiry_after_effective",
+  "Exception_original_expiry_preserved",
+  "Exception_renewal_count_non_negative",
+  "Exception_submitted_requires_owners",
+  "ExceptionVersion_sha256_format",
+  "ExceptionApprovalStep_has_approver",
+  "ExceptionApprovalDecision_segregation_of_duties",
+  "ExceptionApprovalDecision_rationale_required",
+  "RiskAcceptanceRecord_validity_range",
+  "ExceptionAuthorizationPeriod_range",
+  "ExceptionPolicyVersion_active_matches_status",
 ] as const;
 
 export const REQUIRED_UNIQUE_INDEXES = [
@@ -47,26 +61,45 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "PositionSnapshot_organizationId_label_key",
   "PositionSnapshotRisk_snapshotId_riskNumber_key",
   "SavedView_userId_lower_name_key",
+  "Exception_organizationId_exceptionNumber_key",
+  "ExceptionVersion_exceptionId_version_key",
+  "ExceptionApprovalStep_exceptionVersionId_kind_key",
+  "ExceptionApprovalDecision_stepId_key",
+  "ExceptionApprovalDecision_one_per_person_per_version",
+  "ExceptionPolicyVersion_one_active_per_org",
 ] as const;
 
 export const FORBIDDEN_AUDIT_PRIVILEGES = ["UPDATE", "DELETE", "TRUNCATE"] as const;
 
+/** Tables other than AuditEvent that the runtime role may only append to. */
+export const APPEND_ONLY_TABLES = [
+  "TreatmentDueDateChange",
+  "PositionSnapshot",
+  "PositionSnapshotRisk",
+  "ExceptionVersion",
+  "ExceptionApprovalDecision",
+  "RiskAcceptanceRecord",
+  "ExceptionAuthorizationPeriod",
+] as const;
+
 export interface ProtectionState {
-  /** Enabled, user-defined triggers on the audit table. */
-  enabledAuditTriggers: string[];
+  /** Enabled, user-defined triggers in the schema. */
+  enabledTriggers: string[];
   /** Validated check constraints in the schema. */
   checkConstraints: string[];
   /** Unique indexes in the schema. */
   uniqueIndexes: string[];
   /** Privileges on the audit table held by the connected role, from FORBIDDEN_AUDIT_PRIVILEGES. */
   auditPrivileges: string[];
+  /** Forbidden privileges on APPEND_ONLY_TABLES held by the connected role, as "Table:PRIVILEGE". */
+  appendOnlyPrivileges: string[];
 }
 
 /** Pure comparison of what exists with what is required. An empty list means fully protected. */
 export function protectionProblems(state: ProtectionState): string[] {
   const problems: string[] = [];
   for (const t of REQUIRED_TRIGGERS) {
-    if (!state.enabledAuditTriggers.includes(t)) problems.push(`Audit trigger ${t} is missing or disabled.`);
+    if (!state.enabledTriggers.includes(t)) problems.push(`Trigger ${t} is missing or disabled.`);
   }
   for (const c of REQUIRED_CHECK_CONSTRAINTS) {
     if (!state.checkConstraints.includes(c)) problems.push(`Check constraint ${c} is missing or not validated.`);
@@ -77,11 +110,15 @@ export function protectionProblems(state: ProtectionState): string[] {
   for (const p of FORBIDDEN_AUDIT_PRIVILEGES) {
     if (state.auditPrivileges.includes(p)) problems.push(`The connected database role holds ${p} on the audit table.`);
   }
+  for (const entry of state.appendOnlyPrivileges) {
+    const [table, p] = entry.split(":");
+    problems.push(`The connected database role holds ${p} on ${table}, which must be append-only.`);
+  }
   return problems;
 }
 
 type Row = Record<string, unknown>;
-/** Runs a fixed catalog query. The SQL below is constant; no caller input reaches it. */
+/** Runs a fixed catalog query. The SQL below is built only from constants in this file; no caller input reaches it. */
 export type CatalogQuery = (sql: string) => Promise<Row[]>;
 
 const names = (rows: Row[]) => rows.map((r) => String(r.name));
@@ -92,7 +129,7 @@ export async function readProtectionState(run: CatalogQuery): Promise<Protection
        FROM pg_trigger t
        JOIN pg_class c ON c.oid = t.tgrelid
        JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = current_schema() AND c.relname = 'AuditEvent'
+      WHERE n.nspname = current_schema()
         AND NOT t.tgisinternal AND t.tgenabled IN ('O', 'A')`,
   );
   const constraints = await run(
@@ -113,11 +150,19 @@ export async function readProtectionState(run: CatalogQuery): Promise<Protection
        FROM unnest(ARRAY['UPDATE', 'DELETE', 'TRUNCATE']) AS p
       WHERE has_table_privilege(current_user, '"AuditEvent"', p)`,
   );
+  const appendOnly = await run(
+    `SELECT t || ':' || p AS name
+       FROM unnest(ARRAY[${APPEND_ONLY_TABLES.map((t) => `'${t}'`).join(", ")}]) AS t
+      CROSS JOIN unnest(ARRAY['UPDATE', 'DELETE', 'TRUNCATE']) AS p
+      WHERE has_table_privilege(current_user, quote_ident(t), p)
+      ORDER BY 1`,
+  );
   return {
-    enabledAuditTriggers: names(triggers),
+    enabledTriggers: names(triggers),
     checkConstraints: names(constraints),
     uniqueIndexes: names(indexes),
     auditPrivileges: names(privileges),
+    appendOnlyPrivileges: names(appendOnly),
   };
 }
 

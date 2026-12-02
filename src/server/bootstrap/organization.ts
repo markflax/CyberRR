@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { recordAudit } from "@/server/audit/audit";
 import type { Db } from "@/server/db";
+import { DEFAULT_EXCEPTION_POLICY } from "@/server/domains/exception/policy";
+import { DEFAULT_EXCEPTION_CATEGORIES } from "@/server/domains/exception/taxonomy";
 import { DEFAULT_BANDS, DEFAULT_IMPACT_LEVELS, DEFAULT_LIKELIHOOD_LEVELS } from "@/server/domains/scoring/engine";
 
 /** Initial risk taxonomy. Administrators can extend it; retired categories are kept for history. */
@@ -75,7 +77,8 @@ export function bootstrapProblems(options: BootstrapOptions): string[] {
 
 /**
  * Creates an organization with the default taxonomy, the default qualitative 5x5 scoring
- * methodology (version 1, active) and an enterprise-wide appetite statement.
+ * methodology (version 1, active), an enterprise-wide appetite statement, and the default
+ * exception categories and exception policy (version 1, active).
  * Used by the seed script and by integration tests.
  */
 export async function bootstrapOrganization(db: Db, options: BootstrapOptions) {
@@ -132,6 +135,36 @@ export async function bootstrapOrganization(db: Db, options: BootstrapOptions) {
         isActive: true,
         status: "ACTIVE",
         changeSummary: "Initial enterprise appetite statement.",
+        effectiveFrom: now,
+      },
+    });
+
+    const riskCategoryIds = new Map((await tx.riskCategory.findMany({ where: { organizationId } })).map((c) => [c.name, c.id]));
+    const exceptionCategoryIds = new Map<string, string>();
+    // Parents are listed before their subcategories.
+    for (const c of DEFAULT_EXCEPTION_CATEGORIES) {
+      const created = await tx.exceptionCategory.create({
+        data: {
+          organizationId,
+          code: c.code,
+          name: c.name,
+          parentId: c.parent ? exceptionCategoryIds.get(c.parent) : null,
+          riskCategoryId: c.riskCategory ? (riskCategoryIds.get(c.riskCategory) ?? null) : null,
+          reviewFrequencyDays: c.reviewFrequencyDays,
+          maxDurationDays: c.maxDurationDays ?? null,
+          requirements: c.requirements,
+        },
+      });
+      exceptionCategoryIds.set(c.code, created.id);
+    }
+    await tx.exceptionPolicyVersion.create({
+      data: {
+        organizationId,
+        version: 1,
+        status: "ACTIVE",
+        isActive: true,
+        policy: DEFAULT_EXCEPTION_POLICY,
+        changeSummary: "Initial default exception policy (exception-default-v1). Project defaults subject to organizational approval.",
         effectiveFrom: now,
       },
     });

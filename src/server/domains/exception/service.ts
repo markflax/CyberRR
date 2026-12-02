@@ -1,0 +1,1385 @@
+import { createHash } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
+import type { ExceptionStatus, RoleKey } from "@/generated/prisma/enums";
+import { diff, recordAudit } from "@/server/audit/audit";
+import {
+  EXCEPTION_ACCESS_SELECT,
+  canOnException,
+  canViewException,
+  canViewRisk,
+  exceptionApprovalBlocker,
+  exceptionVisibilityWhere,
+  requireOnException,
+  requirePermission,
+  type RequestContext,
+} from "@/server/authz/authorize";
+import { grantScope, ROLE_GRANTS } from "@/server/authz/permissions";
+import { getDb, type Db, type Tx } from "@/server/db";
+import { conflict, forbidden, notFound, validation, workflow } from "@/server/errors";
+import { evaluateAppetite, selectStatement, type AppetiteEvaluation } from "@/server/domains/appetite/evaluate";
+import { allocateIdentifier } from "@/server/domains/ids";
+import { findVisibleRiskByNumber, loadRiskAccess } from "@/server/domains/risk/service";
+import { ScoringError, aggregateImpact, scoreIfComplete } from "@/server/domains/scoring/engine";
+import { getActiveScoringDefinition, loadScoringDefinition } from "@/server/domains/scoring/repository";
+import { isoDay, parse, toDate, toDateOrNull, todayUtc } from "@/server/validation";
+import { exceptionFilterWhere, mineWhere } from "./filters";
+import {
+  EDITABLE,
+  EXCEPTION_WORKFLOW_VERSION,
+  TERMINAL,
+  WITHDRAWABLE,
+  addDays,
+  canTransitionException,
+  effectiveStatus,
+  isValidAuthorization,
+} from "./lifecycle";
+import { readPolicy, type ExceptionPolicy } from "./policy";
+import { routeApprovals, STEP_LABEL } from "./routing";
+import { canonicalJson, latestExpiry, maxDurationDays, submissionIssues, type ExceptionFacts } from "./rules";
+import {
+  ASSESSMENT_FIELDS,
+  exceptionCreateSchema,
+  exceptionDraftSchema,
+  exceptionFilterSchema,
+  exceptionListQuerySchema,
+  exceptionNumberSchema,
+  informationRequestSchema,
+  riskLinkSchema,
+  riskUnlinkSchema,
+  stepDecisionSchema,
+  withdrawSchema,
+  type ExceptionDraftInput,
+  type ExceptionFilters,
+} from "./schemas";
+
+const PERSON = { select: { id: true, name: true, title: true } } as const;
+
+const DETAIL_INCLUDE = {
+  category: true,
+  subcategory: true,
+  requester: PERSON,
+  exceptionOwner: PERSON,
+  businessOwner: PERSON,
+  riskOwner: { select: { id: true, name: true, title: true, roles: { select: { role: true } } } },
+  technicalOwner: PERSON,
+  controlOwner: PERSON,
+  submittedBy: PERSON,
+  informationRequestedBy: PERSON,
+  businessUnit: true,
+  legalEntity: true,
+  region: true,
+  policyVersion: true,
+  assessment: {
+    include: {
+      impactRatings: { orderBy: { dimension: "asc" } },
+      assessor: PERSON,
+      scoringModelVersion: { include: { scoringModel: true } },
+      appetiteStatement: true,
+    },
+  },
+  scopeItems: { orderBy: [{ excluded: "asc" }, { kind: "asc" }, { identifier: "asc" }] },
+  controls: { include: { control: { select: { id: true, controlCode: true, name: true } } }, orderBy: { control: { controlCode: "asc" } } },
+  documents: { include: { createdBy: PERSON }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+  riskLinks: {
+    include: {
+      risk: {
+        select: {
+          id: true,
+          riskNumber: true,
+          title: true,
+          residualScore: true,
+          residualRating: true,
+          lifecycleStatus: true,
+          organizationId: true,
+          classification: true,
+          ownerId: true,
+          executiveSponsorId: true,
+          securityRiskManagerId: true,
+          assessorId: true,
+          createdById: true,
+        },
+      },
+      createdBy: PERSON,
+    },
+    orderBy: { createdAt: "asc" },
+  },
+  versions: { orderBy: { version: "desc" }, include: { createdBy: PERSON } },
+  steps: {
+    orderBy: [{ createdAt: "asc" }, { sequence: "asc" }, { kind: "asc" }],
+    include: {
+      namedApprover: PERSON,
+      decision: { include: { decidedBy: PERSON } },
+      exceptionVersion: { select: { version: true, contentSha256: true } },
+    },
+  },
+  acceptances: { include: { acceptedBy: PERSON, exceptionVersion: { select: { version: true } } }, orderBy: { acceptedAt: "desc" } },
+  periods: { orderBy: { grantedAt: "asc" } },
+} satisfies Prisma.ExceptionInclude;
+
+export type ExceptionDetail = Prisma.ExceptionGetPayload<{ include: typeof DETAIL_INCLUDE }>;
+
+async function load(db: Db | Tx, ctx: RequestContext, exceptionId: string): Promise<ExceptionDetail> {
+  const ex = await db.exception.findFirst({ where: { id: exceptionId, organizationId: ctx.organizationId }, include: DETAIL_INCLUDE });
+  if (!ex || !canViewException(ctx, ex)) throw notFound("Exception");
+  return ex;
+}
+
+/** Locks the exception row for the rest of the transaction, so concurrent decisions on it are serialized. */
+async function lockAndLoad(tx: Tx, ctx: RequestContext, exceptionId: string): Promise<ExceptionDetail> {
+  await tx.$queryRaw`SELECT "id" FROM "Exception" WHERE "id" = ${exceptionId} AND "organizationId" = ${ctx.organizationId} FOR UPDATE`;
+  return load(tx, ctx, exceptionId);
+}
+
+async function activePolicy(db: Db | Tx, organizationId: string) {
+  const row = await db.exceptionPolicyVersion.findFirst({ where: { organizationId, isActive: true } });
+  if (!row) throw workflow("No active exception policy is configured for this organization.");
+  return { row, policy: readPolicy(row.policy) };
+}
+
+const canAccept = (roles: readonly RoleKey[]) => roles.some((r) => ROLE_GRANTS[r]["exception.accept"] !== undefined);
+
+/**
+ * Applies a status change that has already happened by date (APPROVED to ACTIVE, or to EXPIRED)
+ * before any other change, with its own audit event. Reads never depend on this: they derive
+ * the effective status from dates.
+ */
+async function materialize(tx: Tx, ctx: RequestContext, ex: ExceptionDetail, now: Date): Promise<ExceptionDetail> {
+  const derived = effectiveStatus(ex, todayUtc(now));
+  if (derived === ex.status) return ex;
+  await tx.exception.update({ where: { id: ex.id }, data: { status: derived, rowVersion: { increment: 1 } } });
+  await recordAudit(tx, ctx, {
+    action: "exception.status_derived",
+    recordType: "Exception",
+    recordId: ex.id,
+    recordLabel: ex.exceptionNumber,
+    previousValues: { status: ex.status },
+    newValues: { status: derived, basis: "authorization dates", workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+  });
+  return load(tx, ctx, ex.id);
+}
+
+// ───────────────────────────── Create ─────────────────────────────
+
+export async function createExceptionDraft(ctx: RequestContext, raw: unknown, now: Date = new Date()) {
+  requirePermission(ctx, "exception.create");
+  const input = parse(exceptionCreateSchema, raw);
+  const db = getDb();
+  const category = await db.exceptionCategory.findFirst({
+    where: { id: input.categoryId, organizationId: ctx.organizationId, status: "ACTIVE", parentId: null },
+  });
+  if (!category) throw validation("Select an active exception category.", [{ path: "categoryId", message: "Select an active exception category." }]);
+  const risk = input.riskNumber ? await findVisibleRiskByNumber(db, ctx, input.riskNumber) : null;
+  const definition = await getActiveScoringDefinition(db, ctx.organizationId);
+
+  return db.$transaction(async (tx) => {
+    const exceptionNumber = await allocateIdentifier(tx, ctx.organizationId, "EXCEPTION", now);
+    const ex = await tx.exception.create({
+      data: {
+        organizationId: ctx.organizationId,
+        exceptionNumber,
+        title: input.title,
+        categoryId: category.id,
+        requestSource: input.requestSource,
+        requesterId: ctx.userId,
+        exceptionOwnerId: ctx.userId,
+        riskOwnerId: risk?.ownerId ?? null,
+        businessUnitId: risk?.businessUnitId ?? null,
+        regionId: risk?.regionId ?? null,
+        legalEntityId: risk?.legalEntityId ?? null,
+        // An exception is never less confidential than the risk it starts from.
+        classification: risk?.classification === "RESTRICTED" ? "RESTRICTED" : "CONFIDENTIAL",
+        createdAt: now,
+        assessment: { create: { scoringModelVersionId: definition.versionId } },
+      },
+    });
+    await recordAudit(tx, ctx, {
+      action: "exception.created",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: exceptionNumber,
+      newValues: {
+        title: ex.title,
+        category: category.code,
+        status: ex.status,
+        classification: ex.classification,
+        scoringModelVersionId: definition.versionId,
+        scoringModel: `${definition.modelName} v${definition.version}`,
+        createdFromRisk: risk?.riskNumber ?? null,
+      },
+    });
+    if (risk) {
+      const rationale = `Exception requested from risk ${risk.riskNumber}.`;
+      await tx.exceptionRiskLink.create({
+        data: { organizationId: ctx.organizationId, exceptionId: ex.id, riskId: risk.id, relationship: "CREATED_FROM", rationale, createdById: ctx.userId },
+      });
+      await auditLink(tx, ctx, "linked", { id: ex.id, exceptionNumber }, risk, "CREATED_FROM", rationale);
+    }
+    return { id: ex.id, exceptionNumber };
+  });
+}
+
+async function auditLink(
+  tx: Tx,
+  ctx: RequestContext,
+  verb: "linked" | "unlinked",
+  ex: { id: string; exceptionNumber: string },
+  risk: { id: string; riskNumber: string },
+  relationship: string,
+  rationale: string,
+) {
+  await recordAudit(tx, ctx, {
+    action: `exception.risk_${verb}`,
+    recordType: "Exception",
+    recordId: ex.id,
+    recordLabel: ex.exceptionNumber,
+    newValues: { riskId: risk.id, riskNumber: risk.riskNumber, relationship },
+    rationale,
+  });
+  await recordAudit(tx, ctx, {
+    action: `risk.exception_${verb}`,
+    recordType: "Risk",
+    recordId: risk.id,
+    recordLabel: risk.riskNumber,
+    newValues: { exceptionId: ex.id, exceptionNumber: ex.exceptionNumber, relationship },
+    rationale,
+  });
+}
+
+// ───────────────────────────── Save draft ─────────────────────────────
+
+const EXCEPTION_SCALARS = [
+  "title",
+  "description",
+  "categoryId",
+  "subcategoryId",
+  "requestSource",
+  "tags",
+  "classification",
+  "businessPurpose",
+  "constraints",
+  "alternativesConsidered",
+  "alternativesRejectedReason",
+  "impactIfDenied",
+  "estimatedRemediationCost",
+  "dependencies",
+  "fundingRequirements",
+  "fundingStatus",
+  "policyReference",
+  "policyDocumentVersion",
+  "requirement",
+  "clauseReference",
+  "expectedState",
+  "actualState",
+  "deviationReason",
+  "proposedDeviation",
+  "obligations",
+  "exceptionOwnerId",
+  "businessOwnerId",
+  "riskOwnerId",
+  "technicalOwnerId",
+  "controlOwnerId",
+  "businessUnitId",
+  "department",
+  "legalEntityId",
+  "country",
+  "regionId",
+  "internetExposed",
+  "crownJewel",
+  "dataClassifications",
+  "privacyImpact",
+  "soxRelevant",
+  "monitoringApproach",
+  "exitStrategy",
+] as const;
+const EXCEPTION_DATES = ["remediationTargetDate", "requestedEffectiveDate", "requestedExpirationDate"] as const;
+const ASSESSMENT_SCALARS = ASSESSMENT_FIELDS.filter((f) => f !== "impactRatings");
+const PEOPLE_FIELDS = ["exceptionOwnerId", "businessOwnerId", "riskOwnerId", "technicalOwnerId", "controlOwnerId"] as const;
+
+export async function saveExceptionDraft(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(exceptionDraftSchema, raw);
+  const db = getDb();
+  const current = await load(db, ctx, exceptionId);
+  requireOnException(ctx, "exception.edit", current);
+  if (!EDITABLE.includes(current.status)) throw workflow("Only a draft, or an exception returned for information, can be edited.");
+  const assessmentTouched = ASSESSMENT_FIELDS.some((f) => input[f] !== undefined);
+  if (assessmentTouched && !canOnException(ctx, "exception.assess", current)) {
+    throw forbidden("Your role cannot change the risk assessment. A risk assessor or the cyber risk team completes it.");
+  }
+  await validateReferences(db, ctx, input, current);
+
+  const patch: Record<string, unknown> = {};
+  for (const f of EXCEPTION_SCALARS) if (input[f] !== undefined) patch[f] = input[f];
+  for (const f of EXCEPTION_DATES) if (input[f] !== undefined) patch[f] = toDateOrNull(input[f]);
+  if (input.categoryId !== undefined && input.categoryId !== current.categoryId && input.subcategoryId === undefined) patch.subcategoryId = null;
+  if (input.wizardStep !== undefined) patch.wizardStep = Math.max(current.wizardStep, input.wizardStep);
+
+  const assessment = current.assessment;
+  if (!assessment) throw workflow("This exception has no risk assessment record.");
+  const aPatch: Record<string, unknown> = {};
+  for (const f of ASSESSMENT_SCALARS) if (input[f] !== undefined) aPatch[f] = input[f];
+  if (assessmentTouched) {
+    const definition = await loadScoringDefinition(db, ctx.organizationId, assessment.scoringModelVersionId);
+    const merged = { ...assessment, ...aPatch } as typeof assessment;
+    try {
+      if (input.impactRatings !== undefined) {
+        if (new Set(input.impactRatings.map((r) => r.dimension)).size !== input.impactRatings.length) {
+          throw validation("Each impact dimension can be rated only once.");
+        }
+        aPatch.inherentImpact = input.impactRatings.length > 0 ? aggregateImpact(definition, input.impactRatings).impact : null;
+        merged.inherentImpact = aPatch.inherentImpact as number | null;
+      }
+      for (const stage of ["inherent", "residual", "projected", "target"] as const) {
+        const scored = scoreIfComplete(definition, merged[`${stage}Likelihood`], merged[`${stage}Impact`]);
+        aPatch[`${stage}Score`] = scored?.score ?? null;
+        aPatch[`${stage}Rating`] = scored?.rating ?? null;
+      }
+    } catch (e) {
+      if (e instanceof ScoringError) throw validation(e.message);
+      throw e;
+    }
+    aPatch.assessorId = ctx.userId;
+    aPatch.assessedAt = now;
+  }
+
+  const change = diff(current as unknown as Record<string, unknown>, patch);
+  const aChange = diff(assessment as unknown as Record<string, unknown>, aPatch);
+
+  return db.$transaction(async (tx) => {
+    const updated = await tx.exception.updateMany({
+      where: { id: current.id, rowVersion: input.rowVersion, status: { in: [...EDITABLE] } },
+      data: { ...(patch as Prisma.ExceptionUncheckedUpdateManyInput), rowVersion: { increment: 1 } },
+    });
+    if (updated.count !== 1) throw conflict("This exception was changed elsewhere while you were editing. Reload to continue from the latest saved draft.");
+    if (Object.keys(aPatch).length > 0) {
+      await tx.exceptionRiskAssessment.update({ where: { id: assessment.id }, data: aPatch as Prisma.ExceptionRiskAssessmentUncheckedUpdateInput });
+    }
+    if (input.impactRatings !== undefined) {
+      await tx.exceptionImpactRating.deleteMany({ where: { assessmentId: assessment.id } });
+      await tx.exceptionImpactRating.createMany({ data: input.impactRatings.map((r) => ({ assessmentId: assessment.id, ...r })) });
+    }
+    if (input.scopeItems !== undefined) {
+      await tx.exceptionScopeItem.deleteMany({ where: { exceptionId: current.id } });
+      await tx.exceptionScopeItem.createMany({
+        data: input.scopeItems.map((s) => ({ exceptionId: current.id, kind: s.kind, identifier: s.identifier, description: s.description ?? null, excluded: s.excluded })),
+      });
+    }
+    if (input.controls !== undefined) {
+      await tx.exceptionControl.deleteMany({ where: { exceptionId: current.id } });
+      await tx.exceptionControl.createMany({
+        data: input.controls.map((c) => ({
+          exceptionId: current.id,
+          controlId: c.controlId,
+          status: c.status,
+          required: c.required,
+          originalRequirement: c.originalRequirement ?? null,
+          mitigationRationale: c.mitigationRationale ?? null,
+          designEffectiveness: c.designEffectiveness,
+          operatingEffectiveness: c.operatingEffectiveness,
+          evidenceReference: c.evidenceReference ?? null,
+        })),
+      });
+    }
+    if (input.documents !== undefined) {
+      await tx.exceptionDocument.deleteMany({ where: { exceptionId: current.id } });
+      await tx.exceptionDocument.createMany({
+        data: input.documents.map((d) => ({
+          exceptionId: current.id,
+          kind: d.kind,
+          title: d.title,
+          description: d.description ?? null,
+          reference: d.reference,
+          classification: d.classification,
+          createdById: ctx.userId,
+        })),
+      });
+    }
+    const lists: Record<string, unknown> = {};
+    for (const key of ["impactRatings", "scopeItems", "controls", "documents"] as const) if (input[key] !== undefined) lists[key] = input[key];
+    if (change.changed || aChange.changed || Object.keys(lists).length > 0) {
+      await recordAudit(tx, ctx, {
+        action: "exception.draft_saved",
+        recordType: "Exception",
+        recordId: current.id,
+        recordLabel: current.exceptionNumber,
+        previousValues: { ...change.previous, ...prefixed("assessment", aChange.previous) },
+        newValues: { ...change.next, ...prefixed("assessment", aChange.next), ...lists },
+      });
+    }
+    return load(tx, ctx, current.id);
+  });
+}
+
+function prefixed(prefix: string, values: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(values)) if (k !== "assessedAt" && k !== "assessorId") out[`${prefix}.${k}`] = v;
+  return out;
+}
+
+async function validateReferences(db: Db, ctx: RequestContext, input: ExceptionDraftInput, current: ExceptionDetail) {
+  const org = { organizationId: ctx.organizationId };
+  const categoryId = input.categoryId ?? current.categoryId;
+  if (input.categoryId !== undefined) {
+    const ok = await db.exceptionCategory.count({ where: { ...org, id: categoryId, status: "ACTIVE", parentId: null } });
+    if (ok !== 1) throw validation("Select an active exception category.");
+  }
+  if (typeof input.subcategoryId === "string") {
+    const ok = await db.exceptionCategory.count({ where: { ...org, id: input.subcategoryId, parentId: categoryId, status: "ACTIVE" } });
+    if (ok !== 1) throw validation("Select a subcategory of the chosen category.");
+  }
+  const userIds = PEOPLE_FIELDS.map((f) => input[f]).filter((v): v is string => typeof v === "string");
+  if (userIds.length > 0) {
+    const unique = [...new Set(userIds)];
+    const found = await db.user.count({ where: { ...org, id: { in: unique }, isActive: true } });
+    if (found !== unique.length) throw validation("Select active people from this organization as owners.");
+  }
+  const units = await Promise.all([
+    input.businessUnitId ? db.businessUnit.count({ where: { ...org, id: input.businessUnitId } }) : 1,
+    input.legalEntityId ? db.legalEntity.count({ where: { ...org, id: input.legalEntityId } }) : 1,
+    input.regionId ? db.region.count({ where: { ...org, id: input.regionId } }) : 1,
+  ]);
+  if (units.some((n) => n !== 1)) throw validation("One of the selected organizational units does not exist in this organization.");
+  const controls = input.controls;
+  if (controls) {
+    const ids = [...new Set(controls.map((c) => c.controlId))];
+    if (ids.length !== controls.length) throw validation("A control can be listed only once per exception.");
+    const found = await db.control.count({ where: { ...org, id: { in: ids } } });
+    if (found !== ids.length) throw validation("One of the selected controls does not exist in this organization.");
+  }
+}
+
+// ───────────────────────────── Submission rules ─────────────────────────────
+
+export function factsOf(ex: ExceptionDetail, canAssess: boolean): ExceptionFacts {
+  const a = ex.assessment;
+  return {
+    description: ex.description,
+    categoryRequirements: ex.category.requirements,
+    categoryMaxDurationDays: ex.category.maxDurationDays,
+    businessPurpose: ex.businessPurpose,
+    alternativesConsidered: ex.alternativesConsidered,
+    impactIfDenied: ex.impactIfDenied,
+    policyReference: ex.policyReference,
+    requirement: ex.requirement,
+    expectedState: ex.expectedState,
+    actualState: ex.actualState,
+    deviationReason: ex.deviationReason,
+    obligations: ex.obligations,
+    exceptionOwnerId: ex.exceptionOwnerId,
+    riskOwnerId: ex.riskOwnerId,
+    riskOwnerCanAccept: ex.riskOwner ? canAccept(ex.riskOwner.roles.map((r) => r.role)) : false,
+    scopeItems: ex.scopeItems.map((s) => ({ kind: s.kind, excluded: s.excluded })),
+    dataClassifications: ex.dataClassifications,
+    privacyImpact: ex.privacyImpact,
+    soxRelevant: ex.soxRelevant,
+    canAssess,
+    threatScenario: a?.threatScenario ?? null,
+    inherentLikelihood: a?.inherentLikelihood ?? null,
+    impactDimensions: a?.impactRatings.map((r) => r.dimension) ?? [],
+    inherentRationale: a?.inherentRationale ?? null,
+    inherentScore: a?.inherentScore ?? null,
+    residualLikelihood: a?.residualLikelihood ?? null,
+    residualImpact: a?.residualImpact ?? null,
+    residualScore: a?.residualScore ?? null,
+    residualRating: a?.residualRating ?? null,
+    residualRationale: a?.residualRationale ?? null,
+    overrideRationale: a?.overrideRationale ?? null,
+    projectedLikelihood: a?.projectedLikelihood ?? null,
+    projectedImpact: a?.projectedImpact ?? null,
+    projectedScore: a?.projectedScore ?? null,
+    projectedRationale: a?.projectedRationale ?? null,
+    targetLikelihood: a?.targetLikelihood ?? null,
+    targetImpact: a?.targetImpact ?? null,
+    targetScore: a?.targetScore ?? null,
+    targetRationale: a?.targetRationale ?? null,
+    confidence: a?.confidence ?? null,
+    controls: ex.controls.map((c) => ({
+      controlCode: c.control.controlCode,
+      status: c.status,
+      designEffectiveness: c.designEffectiveness,
+      operatingEffectiveness: c.operatingEffectiveness,
+      evidenceReference: c.evidenceReference,
+    })),
+    monitoringApproach: ex.monitoringApproach,
+    exitStrategy: ex.exitStrategy,
+    remediationTargetDate: ex.remediationTargetDate,
+    requestedEffectiveDate: ex.requestedEffectiveDate,
+    requestedExpirationDate: ex.requestedExpirationDate,
+    documentKinds: ex.documents.map((d) => d.kind),
+  };
+}
+
+/** Missing information, using the rules the server applies at submission. */
+export async function draftIssues(ctx: RequestContext, ex: ExceptionDetail, now: Date = new Date()) {
+  const { policy } = await activePolicy(getDb(), ctx.organizationId);
+  return submissionIssues(factsOf(ex, canOnException(ctx, "exception.assess", ex)), policy, todayUtc(now));
+}
+
+async function appetiteFor(db: Db | Tx, organizationId: string, riskCategoryId: string | null, residualScore: number | null): Promise<AppetiteEvaluation> {
+  const statements = await db.appetiteStatement.findMany({ where: { organizationId, isActive: true, effectiveFrom: { lte: new Date() } } });
+  return evaluateAppetite(residualScore, selectStatement(statements, riskCategoryId ?? ""));
+}
+
+/** Appetite status of the draft's current residual, for the wizard preview. Changes nothing. */
+export async function previewAppetite(ctx: RequestContext, ex: ExceptionDetail) {
+  return appetiteFor(getDb(), ctx.organizationId, ex.category.riskCategoryId, ex.assessment?.residualScore ?? null);
+}
+
+export interface ExceptionDraftView {
+  rowVersion: number;
+  wizardStep: number;
+  scores: Record<"inherent" | "residual" | "projected" | "target", { score: number | null; rating: string | null }>;
+  appetite: { status: string; explanation: string };
+  maxDurationDays: number | null;
+  issues: { path: string; message: string }[];
+}
+
+/** What the wizard shows after each save: engine scores, the appetite preview and the server's own submission checks. */
+export async function exceptionDraftView(ctx: RequestContext, ex: ExceptionDetail, now: Date = new Date()): Promise<ExceptionDraftView> {
+  const db = getDb();
+  const [{ policy }, appetite] = await Promise.all([activePolicy(db, ctx.organizationId), previewAppetite(ctx, ex)]);
+  const a = ex.assessment;
+  const pos = (stage: "inherent" | "residual" | "projected" | "target") => ({ score: a?.[`${stage}Score`] ?? null, rating: a?.[`${stage}Rating`] ?? null });
+  return {
+    rowVersion: ex.rowVersion,
+    wizardStep: ex.wizardStep,
+    scores: { inherent: pos("inherent"), residual: pos("residual"), projected: pos("projected"), target: pos("target") },
+    appetite: { status: appetite.status, explanation: appetite.explanation },
+    maxDurationDays: maxDurationDays(policy, a?.residualRating ?? null, ex.category.maxDurationDays),
+    issues: submissionIssues(factsOf(ex, canOnException(ctx, "exception.assess", ex)), policy, todayUtc(now)),
+  };
+}
+
+/**
+ * Everything the wizard needs for one exception. The scoring definition is the version the draft
+ * is scored under, which stays fixed even if the organization's methodology changes meanwhile.
+ */
+export async function getExceptionWorkspace(ctx: RequestContext, exceptionNumber: string, now: Date = new Date()) {
+  const exception = await getExceptionByNumber(ctx, exceptionNumber);
+  requireOnException(ctx, "exception.edit", exception);
+  if (!EDITABLE.includes(exception.status)) throw workflow("Only a draft, or an exception returned for information, can be edited.");
+  if (!exception.assessment) throw workflow("This exception has no risk assessment record.");
+  const db = getDb();
+  const [definition, options, view] = await Promise.all([
+    loadScoringDefinition(db, ctx.organizationId, exception.assessment.scoringModelVersionId),
+    getExceptionFormOptions(ctx),
+    exceptionDraftView(ctx, exception, now),
+  ]);
+  return { exception, definition, options, view, canAssess: canOnException(ctx, "exception.assess", exception) };
+}
+
+/**
+ * The material content an approval is bound to: everything a reviewer judges, and nothing that
+ * only records workflow progress. Any change to it produces a different SHA-256.
+ */
+export function materialContent(ex: ExceptionDetail) {
+  const a = ex.assessment;
+  return {
+    exceptionNumber: ex.exceptionNumber,
+    title: ex.title,
+    description: ex.description,
+    category: ex.category.code,
+    subcategory: ex.subcategory?.code ?? null,
+    requestSource: ex.requestSource,
+    classification: ex.classification,
+    tags: [...ex.tags].sort(),
+    owners: {
+      requester: ex.requesterId,
+      exceptionOwner: ex.exceptionOwnerId,
+      businessOwner: ex.businessOwnerId,
+      riskOwner: ex.riskOwnerId,
+      technicalOwner: ex.technicalOwnerId,
+      controlOwner: ex.controlOwnerId,
+    },
+    organization: {
+      businessUnitId: ex.businessUnitId,
+      department: ex.department,
+      legalEntityId: ex.legalEntityId,
+      country: ex.country,
+      regionId: ex.regionId,
+    },
+    deviation: {
+      policyReference: ex.policyReference,
+      policyDocumentVersion: ex.policyDocumentVersion,
+      requirement: ex.requirement,
+      clauseReference: ex.clauseReference,
+      expectedState: ex.expectedState,
+      actualState: ex.actualState,
+      deviationReason: ex.deviationReason,
+      proposedDeviation: ex.proposedDeviation,
+      obligations: ex.obligations,
+    },
+    justification: {
+      businessPurpose: ex.businessPurpose,
+      constraints: ex.constraints,
+      alternativesConsidered: ex.alternativesConsidered,
+      alternativesRejectedReason: ex.alternativesRejectedReason,
+      impactIfDenied: ex.impactIfDenied,
+      estimatedRemediationCost: ex.estimatedRemediationCost?.toString() ?? null,
+      dependencies: ex.dependencies,
+      fundingRequirements: ex.fundingRequirements,
+      fundingStatus: ex.fundingStatus,
+    },
+    scope: {
+      internetExposed: ex.internetExposed,
+      crownJewel: ex.crownJewel,
+      dataClassifications: [...ex.dataClassifications].sort(),
+      privacyImpact: ex.privacyImpact,
+      soxRelevant: ex.soxRelevant,
+      items: ex.scopeItems
+        .map((s) => ({ kind: s.kind, identifier: s.identifier, description: s.description, excluded: s.excluded }))
+        .sort((x, y) => canonicalJson(x).localeCompare(canonicalJson(y))),
+    },
+    assessment: a
+      ? {
+          scoringModelVersionId: a.scoringModelVersionId,
+          threatScenario: a.threatScenario,
+          vulnerabilities: a.vulnerabilities,
+          consequences: a.consequences,
+          inherent: { likelihood: a.inherentLikelihood, impact: a.inherentImpact, score: a.inherentScore, rating: a.inherentRating, rationale: a.inherentRationale },
+          impactRatings: a.impactRatings.map((r) => ({ dimension: r.dimension, level: r.level })).sort((x, y) => x.dimension.localeCompare(y.dimension)),
+          residual: { likelihood: a.residualLikelihood, impact: a.residualImpact, score: a.residualScore, rating: a.residualRating, rationale: a.residualRationale, override: a.overrideRationale },
+          projected: { likelihood: a.projectedLikelihood, impact: a.projectedImpact, score: a.projectedScore, rating: a.projectedRating, rationale: a.projectedRationale },
+          target: { likelihood: a.targetLikelihood, impact: a.targetImpact, score: a.targetScore, rating: a.targetRating, rationale: a.targetRationale },
+          confidence: a.confidence,
+        }
+      : null,
+    controls: ex.controls
+      .map((c) => ({
+        control: c.control.controlCode,
+        status: c.status,
+        required: c.required,
+        originalRequirement: c.originalRequirement,
+        mitigationRationale: c.mitigationRationale,
+        design: c.designEffectiveness,
+        operation: c.operatingEffectiveness,
+        evidence: c.evidenceReference,
+      }))
+      .sort((x, y) => x.control.localeCompare(y.control)),
+    monitoringApproach: ex.monitoringApproach,
+    exit: { exitStrategy: ex.exitStrategy, remediationTargetDate: isoDay(ex.remediationTargetDate) || null },
+    period: { effective: isoDay(ex.requestedEffectiveDate) || null, expiration: isoDay(ex.requestedExpirationDate) || null },
+    documents: ex.documents
+      .map((d) => ({ kind: d.kind, title: d.title, description: d.description, reference: d.reference, classification: d.classification }))
+      .sort((x, y) => canonicalJson(x).localeCompare(canonicalJson(y))),
+  };
+}
+
+export function contentHash(content: unknown): string {
+  return createHash("sha256").update(canonicalJson(content)).digest("hex");
+}
+
+// ───────────────────────────── Submit ─────────────────────────────
+
+export async function submitException(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const { rowVersion } = parse(withdrawSchema.pick({ rowVersion: true }), raw);
+  const db = getDb();
+  const ex = await load(db, ctx, exceptionId);
+  requireOnException(ctx, "exception.edit", ex);
+  if (!EDITABLE.includes(ex.status)) throw workflow("Only a draft, or an exception returned for information, can be submitted.");
+  if (ex.rowVersion !== rowVersion) throw conflict("This exception changed after you opened it. Reload and review it before submitting.");
+  const { row: policyRow, policy } = await activePolicy(db, ctx.organizationId);
+  const issues = submissionIssues(factsOf(ex, canOnException(ctx, "exception.assess", ex)), policy, todayUtc(now));
+  if (issues.length > 0) throw workflow("The exception is not ready to submit.", issues);
+  const a = ex.assessment!;
+  const appetite = await appetiteFor(db, ctx.organizationId, ex.category.riskCategoryId, a.residualScore);
+  const content = materialContent(ex);
+  const sha = contentHash(content);
+
+  return db.$transaction(async (tx) => {
+    const locked = await lockAndLoad(tx, ctx, exceptionId);
+    if (locked.rowVersion !== rowVersion || !EDITABLE.includes(locked.status)) {
+      throw conflict("This exception changed while it was being submitted. Reload and try again.");
+    }
+    const previous = locked.versions[0] ?? null;
+    const clearRequest = { informationRequest: null, informationRequestedById: null, informationRequestedAt: null };
+
+    // Information provided without changing anything material: review continues on the same version.
+    if (locked.status === "INFORMATION_REQUIRED" && previous && previous.contentSha256 === sha) {
+      const securityDone = locked.steps.some((s) => s.exceptionVersionId === previous.id && s.kind === "SECURITY_CONCURRENCE" && s.status === "APPROVED");
+      const resumed: ExceptionStatus = securityDone ? "PENDING_APPROVAL" : "UNDER_REVIEW";
+      await tx.exception.update({ where: { id: locked.id }, data: { ...clearRequest, status: resumed, rowVersion: { increment: 1 } } });
+      await recordAudit(tx, ctx, {
+        action: "exception.information_provided",
+        recordType: "Exception",
+        recordId: locked.id,
+        recordLabel: locked.exceptionNumber,
+        previousValues: { status: locked.status },
+        newValues: { status: resumed, version: previous.version, contentSha256: sha, materialChange: false, workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+      });
+      return { exceptionNumber: locked.exceptionNumber, versionId: previous.id, version: previous.version, rerouted: false };
+    }
+
+    if (!canTransitionException(locked.status, "SUBMITTED") || !canTransitionException("SUBMITTED", "UNDER_REVIEW")) {
+      throw workflow("This exception cannot be submitted from its current status.");
+    }
+    const versionNumber = (previous?.version ?? 0) + 1;
+    const version = await tx.exceptionVersion.create({
+      data: {
+        organizationId: ctx.organizationId,
+        exceptionId: locked.id,
+        version: versionNumber,
+        reason: previous ? "RESUBMISSION" : "SUBMISSION",
+        content: JSON.parse(canonicalJson(content)) as Prisma.InputJsonValue,
+        contentSha256: sha,
+        createdById: ctx.userId,
+        createdAt: now,
+      },
+    });
+    const invalidated = await tx.exceptionApprovalStep.updateMany({
+      where: { exceptionId: locked.id, status: { in: ["WAITING", "PENDING", "APPROVED"] } },
+      data: { status: "INVALIDATED" },
+    });
+    const planned = routeApprovals(policy, {
+      residualRating: a.residualRating,
+      appetiteStatus: appetite.status,
+      riskOwnerId: locked.riskOwnerId!,
+      requesterId: locked.requesterId,
+      submittedById: ctx.userId,
+    });
+    for (const step of planned) {
+      const first = step.sequence === 1;
+      await tx.exceptionApprovalStep.create({
+        data: {
+          organizationId: ctx.organizationId,
+          exceptionId: locked.id,
+          exceptionVersionId: version.id,
+          policyVersionId: policyRow.id,
+          kind: step.kind,
+          sequence: step.sequence,
+          eligibleRoles: step.eligibleRoles,
+          namedApproverId: step.namedApproverId,
+          status: first ? "PENDING" : "WAITING",
+          activatedAt: first ? now : null,
+          slaDueAt: first ? addDays(now, policy.approvalSlaDays) : null,
+          createdAt: now,
+        },
+      });
+    }
+    await tx.exceptionRiskAssessment.update({
+      where: { id: a.id },
+      data: {
+        appetiteStatus: appetite.status,
+        appetiteStatementId: appetite.statement?.id ?? null,
+        appetiteMaxScore: appetite.statement?.appetiteMaxScore ?? null,
+        toleranceMaxScore: appetite.statement?.toleranceMaxScore ?? null,
+      },
+    });
+    await tx.exception.update({
+      where: { id: locked.id },
+      data: {
+        ...clearRequest,
+        status: "UNDER_REVIEW",
+        submittedAt: now,
+        submittedById: ctx.userId,
+        currentVersionId: version.id,
+        policyVersionId: policyRow.id,
+        wizardStep: 7,
+        rowVersion: { increment: 1 },
+      },
+    });
+    await recordAudit(tx, ctx, {
+      action: previous ? "exception.resubmitted" : "exception.submitted",
+      recordType: "Exception",
+      recordId: locked.id,
+      recordLabel: locked.exceptionNumber,
+      previousValues: { status: locked.status, version: previous?.version ?? null },
+      newValues: {
+        status: "UNDER_REVIEW",
+        version: versionNumber,
+        contentSha256: sha,
+        residualScore: a.residualScore,
+        residualRating: a.residualRating,
+        appetiteStatus: appetite.status,
+        appetiteBasis: appetite.explanation,
+        policyVersion: policyRow.version,
+        approvalSteps: planned.map((s) => ({ step: STEP_LABEL[s.kind], sequence: s.sequence, roles: s.eligibleRoles, namedApproverId: s.namedApproverId })),
+        invalidatedSteps: invalidated.count,
+        workflowVersion: EXCEPTION_WORKFLOW_VERSION,
+      },
+    });
+    return { exceptionNumber: locked.exceptionNumber, versionId: version.id, version: versionNumber, rerouted: true };
+  });
+}
+
+// ───────────────────────────── Review ─────────────────────────────
+
+/** What the approval blocker needs to know about an exception and its steps. */
+interface StepContext {
+  status: ExceptionStatus;
+  requesterId: string;
+  submittedById: string | null;
+  currentVersionId: string | null;
+  assessment: { assessorId: string | null } | null;
+  steps: {
+    id: string;
+    kind: ExceptionDetail["steps"][number]["kind"];
+    status: ExceptionDetail["steps"][number]["status"];
+    exceptionVersionId: string;
+    eligibleRoles: RoleKey[];
+    namedApproverId: string | null;
+    decision: { decidedById: string } | null;
+  }[];
+}
+
+function stepSubject<E extends StepContext>(ex: E, step: E["steps"][number]) {
+  return {
+    kind: step.kind,
+    status: step.status,
+    eligibleRoles: step.eligibleRoles,
+    namedApproverId: step.namedApproverId,
+    requesterId: ex.requesterId,
+    submittedById: ex.submittedById,
+    assessorId: ex.assessment?.assessorId ?? null,
+    otherDeciderIds: ex.steps.flatMap((s) => (s.exceptionVersionId === step.exceptionVersionId && s.id !== step.id && s.decision ? [s.decision.decidedById] : [])),
+  };
+}
+
+/** Pending steps of the current version, each with the reason the caller may not decide it (null when they may). */
+export function pendingStepsFor<E extends StepContext>(ctx: RequestContext, ex: E): { step: E["steps"][number]; blocker: string | null }[] {
+  return ex.steps
+    .filter((s) => s.exceptionVersionId === ex.currentVersionId && s.status === "PENDING")
+    .map((s) => ({ step: s, blocker: ex.status === "INFORMATION_REQUIRED" ? "Waiting for the requester to provide information." : exceptionApprovalBlocker(ctx, stepSubject(ex, s)) }));
+}
+
+export async function requestExceptionInformation(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(informationRequestSchema, raw);
+  const db = getDb();
+  return db.$transaction(async (tx) => {
+    const ex = await lockAndLoad(tx, ctx, exceptionId);
+    if (!pendingStepsFor(ctx, ex).some((p) => p.blocker === null)) throw forbidden("Only an eligible approver of a pending step can request information.");
+    if (!canTransitionException(ex.status, "INFORMATION_REQUIRED")) throw workflow("Information can be requested only while the exception is under review.");
+    if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and try again.");
+    await tx.exception.update({
+      where: { id: ex.id },
+      data: { status: "INFORMATION_REQUIRED", informationRequest: input.question, informationRequestedById: ctx.userId, informationRequestedAt: now, rowVersion: { increment: 1 } },
+    });
+    await recordAudit(tx, ctx, {
+      action: "exception.information_requested",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      previousValues: { status: ex.status },
+      newValues: { status: "INFORMATION_REQUIRED", workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+      rationale: input.question,
+    });
+    return { exceptionNumber: ex.exceptionNumber };
+  });
+}
+
+export async function withdrawException(ctx: RequestContext, exceptionId: string, raw: unknown) {
+  const input = parse(withdrawSchema, raw);
+  const db = getDb();
+  return db.$transaction(async (tx) => {
+    const ex = await lockAndLoad(tx, ctx, exceptionId);
+    if (ex.requesterId !== ctx.userId && ex.exceptionOwnerId !== ctx.userId) throw forbidden("Only the requester or the exception owner can withdraw it.");
+    if (!WITHDRAWABLE.includes(ex.status)) throw workflow("Only an exception that is a draft or under review can be withdrawn.");
+    if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and try again.");
+    const invalidated = await tx.exceptionApprovalStep.updateMany({
+      where: { exceptionId: ex.id, status: { in: ["WAITING", "PENDING"] } },
+      data: { status: "INVALIDATED" },
+    });
+    await tx.exception.update({ where: { id: ex.id }, data: { status: "WITHDRAWN", closedAt: new Date(), rowVersion: { increment: 1 } } });
+    await recordAudit(tx, ctx, {
+      action: "exception.withdrawn",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      previousValues: { status: ex.status },
+      newValues: { status: "WITHDRAWN", invalidatedSteps: invalidated.count, workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+      rationale: input.rationale,
+    });
+    return { exceptionNumber: ex.exceptionNumber };
+  });
+}
+
+/**
+ * Decides one approval step. The exception row is locked, the decision must be for the current
+ * version and the caller's last-seen rowVersion, and the step is claimed with a conditional update
+ * so that two concurrent decisions cannot both succeed. The last approval authorizes the exception:
+ * an authorization period and a risk acceptance record are written in the same transaction.
+ */
+export async function decideExceptionStep(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(stepDecisionSchema, raw);
+  const db = getDb();
+  return db.$transaction(async (tx) => {
+    const ex = await lockAndLoad(tx, ctx, exceptionId);
+    const step = ex.steps.find((s) => s.id === input.stepId);
+    if (!step) throw notFound("Approval step");
+    if (ex.status === "INFORMATION_REQUIRED") throw workflow("Waiting for the requester to provide the information requested.");
+    if (ex.status !== "UNDER_REVIEW" && ex.status !== "PENDING_APPROVAL") throw workflow("This exception is not awaiting a decision.");
+    if (input.versionId !== ex.currentVersionId || step.exceptionVersionId !== ex.currentVersionId) {
+      throw conflict("A newer version of this exception has been submitted. Reload and review the current version.");
+    }
+    if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and review it before deciding.");
+    const blocker = exceptionApprovalBlocker(ctx, stepSubject(ex, step));
+    if (blocker) throw forbidden(blocker);
+
+    const version = ex.versions.find((v) => v.id === ex.currentVersionId)!;
+    const shortened = input.decision === "APPROVE" && input.approvedExpirationDate ? toDate(input.approvedExpirationDate) : null;
+    if (shortened && (!ex.requestedExpirationDate || shortened.getTime() > ex.requestedExpirationDate.getTime())) {
+      throw validation("An approver can shorten the requested period, never lengthen it.", [{ path: "approvedExpirationDate", message: "Choose a date on or before the requested expiration date." }]);
+    }
+    if (shortened && shortened.getTime() < todayUtc(now).getTime()) {
+      throw validation("The approved expiration date cannot be in the past.", [{ path: "approvedExpirationDate", message: "Choose today or a later date." }]);
+    }
+
+    const claimed = await tx.exceptionApprovalStep.updateMany({
+      where: { id: step.id, status: "PENDING" },
+      data: { status: input.decision === "APPROVE" ? "APPROVED" : "REJECTED", decidedAt: now },
+    });
+    if (claimed.count !== 1) throw conflict("This step has just been decided by someone else. Reload to see the decision.");
+    await tx.exceptionApprovalDecision.create({
+      data: {
+        organizationId: ctx.organizationId,
+        stepId: step.id,
+        exceptionId: ex.id,
+        exceptionVersionId: version.id,
+        contentSha256: version.contentSha256,
+        decision: input.decision,
+        rationale: input.rationale,
+        conditions: input.conditions ?? null,
+        approvedExpirationDate: shortened,
+        decidedById: ctx.userId,
+        requesterId: ex.requesterId,
+        submittedById: ex.submittedById!,
+        assessorId: ex.assessment?.assessorId ?? null,
+        decidedAt: now,
+      },
+    });
+    await recordAudit(tx, ctx, {
+      action: "exception.step_decided",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      newValues: {
+        step: STEP_LABEL[step.kind],
+        decision: input.decision,
+        version: version.version,
+        contentSha256: version.contentSha256,
+        conditions: input.conditions ?? null,
+        approvedExpirationDate: input.approvedExpirationDate ?? null,
+      },
+      rationale: input.rationale,
+      approvalReference: step.id,
+    });
+
+    if (input.decision === "REJECT") {
+      await tx.exceptionApprovalStep.updateMany({ where: { exceptionVersionId: version.id, status: { in: ["WAITING", "PENDING"] } }, data: { status: "INVALIDATED" } });
+      await tx.exception.update({ where: { id: ex.id }, data: { status: "REJECTED", closedAt: now, rowVersion: { increment: 1 } } });
+      await recordAudit(tx, ctx, {
+        action: "exception.rejected",
+        recordType: "Exception",
+        recordId: ex.id,
+        recordLabel: ex.exceptionNumber,
+        previousValues: { status: ex.status },
+        newValues: { status: "REJECTED", step: STEP_LABEL[step.kind], workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+        rationale: input.rationale,
+      });
+      return { exceptionNumber: ex.exceptionNumber, status: "REJECTED" as ExceptionStatus };
+    }
+
+    const versionSteps = ex.steps.filter((s) => s.exceptionVersionId === version.id);
+    const statusAfter = (s: (typeof versionSteps)[number]) => (s.id === step.id ? "APPROVED" : s.status);
+    const sequenceDone = versionSteps.filter((s) => s.sequence === step.sequence).every((s) => statusAfter(s) === "APPROVED");
+    if (!sequenceDone) {
+      await tx.exception.update({ where: { id: ex.id }, data: { rowVersion: { increment: 1 } } });
+      return { exceptionNumber: ex.exceptionNumber, status: ex.status };
+    }
+    const nextSequence = Math.min(...versionSteps.filter((s) => s.sequence > step.sequence).map((s) => s.sequence));
+    if (Number.isFinite(nextSequence)) {
+      const policy = readPolicy((await tx.exceptionPolicyVersion.findUniqueOrThrow({ where: { id: step.policyVersionId } })).policy);
+      await tx.exceptionApprovalStep.updateMany({
+        where: { exceptionVersionId: version.id, sequence: nextSequence, status: "WAITING" },
+        data: { status: "PENDING", activatedAt: now, slaDueAt: addDays(now, policy.approvalSlaDays) },
+      });
+      const status: ExceptionStatus = "PENDING_APPROVAL";
+      await tx.exception.update({ where: { id: ex.id }, data: { status, rowVersion: { increment: 1 } } });
+      if (status !== ex.status) {
+        await recordAudit(tx, ctx, {
+          action: "exception.concurrence_given",
+          recordType: "Exception",
+          recordId: ex.id,
+          recordLabel: ex.exceptionNumber,
+          previousValues: { status: ex.status },
+          newValues: { status, workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+        });
+      }
+      return { exceptionNumber: ex.exceptionNumber, status };
+    }
+    return finalize(tx, ctx, ex, version, versionSteps, step.id, input, now);
+  });
+}
+
+async function finalize(
+  tx: Tx,
+  ctx: RequestContext,
+  ex: ExceptionDetail,
+  version: ExceptionDetail["versions"][number],
+  versionSteps: ExceptionDetail["steps"],
+  decidedStepId: string,
+  input: { rationale: string; conditions?: string; approvedExpirationDate?: string },
+  now: Date,
+) {
+  const a = ex.assessment!;
+  const policyVersionId = versionSteps[0]?.policyVersionId;
+  if (!policyVersionId) throw workflow("The exception has no approval steps for its current version.");
+  const policyRow = await tx.exceptionPolicyVersion.findUniqueOrThrow({ where: { id: policyVersionId } });
+  const policy: ExceptionPolicy = readPolicy(policyRow.policy);
+  const today = todayUtc(now);
+  const decisions = await tx.exceptionApprovalDecision.findMany({
+    where: { exceptionVersionId: version.id },
+    include: { step: true, decidedBy: { select: { id: true, name: true, roles: { select: { role: true } } } } },
+  });
+
+  // No backdating: the authorization starts on the requested date or on the day of approval, whichever is later.
+  const requestedEffective = ex.requestedEffectiveDate!;
+  const effective = requestedEffective.getTime() > today.getTime() ? requestedEffective : today;
+  const maxDays = maxDurationDays(policy, a.residualRating, ex.category.maxDurationDays);
+  if (maxDays == null) throw workflow("The exception has no current residual rating, so its maximum duration cannot be determined.");
+  const candidates = [ex.requestedExpirationDate!, latestExpiry(effective, maxDays), ...decisions.flatMap((d) => (d.approvedExpirationDate ? [d.approvedExpirationDate] : []))];
+  const expiry = new Date(Math.min(...candidates.map((d) => d.getTime())));
+  if (expiry.getTime() < effective.getTime()) {
+    throw workflow("The requested period has already ended. Request information so the requester can propose new dates.");
+  }
+  const status: ExceptionStatus = effective.getTime() <= today.getTime() ? "ACTIVE" : "APPROVED";
+  const nextReview = new Date(Math.min(addDays(today, ex.category.reviewFrequencyDays).getTime(), expiry.getTime()));
+
+  await tx.exception.update({
+    where: { id: ex.id },
+    data: {
+      status,
+      approvedVersionId: version.id,
+      approvedAt: now,
+      approvedEffectiveDate: effective,
+      originalExpirationDate: ex.originalExpirationDate ?? expiry,
+      currentExpirationDate: expiry,
+      firstAuthorizedAt: ex.firstAuthorizedAt ?? now,
+      nextReviewDate: nextReview,
+      rowVersion: { increment: 1 },
+    },
+  });
+  await tx.exceptionAuthorizationPeriod.create({
+    data: { organizationId: ctx.organizationId, exceptionId: ex.id, exceptionVersionId: version.id, effectiveFrom: effective, expiresOn: expiry, grantedAt: now },
+  });
+  const acceptance = decisions.find((d) => d.step.kind === "RISK_ACCEPTANCE");
+  if (!acceptance) throw workflow("The exception has no business risk acceptance decision.");
+  const authority = decisions
+    .sort((x, y) => x.step.sequence - y.step.sequence || x.step.kind.localeCompare(y.step.kind))
+    .map((d) => `${STEP_LABEL[d.step.kind]}: ${d.decidedBy.name} (${d.decidedBy.roles.map((r) => r.role).join(", ")})`)
+    .join("; ");
+  const conditions = decisions.flatMap((d) => (d.conditions ? [`${STEP_LABEL[d.step.kind]}: ${d.conditions}`] : [])).join("\n");
+  const record = await tx.riskAcceptanceRecord.create({
+    data: {
+      organizationId: ctx.organizationId,
+      exceptionId: ex.id,
+      exceptionVersionId: version.id,
+      policyVersionId: policyRow.id,
+      scoringModelVersionId: a.scoringModelVersionId,
+      acceptedById: acceptance.decidedById,
+      decisionAuthority: authority,
+      acceptedScore: a.residualScore!,
+      acceptedRating: a.residualRating!,
+      appetiteStatus: a.appetiteStatus,
+      rationale: acceptance.decidedById === ctx.userId && acceptance.stepId === decidedStepId ? input.rationale : acceptance.rationale,
+      conditions: conditions || null,
+      terms: `Authorized deviation from ${ex.policyReference ?? "the referenced policy"} from ${isoDay(effective)} to ${isoDay(expiry)} under exception policy v${policyRow.version}. Accepting the risk does not change its appetite status.`,
+      acceptedAt: now,
+      validFrom: effective,
+      validTo: expiry,
+    },
+  });
+  await recordAudit(tx, ctx, {
+    action: "exception.approved",
+    recordType: "Exception",
+    recordId: ex.id,
+    recordLabel: ex.exceptionNumber,
+    previousValues: { status: ex.status },
+    newValues: {
+      status,
+      version: version.version,
+      contentSha256: version.contentSha256,
+      approvedEffectiveDate: isoDay(effective),
+      expirationDate: isoDay(expiry),
+      requestedEffectiveDate: isoDay(ex.requestedEffectiveDate),
+      requestedExpirationDate: isoDay(ex.requestedExpirationDate),
+      maxDurationDays: maxDays,
+      policyVersion: policyRow.version,
+      workflowVersion: EXCEPTION_WORKFLOW_VERSION,
+    },
+  });
+  await recordAudit(tx, ctx, {
+    action: "exception.risk_accepted",
+    recordType: "Exception",
+    recordId: ex.id,
+    recordLabel: ex.exceptionNumber,
+    newValues: {
+      riskAcceptanceRecordId: record.id,
+      acceptedById: acceptance.decidedById,
+      acceptedScore: a.residualScore,
+      acceptedRating: a.residualRating,
+      appetiteStatus: a.appetiteStatus,
+      validFrom: isoDay(effective),
+      validTo: isoDay(expiry),
+    },
+  });
+  return { exceptionNumber: ex.exceptionNumber, status };
+}
+
+// ───────────────────────────── Risk links ─────────────────────────────
+
+export async function linkExceptionRisk(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(riskLinkSchema, raw);
+  const db = getDb();
+  return db.$transaction(async (tx) => {
+    let ex = await lockAndLoad(tx, ctx, exceptionId);
+    requireOnException(ctx, "exception.edit", ex);
+    if (TERMINAL.includes(ex.status)) throw workflow("Risks cannot be linked to a closed, rejected, revoked or withdrawn exception.");
+    ex = await materialize(tx, ctx, ex, now);
+    const risk = await findVisibleRiskByNumber(tx, ctx, input.riskNumber);
+    if (ex.riskLinks.some((l) => l.riskId === risk.id)) throw validation(`Risk ${risk.riskNumber} is already linked to this exception.`);
+    await tx.exceptionRiskLink.create({
+      data: { organizationId: ctx.organizationId, exceptionId: ex.id, riskId: risk.id, relationship: input.relationship, rationale: input.rationale, createdById: ctx.userId },
+    });
+    await tx.exception.update({ where: { id: ex.id }, data: { rowVersion: { increment: 1 } } });
+    await auditLink(tx, ctx, "linked", ex, risk, input.relationship, input.rationale);
+    return { exceptionNumber: ex.exceptionNumber, riskNumber: risk.riskNumber };
+  });
+}
+
+export async function unlinkExceptionRisk(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(riskUnlinkSchema, raw);
+  const db = getDb();
+  return db.$transaction(async (tx) => {
+    let ex = await lockAndLoad(tx, ctx, exceptionId);
+    requireOnException(ctx, "exception.edit", ex);
+    ex = await materialize(tx, ctx, ex, now);
+    const link = ex.riskLinks.find((l) => l.riskId === input.riskId);
+    if (!link) throw notFound("Risk link");
+    await tx.exceptionRiskLink.delete({ where: { id: link.id } });
+    await tx.exception.update({ where: { id: ex.id }, data: { rowVersion: { increment: 1 } } });
+    await auditLink(tx, ctx, "unlinked", ex, link.risk, link.relationship, input.rationale);
+    return { exceptionNumber: ex.exceptionNumber };
+  });
+}
+
+// ───────────────────────────── Reads ─────────────────────────────
+
+const LIST_SELECT = {
+  id: true,
+  exceptionNumber: true,
+  title: true,
+  status: true,
+  classification: true,
+  approvedEffectiveDate: true,
+  currentExpirationDate: true,
+  requestedExpirationDate: true,
+  createdAt: true,
+  submittedAt: true,
+  category: { select: { id: true, name: true } },
+  exceptionOwner: { select: { id: true, name: true } },
+  riskOwner: { select: { id: true, name: true } },
+  requester: { select: { id: true, name: true } },
+  businessUnit: { select: { id: true, name: true } },
+  region: { select: { id: true, name: true } },
+  policyReference: true,
+  assessment: { select: { inherentScore: true, inherentRating: true, residualScore: true, residualRating: true, appetiteStatus: true, assessorId: true } },
+  _count: { select: { riskLinks: true } },
+} satisfies Prisma.ExceptionSelect;
+
+type ListRow = Prisma.ExceptionGetPayload<{ select: typeof LIST_SELECT }>;
+
+function withValidity<T extends ListRow>(row: T, today: Date) {
+  return { ...row, effectiveStatus: effectiveStatus(row, today), valid: isValidAuthorization(row, today) };
+}
+export type ExceptionListRow = ReturnType<typeof withValidity<ListRow>>;
+
+function scopeWhere(ctx: RequestContext, f: ExceptionFilters, today: Date): Prisma.ExceptionWhereInput {
+  const and: Prisma.ExceptionWhereInput[] = [exceptionVisibilityWhere(ctx), exceptionFilterWhere(f, today)];
+  if (f.mine) and.push(mineWhere(ctx.userId));
+  return { AND: and };
+}
+
+function listOrder(sort: string, dir: "asc" | "desc"): Prisma.ExceptionOrderByWithRelationInput[] {
+  const primary: Prisma.ExceptionOrderByWithRelationInput =
+    sort === "residualScore"
+      ? { assessment: { residualScore: { sort: dir, nulls: "last" } } }
+      : sort === "currentExpirationDate"
+        ? { currentExpirationDate: { sort: dir, nulls: "last" } }
+        : ({ [sort]: dir } as Prisma.ExceptionOrderByWithRelationInput);
+  return sort === "exceptionNumber" ? [primary] : [primary, { exceptionNumber: "asc" }];
+}
+
+export async function listExceptions(ctx: RequestContext, rawQuery: unknown, now: Date = new Date()) {
+  requirePermission(ctx, "exception.view");
+  const query = parse(exceptionListQuerySchema, rawQuery);
+  const today = todayUtc(now);
+  const where = scopeWhere(ctx, query, today);
+  const db = getDb();
+  const [total, rows] = await Promise.all([
+    db.exception.count({ where }),
+    db.exception.findMany({ where, select: LIST_SELECT, orderBy: listOrder(query.sort, query.dir), skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
+  ]);
+  return { rows: rows.map((r) => withValidity(r, today)), total, page: query.page, pageSize: query.pageSize, sort: query.sort, dir: query.dir, query };
+}
+
+export async function exportExceptions(ctx: RequestContext, rawFilters: unknown, now: Date = new Date(), limit = 10_000) {
+  requirePermission(ctx, "exception.export");
+  const filters = parse(exceptionFilterSchema, rawFilters);
+  const today = todayUtc(now);
+  const db = getDb();
+  const rows = await db.exception.findMany({
+    where: scopeWhere(ctx, filters, today),
+    select: { ...LIST_SELECT, requestedEffectiveDate: true, originalExpirationDate: true, renewalCount: true },
+    orderBy: { exceptionNumber: "asc" },
+    take: limit,
+  });
+  await db.$transaction((tx) =>
+    recordAudit(tx, ctx, {
+      action: "exception.exported",
+      recordType: "ExceptionRegister",
+      recordId: ctx.organizationId,
+      newValues: { format: "csv", rowCount: rows.length, filters },
+    }),
+  );
+  return rows.map((r) => withValidity(r, today));
+}
+
+export async function getExceptionByNumber(ctx: RequestContext, exceptionNumber: string): Promise<ExceptionDetail> {
+  const number = exceptionNumberSchema.safeParse(exceptionNumber);
+  if (!number.success) throw notFound("Exception");
+  const ex = await getDb().exception.findFirst({ where: { organizationId: ctx.organizationId, exceptionNumber: number.data }, include: DETAIL_INCLUDE });
+  if (!ex || !canViewException(ctx, ex)) throw notFound("Exception");
+  return ex;
+}
+
+/** Audit history of one exception. Available to anyone who can view the exception. */
+export async function listExceptionActivity(ctx: RequestContext, exceptionId: string, take = 200) {
+  const db = getDb();
+  const ex = await db.exception.findFirst({ where: { id: exceptionId, organizationId: ctx.organizationId }, select: EXCEPTION_ACCESS_SELECT });
+  if (!ex || !canViewException(ctx, ex)) throw notFound("Exception");
+  return db.auditEvent.findMany({
+    where: { organizationId: ctx.organizationId, recordType: "Exception", recordId: exceptionId },
+    orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+    take,
+  });
+}
+
+/** Exceptions linked to a risk the caller can see. Linked exceptions the caller cannot see are counted, not listed. */
+export async function listExceptionsForRisk(ctx: RequestContext, riskId: string, now: Date = new Date()) {
+  const db = getDb();
+  const risk = await loadRiskAccess(db, ctx, riskId);
+  if (!canViewRisk(ctx, risk)) throw notFound("Risk");
+  const today = todayUtc(now);
+  const links = await db.exceptionRiskLink.findMany({
+    where: { organizationId: ctx.organizationId, riskId },
+    include: { exception: { select: { ...EXCEPTION_ACCESS_SELECT, ...LIST_SELECT } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const visible = links.filter((l) => canViewException(ctx, l.exception));
+  return {
+    rows: visible.map((l) => ({ relationship: l.relationship, rationale: l.rationale, exception: withValidity(l.exception, today) })),
+    hidden: links.length - visible.length,
+  };
+}
+
+const APPROVAL_QUEUE_SELECT = {
+  ...EXCEPTION_ACCESS_SELECT,
+  id: true,
+  exceptionNumber: true,
+  title: true,
+  status: true,
+  submittedById: true,
+  submittedAt: true,
+  currentVersionId: true,
+  requestedEffectiveDate: true,
+  requestedExpirationDate: true,
+  category: { select: { name: true } },
+  requester: { select: { name: true } },
+  riskOwner: { select: { name: true } },
+  assessment: { select: { assessorId: true, residualScore: true, residualRating: true, appetiteStatus: true } },
+  steps: {
+    select: {
+      id: true,
+      kind: true,
+      status: true,
+      sequence: true,
+      exceptionVersionId: true,
+      eligibleRoles: true,
+      namedApproverId: true,
+      activatedAt: true,
+      slaDueAt: true,
+      decision: { select: { decidedById: true } },
+    },
+  },
+} satisfies Prisma.ExceptionSelect;
+
+/** Steps the caller may decide now, across every exception they can see. */
+export async function listMyExceptionApprovalSteps(ctx: RequestContext) {
+  if (!grantScope(ctx.roles, "exception.accept") && !grantScope(ctx.roles, "exception.securityReview")) return [];
+  const db = getDb();
+  const candidates = await db.exception.findMany({
+    where: {
+      AND: [exceptionVisibilityWhere(ctx), { status: { in: ["UNDER_REVIEW", "PENDING_APPROVAL"] } }, { steps: { some: { status: "PENDING" } } }],
+    },
+    select: APPROVAL_QUEUE_SELECT,
+    orderBy: { submittedAt: "asc" },
+    take: 500,
+  });
+  return candidates.flatMap((ex) =>
+    pendingStepsFor(ctx, ex)
+      .filter((p) => p.blocker === null)
+      .map((p) => ({ exception: ex, step: p.step })),
+  );
+}
+
+export async function countMyExceptionApprovals(ctx: RequestContext): Promise<number> {
+  return (await listMyExceptionApprovalSteps(ctx)).length;
+}
+
+export async function listRiskAcceptanceRecords(ctx: RequestContext, take = 200) {
+  requirePermission(ctx, "exception.view");
+  const db = getDb();
+  return db.riskAcceptanceRecord.findMany({
+    where: { organizationId: ctx.organizationId, exception: exceptionVisibilityWhere(ctx) },
+    include: {
+      exception: { select: { id: true, exceptionNumber: true, title: true, status: true, approvedEffectiveDate: true, currentExpirationDate: true } },
+      acceptedBy: PERSON,
+      policyVersion: { select: { version: true } },
+      scoringModelVersion: { select: { version: true, scoringModel: { select: { name: true } } } },
+      exceptionVersion: { select: { version: true, contentSha256: true } },
+    },
+    orderBy: [{ acceptedAt: "desc" }, { id: "desc" }],
+    take,
+  });
+}
+
+/** Lookups for the wizard and the register filters, scoped to the caller's organization. */
+export async function getExceptionFormOptions(ctx: RequestContext) {
+  requirePermission(ctx, "exception.view");
+  const db = getDb();
+  const org = { organizationId: ctx.organizationId };
+  const [categories, businessUnits, legalEntities, regions, users, controls, definition, policy] = await Promise.all([
+    db.exceptionCategory.findMany({ where: { ...org, status: "ACTIVE" }, orderBy: { name: "asc" } }),
+    db.businessUnit.findMany({ where: org, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.legalEntity.findMany({ where: org, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.region.findMany({ where: org, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.user.findMany({ where: { ...org, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, title: true, roles: { select: { role: true } } } }),
+    db.control.findMany({ where: org, orderBy: { controlCode: "asc" }, select: { id: true, controlCode: true, name: true } }),
+    getActiveScoringDefinition(db, ctx.organizationId),
+    activePolicy(db, ctx.organizationId),
+  ]);
+  const people = users.map((u) => ({ id: u.id, name: u.name, title: u.title, roles: u.roles.map((r) => r.role) }));
+  return {
+    categories: categories.filter((c) => c.parentId === null),
+    subcategories: categories.filter((c) => c.parentId !== null),
+    businessUnits,
+    legalEntities,
+    regions,
+    people,
+    acceptors: people.filter((p) => canAccept(p.roles)),
+    controls,
+    definition,
+    policy: policy.policy,
+    policyVersion: policy.row.version,
+  };
+}

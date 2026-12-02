@@ -1,16 +1,30 @@
 "use client";
 
 import clsx from "clsx";
-import { LogOut, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun } from "lucide-react";
+import { ChevronDown, ChevronRight, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun } from "lucide-react";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 
+interface NavLink {
+  label: string;
+  href: string;
+  count?: number;
+}
+interface NavEntry extends NavLink {
+  children?: NavLink[];
+}
 interface NavGroup {
   label: string;
-  items: { label: string; href: string }[];
+  items: NavEntry[];
 }
+
+const linkClass = (active: boolean) =>
+  clsx("block border-l-2 px-3 py-1.5", active ? "border-accent bg-surface-2 font-semibold text-fg" : "border-transparent text-muted hover:bg-surface-2 hover:text-fg");
+
+/** The first path segment under which a parent's sub-items live, e.g. "/exceptions". */
+const sectionOf = (href: string) => `/${href.split("/")[1] ?? ""}`;
 
 const KEY = "crip.sidebar.collapsed";
 const listeners = new Set<() => void>();
@@ -78,23 +92,17 @@ export function Shell({
               <div key={group.label} className="mb-2">
                 <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">{group.label}</div>
                 <ul>
-                  {group.items.map((item) => {
-                    const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-                    return (
+                  {group.items.map((item) =>
+                    item.children && item.children.length > 0 ? (
+                      <NavParent key={item.href} item={item as NavEntry & { children: NavLink[] }} pathname={pathname} />
+                    ) : (
                       <li key={item.href}>
-                        <Link
-                          href={item.href}
-                          aria-current={active ? "page" : undefined}
-                          className={clsx(
-                            "block border-l-2 px-3 py-1.5",
-                            active ? "border-accent bg-surface-2 font-semibold text-fg" : "border-transparent text-muted hover:bg-surface-2 hover:text-fg",
-                          )}
-                        >
+                        <Link href={item.href} aria-current={isActive(pathname, item.href) ? "page" : undefined} className={linkClass(isActive(pathname, item.href))}>
                           {item.label}
                         </Link>
                       </li>
-                    );
-                  })}
+                    ),
+                  )}
                 </ul>
               </div>
             ))}
@@ -133,5 +141,64 @@ export function Shell({
         </main>
       </div>
     </div>
+  );
+}
+
+function isActive(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * A parent item with one level of sub-items. Expanded while the current page is in its section,
+ * otherwise toggled by the person. Within the section, a page that matches no sub-item (an
+ * individual record) highlights the parent's default sub-item.
+ */
+function CountBadge({ count }: { count: number }) {
+  return (
+    <span className="rounded bg-moderate-bg px-1 text-[10px] font-semibold text-moderate" data-testid="nav-count">
+      {count}
+      <span className="sr-only"> waiting</span>
+    </span>
+  );
+}
+
+function NavParent({ item, pathname }: { item: NavEntry & { children: NavLink[] }; pathname: string }) {
+  const inSection = isActive(pathname, sectionOf(item.href));
+  const [open, setOpen] = useState(false);
+  const expanded = inSection || open;
+  const matches = item.children.filter((c) => isActive(pathname, c.href)).sort((a, b) => b.href.length - a.href.length);
+  const activeHref = matches[0]?.href ?? (inSection ? item.href : null);
+  const listId = `nav-${item.href.replaceAll("/", "-")}`;
+  const waiting = item.children.reduce((sum, c) => sum + (c.count ?? 0), 0);
+  return (
+    <li>
+      <button
+        type="button"
+        className={clsx("flex w-full items-center gap-1 border-l-2 px-3 py-1.5 text-left", inSection ? "border-transparent font-semibold text-fg" : "border-transparent text-muted hover:bg-surface-2 hover:text-fg")}
+        aria-expanded={expanded}
+        aria-controls={listId}
+        onClick={() => setOpen(!open)}
+        disabled={inSection}
+      >
+        <span className="flex-1">{item.label}</span>
+        {!expanded && waiting > 0 && <CountBadge count={waiting} />}
+        {expanded ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />}
+      </button>
+      {expanded && (
+        <ul id={listId} aria-label={item.label}>
+          {item.children.map((child) => {
+            const active = child.href === activeHref;
+            return (
+              <li key={child.href}>
+                <Link href={child.href} aria-current={active ? "page" : undefined} className={clsx(linkClass(active), "flex items-center gap-2 pl-6")}>
+                  <span className="flex-1">{child.label}</span>
+                  {child.count ? <CountBadge count={child.count} /> : null}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
   );
 }

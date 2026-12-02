@@ -1,4 +1,4 @@
-import type { Classification, RoleKey } from "@/generated/prisma/enums";
+import type { Classification, ExceptionApprovalStepKind, ExceptionStepStatus, RoleKey } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import { forbidden, notFound } from "@/server/errors";
 import {
@@ -121,5 +121,118 @@ export function approvalBlocker(ctx: RequestContext, subject: ApprovalSubject): 
   if (subject.assessorId === ctx.userId) return "Segregation of duties: you performed this assessment.";
   if (subject.submittedById === ctx.userId) return "Segregation of duties: you submitted this assessment.";
   if (subject.riskOwnerId === ctx.userId) return "Segregation of duties: you are the accountable owner of this risk.";
+  return null;
+}
+
+// ───────────────────────────── Exceptions ─────────────────────────────
+
+/** The fields of an exception that authorization decisions depend on. */
+export interface ExceptionAccessFields {
+  organizationId: string;
+  classification: Classification;
+  requesterId: string;
+  exceptionOwnerId: string | null;
+  businessOwnerId: string | null;
+  riskOwnerId: string | null;
+  technicalOwnerId: string | null;
+  controlOwnerId: string | null;
+  assessment: { assessorId: string | null } | null;
+}
+
+export const EXCEPTION_ACCESS_SELECT = {
+  organizationId: true,
+  classification: true,
+  requesterId: true,
+  exceptionOwnerId: true,
+  businessOwnerId: true,
+  riskOwnerId: true,
+  technicalOwnerId: true,
+  controlOwnerId: true,
+  assessment: { select: { assessorId: true } },
+} as const;
+
+/** Named parties: the requester, the five named owners and the assessor. */
+export function isExceptionParty(ctx: RequestContext, x: ExceptionAccessFields): boolean {
+  return (
+    x.requesterId === ctx.userId ||
+    x.exceptionOwnerId === ctx.userId ||
+    x.businessOwnerId === ctx.userId ||
+    x.riskOwnerId === ctx.userId ||
+    x.technicalOwnerId === ctx.userId ||
+    x.controlOwnerId === ctx.userId ||
+    x.assessment?.assessorId === ctx.userId
+  );
+}
+
+export function canViewException(ctx: RequestContext, x: ExceptionAccessFields): boolean {
+  if (x.organizationId !== ctx.organizationId) return false;
+  if (!can(ctx, "exception.view")) return false;
+  if (isExceptionParty(ctx, x)) return true;
+  const cleared = visibleClassifications(ctx.roles).map(classificationRank);
+  return cleared.includes(classificationRank(x.classification));
+}
+
+export function canOnException(ctx: RequestContext, permission: Permission, x: ExceptionAccessFields): boolean {
+  if (!canViewException(ctx, x)) return false;
+  const scope = grantScope(ctx.roles, permission);
+  if (scope === null) return false;
+  return scope === "any" || isExceptionParty(ctx, x);
+}
+
+/** Record-level gate. An exception the caller cannot see is reported as not found. */
+export function requireOnException(ctx: RequestContext, permission: Permission, x: ExceptionAccessFields | null): void {
+  if (!x || !canViewException(ctx, x)) throw notFound("Exception");
+  if (!canOnException(ctx, permission, x)) throw forbidden();
+}
+
+/** Prisma filter equivalent of canViewException. */
+export function exceptionVisibilityWhere(ctx: RequestContext): Prisma.ExceptionWhereInput {
+  if (!can(ctx, "exception.view")) return { id: "__none__" };
+  return {
+    organizationId: ctx.organizationId,
+    OR: [
+      { classification: { in: visibleClassifications(ctx.roles) } },
+      { requesterId: ctx.userId },
+      { exceptionOwnerId: ctx.userId },
+      { businessOwnerId: ctx.userId },
+      { riskOwnerId: ctx.userId },
+      { technicalOwnerId: ctx.userId },
+      { controlOwnerId: ctx.userId },
+      { assessment: { assessorId: ctx.userId } },
+    ],
+  };
+}
+
+export interface ExceptionStepSubject {
+  kind: ExceptionApprovalStepKind;
+  status: ExceptionStepStatus;
+  eligibleRoles: readonly RoleKey[];
+  namedApproverId: string | null;
+  requesterId: string;
+  submittedById: string | null;
+  assessorId: string | null;
+  /** People who have already decided another step of the same version. */
+  otherDeciderIds: readonly string[];
+}
+
+/**
+ * Why the caller may not decide this exception approval step, or null when they may.
+ * Segregation of duties: the requester, submitter and assessor never decide, and one person
+ * decides at most one step per version, so concurrence and acceptance come from different people.
+ * The database enforces the same rules.
+ */
+export function exceptionApprovalBlocker(ctx: RequestContext, step: ExceptionStepSubject): string | null {
+  if (step.status !== "PENDING") return "This step is not awaiting a decision.";
+  const permission: Permission = step.kind === "SECURITY_CONCURRENCE" ? "exception.securityReview" : "exception.accept";
+  if (!can(ctx, permission)) return "Your role does not include authority for this step.";
+  if (step.namedApproverId) {
+    if (step.namedApproverId !== ctx.userId) return "This step must be decided by the named accountable risk owner.";
+  } else if (!step.eligibleRoles.some((r) => ctx.roles.includes(r))) {
+    return `This step requires: ${step.eligibleRoles.join(" or ").replaceAll("_", " ")}.`;
+  }
+  if (step.requesterId === ctx.userId) return "Segregation of duties: you requested this exception.";
+  if (step.submittedById === ctx.userId) return "Segregation of duties: you submitted this exception.";
+  if (step.assessorId === ctx.userId) return "Segregation of duties: you assessed this exception.";
+  if (step.otherDeciderIds.includes(ctx.userId)) return "Segregation of duties: you have already decided another step of this version.";
   return null;
 }

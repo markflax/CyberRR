@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { listAuditEvents, listRiskActivity } from "@/server/audit/query";
 import type { RequestContext } from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
-import { assertDatabaseProtections, protectionProblems, readProtectionState } from "@/server/db-protections";
+import { APPEND_ONLY_TABLES, assertDatabaseProtections, protectionProblems, readProtectionState } from "@/server/db-protections";
 import { decideApproval, getAssessmentWorkspace, listApprovals, saveAssessmentDraft, startAssessment, submitAssessment } from "@/server/domains/assessment/service";
 import { createControl } from "@/server/domains/control/service";
 import { getDashboard } from "@/server/domains/dashboard/metrics";
@@ -226,12 +226,14 @@ describe("database protection check", () => {
       await client.query('ALTER TABLE "Risk" DROP CONSTRAINT "Risk_active_requires_owner"');
       await client.query('DROP INDEX "RiskAssessment_one_open_per_risk"');
       const problems = protectionProblems(await readProtectionState(async (sql) => (await client.query(sql)).rows));
-      expect(problems).toContain("Audit trigger audit_event_no_update_delete is missing or disabled.");
+      expect(problems).toContain("Trigger audit_event_no_update_delete is missing or disabled.");
       expect(problems).toContain("Check constraint Risk_active_requires_owner is missing or not validated.");
       expect(problems).toContain("Unique index RiskAssessment_one_open_per_risk is missing.");
       // This connection is the schema owner, which is exactly the role the application must not run as.
       expect(problems).toContain("The connected database role holds DELETE on the audit table.");
-      expect(problems).toHaveLength(6);
+      // The owner also holds every privilege on the append-only tables.
+      expect(problems).toContain("The connected database role holds DELETE on ExceptionApprovalDecision, which must be append-only.");
+      expect(problems).toHaveLength(6 + APPEND_ONLY_TABLES.length * 3);
     } finally {
       await client.query("ROLLBACK");
       await client.end();

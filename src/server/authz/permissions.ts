@@ -6,7 +6,8 @@ import type { Classification, RoleKey } from "@/generated/prisma/enums";
  * Each role grants a permission with a scope:
  *   "any"   on any record in the user's organization that their clearance allows them to see
  *   "party" only on records where the user is a named party (owner, sponsor, risk manager,
- *           assigned assessor or creator)
+ *           assigned assessor or creator; for exceptions, the requester, the named owners
+ *           and the assessor)
  *
  * Deliberate separations:
  * - System Administrator configures the platform but cannot assess or approve risk.
@@ -37,18 +38,26 @@ export const PERMISSIONS = [
   "config.manage",
   "integration.manage",
   "user.manage",
+  "exception.view",
+  "exception.create",
+  "exception.edit",
+  "exception.assess",
+  "exception.securityReview",
+  "exception.accept",
+  "exception.export",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
 export type Scope = "any" | "party";
 type Grants = Partial<Record<Permission, Scope>>;
 
-const VIEW: Grants = { "dashboard.view": "any", "risk.view": "any" };
+const VIEW: Grants = { "dashboard.view": "any", "risk.view": "any", "exception.view": "any" };
 
 export const ROLE_GRANTS: Record<RoleKey, Grants> = {
   SYSTEM_ADMINISTRATOR: {
     ...VIEW,
     "risk.export": "any",
+    "exception.export": "any",
     "audit.view": "any",
     "config.manage": "any",
     "integration.manage": "any",
@@ -73,6 +82,12 @@ export const ROLE_GRANTS: Record<RoleKey, Grants> = {
     "methodology.approve": "any",
     "snapshot.capture": "any",
     "snapshot.view": "any",
+    "exception.create": "any",
+    "exception.edit": "any",
+    "exception.assess": "any",
+    "exception.securityReview": "any",
+    "exception.accept": "any",
+    "exception.export": "any",
   },
   CYBER_RISK_MANAGER: {
     ...VIEW,
@@ -90,6 +105,11 @@ export const ROLE_GRANTS: Record<RoleKey, Grants> = {
     "methodology.edit": "any",
     "snapshot.capture": "any",
     "snapshot.view": "any",
+    "exception.create": "any",
+    "exception.edit": "any",
+    "exception.assess": "any",
+    "exception.securityReview": "any",
+    "exception.export": "any",
   },
   SECURITY_ANALYST: {
     ...VIEW,
@@ -97,6 +117,10 @@ export const ROLE_GRANTS: Record<RoleKey, Grants> = {
     "risk.edit": "party",
     "risk.assess": "party",
     "risk.export": "any",
+    "exception.create": "any",
+    "exception.edit": "party",
+    "exception.assess": "party",
+    "exception.export": "any",
   },
   BUSINESS_RISK_OWNER: {
     ...VIEW,
@@ -106,14 +130,23 @@ export const ROLE_GRANTS: Record<RoleKey, Grants> = {
     "risk.accept": "party",
     "risk.escalate": "party",
     "risk.export": "any",
+    "exception.create": "any",
+    "exception.edit": "party",
+    "exception.assess": "party",
+    "exception.accept": "party",
+    "exception.export": "any",
   },
-  CONTROL_OWNER: { ...VIEW, "control.manage": "any" },
-  TREATMENT_OWNER: { ...VIEW },
+  CONTROL_OWNER: { ...VIEW, "control.manage": "any", "exception.create": "any", "exception.edit": "party" },
+  TREATMENT_OWNER: { ...VIEW, "exception.create": "any", "exception.edit": "party" },
   RISK_ASSESSOR: {
     ...VIEW,
     "risk.create": "any",
     "risk.assess": "any",
     "risk.export": "any",
+    "exception.create": "any",
+    "exception.edit": "party",
+    "exception.assess": "any",
+    "exception.export": "any",
   },
   RISK_APPROVER: {
     ...VIEW,
@@ -121,12 +154,14 @@ export const ROLE_GRANTS: Record<RoleKey, Grants> = {
     "risk.approve": "any",
     "risk.export": "any",
     "audit.view": "any",
+    "exception.accept": "any",
+    "exception.export": "any",
   },
-  INTERNAL_AUDITOR: { ...VIEW, "risk.export": "any", "audit.view": "any" },
-  COMPLIANCE_MANAGER: { ...VIEW, "risk.export": "any", "audit.view": "any" },
+  INTERNAL_AUDITOR: { ...VIEW, "risk.export": "any", "exception.export": "any", "audit.view": "any" },
+  COMPLIANCE_MANAGER: { ...VIEW, "risk.export": "any", "exception.export": "any", "audit.view": "any" },
   LEGAL_REVIEWER: { ...VIEW },
   FINANCE_REVIEWER: { ...VIEW },
-  EXECUTIVE: { ...VIEW, "risk.export": "any" },
+  EXECUTIVE: { ...VIEW, "risk.export": "any", "exception.export": "any" },
   BOARD_VIEWER: { ...VIEW },
   READ_ONLY_USER: { ...VIEW },
 };

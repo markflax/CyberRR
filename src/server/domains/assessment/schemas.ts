@@ -26,7 +26,7 @@ export const assessmentDraftSchema = z.object({
   inherentLikelihoodRationale: patchText(4000),
   inherentImpactRatings: z
     .array(z.object({ dimension: z.enum(enumValues(ImpactDimension)), level: z.coerce.number().int().min(1).max(10) }))
-    .max(12)
+    .max(Object.keys(ImpactDimension).length)
     .optional(),
   inherentImpactRationale: patchText(4000),
 

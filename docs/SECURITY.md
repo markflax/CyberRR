@@ -18,7 +18,7 @@ has been performed.
 
 ## Authorization
 
-- 16 roles, 21 permissions, defined in one table (`src/server/authz/permissions.ts`).
+- 16 roles, 28 permissions, defined in one table (`src/server/authz/permissions.ts`).
 - Methodology and appetite: `methodology.edit` (CISO, Cyber Risk Manager) proposes; `methodology.approve`
   (CISO) decides. A proposer cannot decide their own change, in the service or in the database.
 - Each grant has a scope: any record, or only records where the user is a named party (owner,
@@ -51,6 +51,18 @@ has been performed.
   role and status changes need a reason and are audited; the administrator's authority is
   re-read under a lock inside the transaction. An administrator can still grant another person
   any role, including CISO; that is visible in audit history but not subject to a second approval.
+- Exceptions (see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)): seven `exception.*`
+  permissions with record scope. Exceptions are Confidential by default; a person below that
+  clearance sees only exceptions they are a party to (requester, a named owner, assessor). An
+  exception the person may not see is reported as not found, including through risk links and
+  the API. The requester, submitter and assessor cannot decide any approval step, and one person
+  decides at most one step per version (service and database). Decisions are bound to the
+  version's SHA-256 and the record's row version, so an approver cannot approve content other
+  than what they reviewed. Approvers can only shorten the period. Validity is derived from dates
+  when read, so an expired exception is never shown as valid. Versions, decisions,
+  authorization periods and acceptance records are append-only for the runtime role.
+- A risk's Exceptions tab shows how many linked exceptions the person cannot see (ADR-018). It
+  reveals that they exist, not what they are, and only to someone who can see the risk.
 - Enforced in domain services for pages, server actions and API alike. The proxy only checks
   that a session exists.
 
@@ -112,5 +124,8 @@ has been performed.
 | Entra ID path untested | may need adjustment on first real use |
 | Deactivating a user does not reassign their risks | risks can be left with an owner who cannot act; shown to the administrator, not prevented |
 | ESLint 9 is flagged as deprecated upstream | tooling upgrade pending |
+| Exception document references are unverified text | a reference can name any location; it is shown as plain text, never as a link, and nothing is fetched or checked |
+| Exception audit events hold justification and scope text | audit viewers (`audit.view`) see the content of exceptions above their clearance through event values, as with risk titles |
+| Demo exceptions carry backdated business dates | demo only; audit events record the real seed time; the demo banner labels the organization |
 
 Report a suspected vulnerability to the repository owner. Do not put details in a public issue.

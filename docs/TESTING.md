@@ -96,6 +96,37 @@ register, another user does not see it, it is deleted after confirmation, and th
 shows both events; a risk owner's workspace lists their risks and opens one; a read-only user
 sees honest empty states; an approver's workspace shows the approvals section.
 
+**Exception management.** `exception-rules.test.ts` (unit): the lifecycle table; effective
+status and validity at the boundaries (the day of expiry is valid, the next day is not; an
+approved exception becomes active on its effective date); routing for every tier, tolerance and
+the owner who requested the exception; duration limits by rating and category; every submission
+rule including the residual-below-inherent rule, planned controls and privacy; the content
+fingerprint's stability; the policy document's validation. `exception-authz.test.ts` (unit): the
+permission grants for every role, record access by party and clearance, and the approval
+blocker for each segregation-of-duties case. `format.test.ts` (unit): enum labels, including
+acronyms such as CISO. `exception.test.ts` (integration, 35 tests against `cyber_risk_test`):
+bootstrap taxonomy and policy; draft numbering, classification, persistence, resume, stale
+`rowVersion`, assessment rights and cross-organization references; submission refused while
+incomplete; routing for Moderate, High, Critical and outside tolerance; self-approval refused
+in the service and the database; concurrence and acceptance by one person refused; only the
+named owner accepts; stale version and row version refused; two concurrent decisions, one
+wins; rejection; shortening but not lengthening; no backdating; approved but not yet effective;
+the decision queue; resubmission with and without material change; withdrawal; expiry shown in
+the register, export and detail with no job run, and recorded on the next change; risk links,
+audit on both records, a hidden risk reported as not found, the hidden-exception count, and the
+risk's scores unchanged; another organization and an uncleared role get not found; export
+permission and audit; acceptance records filtered by visibility; append-only privileges and the
+database checks and trigger; the Privacy dimension in a risk assessment.
+
+**End-to-end** (`exceptions.spec.ts`): a risk manager requests an exception from a risk's
+Exceptions tab, completes the seven steps, leaves and resumes the draft, and submits; the
+requester is shown the segregation-of-duties refusal and no decision form; the CISO concurs from
+My Approvals; the named risk owner sees the waiting count in the menu and accepts; the exception
+is Active and Valid in its header and in the register; the risk lists it and its position is
+unchanged; the audit history shows creation, submission, concurrence, acceptance and approval.
+A read-only user sees the register but no Create, My Approvals or Audit History entry, and is
+refused the request page.
+
 **End-to-end** (`risk-workflow.spec.ts`)
 
 1. A risk manager creates a risk, assigns an owner and identifies it; an assessor completes the
@@ -122,10 +153,15 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 205 passed, 0 failed, 11 files |
-| Vitest, integration | 147 passed, 0 failed, 8 files |
-| Playwright with installed Chrome | 13 passed, 0 failed |
+| Vitest, unit | 276 passed, 0 failed, 14 files |
+| Vitest, integration | 182 passed, 0 failed, 9 files |
+| Playwright with installed Chrome | 15 passed, 0 failed |
 | `next build` | succeeded |
+
+These are from the exception management Phase 1 change (2 December 2026). It added
+`exception-rules.test.ts`, `exception-authz.test.ts` and `format.test.ts` (unit),
+`exception.test.ts` (integration, 35 tests) and `exceptions.spec.ts` (2 browser tests), and
+extended the database protection tests.
 
 The methodology change added `tests/unit/methodology.test.ts` (18 tests: band construction,
 change description, separation of duties, simulated impact), `tests/integration/methodology.test.ts`
@@ -165,6 +201,9 @@ Rerun these yourself; a recorded result is not a substitute.
 - Performance and load
 - `docker-compose.yml`
 - Code coverage is not measured
+- The exception migration's effect on existing risk data is not checked by an automated test
+  (the migration is additive; the plan's row-count and hash comparison was not written)
+- Exception pages at narrow widths
 
 ## Known test environment issues
 
@@ -174,10 +213,15 @@ Rerun these yourself; a recorded result is not a substitute.
   tests. It has not been investigated.
 - End-to-end tests leave their created risks in the database the development server uses.
 - Sign-in redirected back to the login page, so the first test of a run timed out after two
-  minutes. This happened in the CSV milestone after a `next build`, and twice in the methodology
-  milestone after code edits. Each time, deleting the `.next` directory and rerunning passed. A
-  fresh `next build` alone did not reproduce it, so the cause has not been established. If it
-  recurs, check the `[WebServer]` output for the failing run first, then clear `.next`.
+  minutes. This happened in the CSV, methodology and saved-views milestones, and each time
+  deleting `.next` fixed it. In the exception milestone it was reproduced in two of three cold
+  runs: the `[WebServer]` output showed the login page loading, Turbopack logging "Compiled in
+  1ms", and the page reloading, in a loop. With `.next` deleted before each run, four of four
+  passed. The evidence points to the Turbopack development cache in `.next/dev` left by an
+  earlier server; the mechanism inside Turbopack was not traced.
+  The Playwright web server command now deletes `.next/dev` before starting `next dev`; five of
+  five cold runs passed after the change. Running another `next dev` from the same directory
+  during a browser run also breaks sign-in, since both use `.next/dev`.
 - Once, the appetite proposal form showed "already awaiting approval" after a proposal had saved,
   which implies a second submission. The server refused the duplicate correctly. It did not recur
   in the runs that followed, and the cause has not been established.

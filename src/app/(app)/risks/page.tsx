@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { FilterSelect } from "@/components/FilterSelect";
 import { SavedViews } from "@/components/SavedViews";
 import { Alert, AppetiteBadge, EmptyState, PageHeader, RatingBadge, StatusBadge } from "@/components/ui";
 import { fmtDate, label, qs } from "@/lib/format";
@@ -273,23 +274,5 @@ export default async function RiskRegisterPage({ searchParams }: { searchParams:
         </div>
       )}
     </>
-  );
-}
-
-function FilterSelect({ name, labelText, value, options }: { name: string; labelText: string; value: string | undefined; options: (readonly [string, string] | string[])[] }) {
-  return (
-    <div>
-      <label className="label" htmlFor={`f-${name}`}>
-        {labelText}
-      </label>
-      <select id={`f-${name}`} name={name} defaultValue={value ?? ""} className="input">
-        <option value="">Any</option>
-        {options.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </div>
   );
 }

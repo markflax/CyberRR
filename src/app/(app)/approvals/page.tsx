@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ApprovalDecision } from "@/components/ApprovalDecision";
-import { AppetiteBadge, EmptyState, PageHeader, Panel, Prose, RatingBadge, StatusBadge } from "@/components/ui";
+import { Alert, AppetiteBadge, EmptyState, PageHeader, Panel, Prose, RatingBadge, StatusBadge } from "@/components/ui";
 import { fmtDateTime, label } from "@/lib/format";
 import { getContext } from "@/server/auth/session";
 import { listApprovals } from "@/server/domains/assessment/service";
+import { countMyExceptionApprovals } from "@/server/domains/exception/service";
 
 export const metadata: Metadata = { title: "Approvals" };
 
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const ctx = await getContext();
   const view = (await searchParams).view === "decided" ? "DECIDED" : "PENDING";
-  const rows = await listApprovals(ctx, view);
+  const [rows, exceptionSteps] = await Promise.all([listApprovals(ctx, view), countMyExceptionApprovals(ctx)]);
 
   return (
     <>
@@ -19,6 +20,14 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
         title="Approvals"
         description="Assessments submitted for approval. An assessor, submitter or risk owner cannot approve their own assessment; Critical or outside-tolerance results require the CISO."
       />
+      {exceptionSteps > 0 && (
+        <div className="mb-3">
+          <Alert tone="info">
+            {exceptionSteps} exception approval {exceptionSteps === 1 ? "step is" : "steps are"} also waiting for you.{" "}
+            <Link className="underline" href="/exceptions/approvals">Review exception approvals</Link>
+          </Alert>
+        </div>
+      )}
       <nav aria-label="Approval views" className="mb-3 flex gap-1">
         {(["PENDING", "DECIDED"] as const).map((v) => (
           <Link key={v} href={v === "PENDING" ? "/approvals" : "/approvals?view=decided"} aria-current={view === v ? "page" : undefined} className={`btn h-7 ${view === v ? "border-accent text-accent" : ""}`}>

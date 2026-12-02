@@ -28,7 +28,9 @@ export default defineConfig({
   // Chromium cannot be downloaded, for example behind a proxy that blocks the Playwright CDN.
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: process.env.PLAYWRIGHT_CHANNEL || undefined } }],
   webServer: {
-    command: `npx next dev --port ${PORT}`,
+    // Start from an empty Turbopack development cache. A cache left by an earlier server can put
+    // the first page into a rebuild and full-reload loop, so sign-in never completes.
+    command: `node -e "require('fs').rmSync('.next/dev',{recursive:true,force:true})" && npx next dev --port ${PORT}`,
     url: `${baseURL}/api/v1/health`,
     reuseExistingServer: false,
     timeout: 120_000,

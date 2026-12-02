@@ -1,6 +1,7 @@
 /** Presentation helpers shared by server and client components. No server-only imports. */
 
 const LOWER = new Set(["in", "and", "of", "for"]);
+const ACRONYMS = new Set(["ciso", "sox", "mfa", "ai"]);
 
 /** ENUM_VALUE to "Enum value" style label, e.g. TREATMENT_IN_PROGRESS to "Treatment in Progress". */
 export function label(value: string | null | undefined): string {
@@ -8,7 +9,7 @@ export function label(value: string | null | undefined): string {
   return value
     .toLowerCase()
     .split("_")
-    .map((w, i) => (i > 0 && LOWER.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .map((w, i) => (ACRONYMS.has(w) ? w.toUpperCase() : i > 0 && LOWER.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
     .join(" ");
 }
 
