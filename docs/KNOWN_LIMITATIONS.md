@@ -41,7 +41,20 @@ Stated plainly so that nobody relies on something that is not there.
   refused. A small change of content (for example a trailing space) gets around that check; the
   check is a guard against accidents, not a control on what is imported.
 - Export is CSV only, capped at 10,000 rows.
-- Dashboards show the current position only. There are no snapshots, trends or period comparisons.
+- The dashboard shows the current position only. Position snapshots are captured on demand by the
+  CISO or a cyber risk manager; nothing captures them on a schedule, so a period comparison exists
+  only between positions someone chose to record. Comparison covers two positions at a time, not
+  a trend.
+- A snapshot covers the whole register and holds every non-archived risk's title, whatever its
+  classification, with no classification of its own. Capture and viewing are therefore refused to
+  anyone not cleared for Restricted risks, and capture is refused if any risk is hidden from the
+  caller. Today only the CISO and the cyber risk manager can capture or view.
+- Snapshots hold the residual position, appetite status, lifecycle and treatment strategy of each
+  risk, not its assessment inputs, controls or treatments. Reading or comparing snapshots is not
+  audited (capture is).
+- The runtime protection check (`db-protections.ts`) does not verify that the runtime role lacks
+  UPDATE, DELETE and TRUNCATE on the snapshot tables; the migration revokes them and an
+  integration test checks it.
 - Several metrics called for in the specification are listed on the dashboard as unavailable
   because nothing produces their data yet.
 - Treatments are created only by approving an assessment; one cannot be added to a risk

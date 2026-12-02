@@ -13,7 +13,7 @@ L (a week or more). Nothing here has been started unless noted.
 | 4 | Done: close and reopen a risk | | follow-up: optional second approval for closure |
 | 5 | Done (CSV): risk import | | follow-ups: Excel and JSON; update existing risks by risk number; column mapping screen; larger files as background jobs |
 | 6 | Done: methodology and appetite change by proposal | | follow-ups: withdraw a pending proposal by its proposer; structured appetite statements linked to thresholds; approval tiers by impact; paged appetite preview for large registers |
-| 7 | Point-in-time snapshots | M | scheduled or on-demand capture; enables period comparison metrics |
+| 7 | Done (on demand): point-in-time snapshots | | follow-ups: scheduled capture (needs a job runner, see ADR-016); trends across many snapshots; show change since the last snapshot on the dashboard; snapshot API endpoints; export a comparison; restrict snapshot rows by classification so a lower-cleared role can view them |
 | 8 | Saved views and My Workspace | M | my risks, my assessments, my approvals, my treatments |
 | 9 | Excel export; printable risk report | S | same authorization and audit as CSV |
 | 10 | Command palette; additional register layouts | S | convenience |

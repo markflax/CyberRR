@@ -27,6 +27,7 @@ passed on the last run recorded in [TESTING.md](TESTING.md).
 | Audit history | append-only events for every mutation and export; viewer; database protection |
 | Import | CSV of risks: template, line-by-line check of every row, all-or-nothing import, file hash guard against changed or repeated files, imported risks Draft and unassessed, batch record and audit events |
 | Methodology and appetite change | propose a scoring change (labels, definitions, three thresholds) or an appetite statement (enterprise or per category); a different person approves or rejects (CISO only); activation supersedes the one in force; the preview of an appetite change is simulated and writes nothing; database checks on status, separation of duties and one active or pending per scope |
+| Position snapshots | on-demand capture of the dashboard figures and every non-archived risk, in one repeatable-read transaction with its audit event; append-only for the runtime role; list, detail, comparison of two snapshots or a snapshot with the current register; metrics compared only when computed with the same definitions; capture refused when the caller cannot see the whole register |
 | Export | CSV of the filtered register; authorized, audited, formula-safe |
 | API | `GET /api/v1/health`, `/risks`, `/risks/export` |
 | User administration | add users, change roles, deactivate and reactivate; reason required; no self-change; authority re-checked inside the transaction; audited |
@@ -51,7 +52,7 @@ passed on the last run recorded in [TESTING.md](TESTING.md).
 | Saved views; kanban and other register layouts |
 | My Workspace |
 | Command palette |
-| Point-in-time snapshots and period-over-period comparison |
+| Scheduled snapshot capture; trend charts across more than two snapshots; snapshot figures on the executive dashboard |
 | Excel or PDF export |
 | Editing a user's name, title or email; managing organization structure and categories |
 | Formal acceptance records (approver, expiry) |

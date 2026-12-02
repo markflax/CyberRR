@@ -150,6 +150,21 @@ numbers created.
 
 Lists controls that can be linked in assessments. Roles that manage controls can add one.
 
+## Position Snapshots
+
+Open **Position Snapshots** (CISO and cyber risk manager). Enter a unique label and choose
+**Capture snapshot** to record the dashboard figures and every non-archived risk as they are now.
+A snapshot cannot be edited or deleted, and it is not recalculated when the register or the
+methodology later changes. Capture is refused if any risk is hidden from you.
+
+Open a snapshot to see the figures and risks as recorded. To compare, choose an earlier snapshot
+and a later one, or the current register, and choose **Compare**. The comparison shows each
+figure side by side with the difference, risks added to or no longer in the register, and fields
+that changed. A risk that has newly received a rating is shown as newly assessed, not as a change
+in exposure, and a risk that is no longer assessed is not counted as low. If the dashboard
+figures were computed with different definitions, they are shown side by side but not subtracted.
+The current register is read when you compare and is not recorded.
+
 ## Audit History
 
 Available to oversight roles. Lists who did what and when, with previous and new values and any

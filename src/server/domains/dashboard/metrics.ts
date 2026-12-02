@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import type { RiskRating } from "@/generated/prisma/enums";
 import { requirePermission, type RequestContext } from "@/server/authz/authorize";
-import { getDb } from "@/server/db";
+import { getDb, type Tx } from "@/server/db";
 import { riskScopeWhere } from "@/server/domains/risk/service";
 import type { RiskFilters } from "@/server/domains/risk/schemas";
 
@@ -200,13 +201,22 @@ export const METRICS: MetricDefinition[] = [
   },
 ];
 
+/**
+ * Identifies the metric definitions in force. A snapshot records it so that two snapshots are
+ * subtracted only when their values were computed the same way.
+ */
+export const METRICS_VERSION = createHash("sha256")
+  .update(JSON.stringify(METRICS.map((m) => [m.key, m.calculation, m.filters])))
+  .digest("hex")
+  .slice(0, 12);
+
 /** Metrics the specification calls for that have no data source yet. Shown as unavailable, never as zero. */
 export const UNAVAILABLE_METRICS: { label: string; reason: string }[] = [
   { label: "Expiring acceptances", reason: "Formal acceptance records arrive in Phase 2." },
   { label: "Failed controls and control assessment coverage", reason: "Control testing arrives in Phase 2." },
   { label: "KRI breaches", reason: "Indicators arrive in Phase 3." },
   { label: "Estimated annual loss exposure and projected reduction", reason: "Quantification arrives in Phase 4." },
-  { label: "Period-over-period comparison", reason: "Historical snapshots are not captured yet." },
+  { label: "Period-over-period comparison", reason: "The dashboard shows no trend. Compare two captured position snapshots on the Position Snapshots page." },
 ];
 
 export type HeatStage = "inherent" | "residual" | "target";
@@ -218,26 +228,53 @@ export interface HeatMap {
   assessed: number;
 }
 
-export async function getDashboard(ctx: RequestContext, now: Date = new Date()) {
-  requirePermission(ctx, "dashboard.view");
-  const db = getDb();
-  const visible = riskScopeWhere(ctx, {}, now);
+/** The part of a database client the dashboard reads through. A pooled client and a transaction client both satisfy it. */
+export type DashboardReader = Pick<Tx, "risk" | "riskCategory">;
 
-  const [counts, heatRows, categoryRows, categories, orgTotal] = await Promise.all([
-    Promise.all(METRICS.map((m) => db.risk.count({ where: riskScopeWhere(ctx, m.filters as RiskFilters, now) }))),
-    Promise.all(
-      (["inherent", "residual", "target"] as const).map((stage) =>
-        db.risk.groupBy({
-          by: [`${stage}Likelihood`, `${stage}Impact`] as ["residualLikelihood", "residualImpact"],
-          where: { AND: [visible, { [`${stage}Score`]: { not: null } }] },
-          _count: { _all: true },
-        }),
+export type DashboardResult = Awaited<ReturnType<typeof computeDashboard>>;
+
+/** Runs the queries one after another, as one transaction connection allows only one at a time. */
+async function inSequence<T extends readonly (() => Promise<unknown>)[]>(
+  tasks: T,
+): Promise<{ [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
+  const results: unknown[] = [];
+  for (const task of tasks) results.push(await task());
+  return results as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
+}
+
+export async function getDashboard(ctx: RequestContext, now: Date = new Date()) {
+  return computeDashboard(ctx, getDb(), now);
+}
+
+/**
+ * Computes the dashboard through the given client. Pass a transaction client to read the
+ * dashboard and other records from one consistent view of the database; the queries then run
+ * one at a time.
+ */
+export async function computeDashboard(ctx: RequestContext, db: DashboardReader, now: Date = new Date(), options: { sequential?: boolean } = {}) {
+  requirePermission(ctx, "dashboard.view");
+  const visible = riskScopeWhere(ctx, {}, now);
+  const all = options.sequential
+    ? inSequence
+    : async <T extends readonly (() => Promise<unknown>)[]>(tasks: T) =>
+        (await Promise.all(tasks.map((t) => t()))) as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
+
+  const [counts, heatRows, categoryRows, categories, orgTotal] = await all([
+    () => all(METRICS.map((m) => () => db.risk.count({ where: riskScopeWhere(ctx, m.filters as RiskFilters, now) }))),
+    () =>
+      all(
+        (["inherent", "residual", "target"] as const).map((stage) => () =>
+          db.risk.groupBy({
+            by: [`${stage}Likelihood`, `${stage}Impact`] as ["residualLikelihood", "residualImpact"],
+            where: { AND: [visible, { [`${stage}Score`]: { not: null } }] },
+            _count: { _all: true },
+          }),
+        ),
       ),
-    ),
-    db.risk.groupBy({ by: ["categoryId", "residualRating"], where: visible, _count: { _all: true } }),
-    db.riskCategory.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true } }),
-    db.risk.count({ where: { organizationId: ctx.organizationId, isArchived: false, lifecycleStatus: { not: "CLOSED" } } }),
-  ]);
+    () => db.risk.groupBy({ by: ["categoryId", "residualRating"], where: visible, _count: { _all: true } }),
+    () => db.riskCategory.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true } }),
+    () => db.risk.count({ where: { organizationId: ctx.organizationId, isArchived: false, lifecycleStatus: { not: "CLOSED" } } }),
+  ] as const);
 
   const metrics = METRICS.map((m, i) => ({ ...m, value: counts[i]! }));
 

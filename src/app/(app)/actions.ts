@@ -23,6 +23,7 @@ import {
   proposeScoringChange,
 } from "@/server/domains/methodology/service";
 import { commitImport, dryRunImport } from "@/server/domains/risk/import";
+import { captureSnapshot } from "@/server/domains/snapshot/service";
 import { assignOwner, closeRisk, createRisk, identifyRisk, reopenRisk, updateRisk } from "@/server/domains/risk/service";
 import { progressTreatment } from "@/server/domains/treatment/service";
 import { createUser, setUserActive, setUserRoles } from "@/server/domains/user/service";
@@ -184,6 +185,12 @@ export async function decideMethodologyChangeAction(kind: "scoring" | "appetite"
     revalidatePath("/admin/methodology");
     revalidatePath("/dashboard");
   }
+  return result;
+}
+
+export async function captureSnapshotAction(input: { label: string }) {
+  const result = await run((ctx) => captureSnapshot(ctx, input));
+  if (result.ok) revalidatePath("/snapshots");
   return result;
 }
 

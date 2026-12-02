@@ -23,6 +23,7 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { label: "Executive Dashboard", href: "/dashboard", enabled: true, permission: "dashboard.view" },
       { label: "My Workspace", href: "/workspace", enabled: false },
+      { label: "Position Snapshots", href: "/snapshots", enabled: true, permission: "snapshot.view" },
       { label: "Enterprise Risk Profile", href: "/risk-profile", enabled: false },
       { label: "Emerging Risks", href: "/emerging-risks", enabled: false },
     ],
