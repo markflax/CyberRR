@@ -94,9 +94,9 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 153 passed, 0 failed, 8 files |
-| Vitest, integration | 94 passed, 0 failed, 6 files |
-| Playwright with installed Chrome | 7 passed, 0 failed |
+| Vitest, unit | 174 passed, 0 failed, 9 files |
+| Vitest, integration | 114 passed, 0 failed, 7 files |
+| Playwright with installed Chrome | 9 passed, 0 failed |
 | `next build` | succeeded |
 
 The methodology change added `tests/unit/methodology.test.ts` (18 tests: band construction,
@@ -107,6 +107,17 @@ and one active or pending per scope), and `tests/e2e/methodology.spec.ts` (a ris
 a Physical security appetite statement, previews it, and the CISO approves it). The workflow
 integration test now installs its second methodology version through the proposal and approval
 services rather than by setting flags directly.
+
+Position snapshots added `tests/unit/snapshot.test.ts` (17 tests: label rules, metric
+comparison including different definitions and missing values, row and rating comparison,
+the policy that snapshot roles are cleared for Restricted risks),
+`tests/integration/snapshots.test.ts` (20 tests: the dashboard through a transaction client;
+capture, consistency of figures and rows, audit, immutability against later changes; comparison;
+who may capture, view and compare; hidden-risk refusal; duplicate and simultaneous labels;
+organization isolation; runtime-role privileges and migration-role constraints) and
+`tests/e2e/snapshots.spec.ts` (capture, read back, duplicate label refused, compare with the
+current register, audit entry; a read-only user is refused). The refusal tests for lower
+clearance temporarily grant a permission in the in-memory policy table and restore it.
 
 Rerun these yourself; a recorded result is not a substitute.
 

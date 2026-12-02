@@ -55,6 +55,8 @@ Organization ─┬─ LegalEntity
 | `RiskTreatment` | treatment action, owner, original and current due date, status, who reported completion (summary, evidence reference), who validated it, cancellation reason, `rowVersion` |
 | `TreatmentDueDateChange` | one row per due date change: previous date, new date, reason, who, when |
 | `ImportBatch` | one accepted CSV import: file name, SHA-256 of the file, row count, who and when. Unique per organization and file hash |
+| `PositionSnapshot` | one captured position: label (unique per organization), time, who, `metricsVersion` (identifies the metric definitions), `metrics` (key to value) and risk count. Append-only for the runtime role |
+| `PositionSnapshotRisk` | one non-archived risk as it stood at capture: number, title, category name, lifecycle, residual score and rating, appetite status, treatment strategy. Unique per snapshot and risk number; append-only for the runtime role |
 | `ApprovalRequest` | request to approve an assessment and its decision |
 | `AuditEvent` | append-only history |
 

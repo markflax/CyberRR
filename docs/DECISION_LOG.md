@@ -313,3 +313,42 @@ Existing positions show what they were approved with until they are reassessed, 
 keeps the register honest about history. A pending proposal blocks another proposal for the same
 scope until someone decides it. The proposer cannot withdraw it, so a second approver must reject
 it.
+
+## ADR-016: Point-in-time position snapshots
+
+**Status:** accepted
+
+**Decisions.**
+
+1. A snapshot is captured on demand by a person with `snapshot.capture` (the CISO and the Cyber
+   Risk Manager). Scheduled capture is not built: it needs a job runner and a service identity
+   that the platform does not have, and an unattended capture would have no accountable person
+   for the audit event. It is a follow-up.
+2. Capture reads the dashboard figures and every non-archived risk through one transaction at
+   repeatable-read isolation, and writes the snapshot, its rows and the `snapshot.captured` audit
+   event in that transaction. The figures and the rows therefore describe the same moment. To
+   run the dashboard inside that transaction, `computeDashboard` takes a client; with a
+   transaction client its queries run one at a time, as one connection allows.
+3. A snapshot is a record, not a view. Figures are stored as computed; rows are copied. Nothing
+   recalculates a snapshot, and the runtime role cannot update or delete one.
+4. The metric definitions are fingerprinted (`METRICS_VERSION`, a hash of each metric's key,
+   calculation and filter). Two snapshots are subtracted only when their fingerprints match;
+   otherwise the values are shown side by side. A metric absent from a snapshot is shown as not
+   captured, never as zero.
+5. Rows hold no classification, and they carry every risk's title. To avoid exposing a Restricted
+   title to a lower-cleared reader, capture is refused when any risk is hidden from the caller,
+   and viewing and comparing require Restricted clearance as well as `snapshot.view`. Adding a
+   classification column so lower-cleared roles could view filtered snapshots is a follow-up.
+6. In comparison, a risk that was unassessed and is now rated is "newly assessed"; one that was
+   rated and is no longer assessed is "no longer assessed". Neither is an improvement or a
+   deterioration, and the second is not treated as low.
+7. The comparison with the current register reads the register at that moment and writes
+   nothing. Reading and comparing snapshots is not audited, as with the dashboard.
+
+**Alternatives not taken.** Recomputing a past position from audit history (rejected: the audit
+trail does not hold every field that feeds a figure, and a recomputation could silently differ
+from what was reported). Storing a snapshot as one JSON document (rejected: per-risk rows allow
+comparison and later reporting by field).
+
+**Consequence.** Snapshots exist only where someone captured them. Period comparison between
+two moments is possible only if both were recorded.
