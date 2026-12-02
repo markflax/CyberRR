@@ -524,6 +524,49 @@ export async function previewAppetite(ctx: RequestContext, ex: ExceptionDetail) 
   return appetiteFor(getDb(), ctx.organizationId, ex.category.riskCategoryId, ex.assessment?.residualScore ?? null);
 }
 
+export interface ExceptionDraftView {
+  rowVersion: number;
+  wizardStep: number;
+  scores: Record<"inherent" | "residual" | "projected" | "target", { score: number | null; rating: string | null }>;
+  appetite: { status: string; explanation: string };
+  maxDurationDays: number | null;
+  issues: { path: string; message: string }[];
+}
+
+/** What the wizard shows after each save: engine scores, the appetite preview and the server's own submission checks. */
+export async function exceptionDraftView(ctx: RequestContext, ex: ExceptionDetail, now: Date = new Date()): Promise<ExceptionDraftView> {
+  const db = getDb();
+  const [{ policy }, appetite] = await Promise.all([activePolicy(db, ctx.organizationId), previewAppetite(ctx, ex)]);
+  const a = ex.assessment;
+  const pos = (stage: "inherent" | "residual" | "projected" | "target") => ({ score: a?.[`${stage}Score`] ?? null, rating: a?.[`${stage}Rating`] ?? null });
+  return {
+    rowVersion: ex.rowVersion,
+    wizardStep: ex.wizardStep,
+    scores: { inherent: pos("inherent"), residual: pos("residual"), projected: pos("projected"), target: pos("target") },
+    appetite: { status: appetite.status, explanation: appetite.explanation },
+    maxDurationDays: maxDurationDays(policy, a?.residualRating ?? null, ex.category.maxDurationDays),
+    issues: submissionIssues(factsOf(ex, canOnException(ctx, "exception.assess", ex)), policy, todayUtc(now)),
+  };
+}
+
+/**
+ * Everything the wizard needs for one exception. The scoring definition is the version the draft
+ * is scored under, which stays fixed even if the organization's methodology changes meanwhile.
+ */
+export async function getExceptionWorkspace(ctx: RequestContext, exceptionNumber: string, now: Date = new Date()) {
+  const exception = await getExceptionByNumber(ctx, exceptionNumber);
+  requireOnException(ctx, "exception.edit", exception);
+  if (!EDITABLE.includes(exception.status)) throw workflow("Only a draft, or an exception returned for information, can be edited.");
+  if (!exception.assessment) throw workflow("This exception has no risk assessment record.");
+  const db = getDb();
+  const [definition, options, view] = await Promise.all([
+    loadScoringDefinition(db, ctx.organizationId, exception.assessment.scoringModelVersionId),
+    getExceptionFormOptions(ctx),
+    exceptionDraftView(ctx, exception, now),
+  ]);
+  return { exception, definition, options, view, canAssess: canOnException(ctx, "exception.assess", exception) };
+}
+
 /**
  * The material content an approval is bound to: everything a reviewer judges, and nothing that
  * only records workflow progress. Any change to it produces a different SHA-256.
@@ -760,7 +803,25 @@ export async function submitException(ctx: RequestContext, exceptionId: string, 
 
 // ───────────────────────────── Review ─────────────────────────────
 
-function stepSubject(ex: ExceptionDetail, step: ExceptionDetail["steps"][number]) {
+/** What the approval blocker needs to know about an exception and its steps. */
+interface StepContext {
+  status: ExceptionStatus;
+  requesterId: string;
+  submittedById: string | null;
+  currentVersionId: string | null;
+  assessment: { assessorId: string | null } | null;
+  steps: {
+    id: string;
+    kind: ExceptionDetail["steps"][number]["kind"];
+    status: ExceptionDetail["steps"][number]["status"];
+    exceptionVersionId: string;
+    eligibleRoles: RoleKey[];
+    namedApproverId: string | null;
+    decision: { decidedById: string } | null;
+  }[];
+}
+
+function stepSubject<E extends StepContext>(ex: E, step: E["steps"][number]) {
   return {
     kind: step.kind,
     status: step.status,
@@ -769,14 +830,12 @@ function stepSubject(ex: ExceptionDetail, step: ExceptionDetail["steps"][number]
     requesterId: ex.requesterId,
     submittedById: ex.submittedById,
     assessorId: ex.assessment?.assessorId ?? null,
-    otherDeciderIds: ex.steps
-      .filter((s) => s.exceptionVersionId === step.exceptionVersionId && s.id !== step.id && s.decision)
-      .map((s) => s.decision!.decidedById),
+    otherDeciderIds: ex.steps.flatMap((s) => (s.exceptionVersionId === step.exceptionVersionId && s.id !== step.id && s.decision ? [s.decision.decidedById] : [])),
   };
 }
 
 /** Pending steps of the current version, each with the reason the caller may not decide it (null when they may). */
-export function pendingStepsFor(ctx: RequestContext, ex: ExceptionDetail) {
+export function pendingStepsFor<E extends StepContext>(ctx: RequestContext, ex: E): { step: E["steps"][number]; blocker: string | null }[] {
   return ex.steps
     .filter((s) => s.exceptionVersionId === ex.currentVersionId && s.status === "PENDING")
     .map((s) => ({ step: s, blocker: ex.status === "INFORMATION_REQUIRED" ? "Waiting for the requester to provide information." : exceptionApprovalBlocker(ctx, stepSubject(ex, s)) }));
@@ -1223,6 +1282,37 @@ export async function listExceptionsForRisk(ctx: RequestContext, riskId: string,
   };
 }
 
+const APPROVAL_QUEUE_SELECT = {
+  ...EXCEPTION_ACCESS_SELECT,
+  id: true,
+  exceptionNumber: true,
+  title: true,
+  status: true,
+  submittedById: true,
+  submittedAt: true,
+  currentVersionId: true,
+  requestedEffectiveDate: true,
+  requestedExpirationDate: true,
+  category: { select: { name: true } },
+  requester: { select: { name: true } },
+  riskOwner: { select: { name: true } },
+  assessment: { select: { assessorId: true, residualScore: true, residualRating: true, appetiteStatus: true } },
+  steps: {
+    select: {
+      id: true,
+      kind: true,
+      status: true,
+      sequence: true,
+      exceptionVersionId: true,
+      eligibleRoles: true,
+      namedApproverId: true,
+      activatedAt: true,
+      slaDueAt: true,
+      decision: { select: { decidedById: true } },
+    },
+  },
+} satisfies Prisma.ExceptionSelect;
+
 /** Steps the caller may decide now, across every exception they can see. */
 export async function listMyExceptionApprovalSteps(ctx: RequestContext) {
   if (!grantScope(ctx.roles, "exception.accept") && !grantScope(ctx.roles, "exception.securityReview")) return [];
@@ -1231,7 +1321,7 @@ export async function listMyExceptionApprovalSteps(ctx: RequestContext) {
     where: {
       AND: [exceptionVisibilityWhere(ctx), { status: { in: ["UNDER_REVIEW", "PENDING_APPROVAL"] } }, { steps: { some: { status: "PENDING" } } }],
     },
-    include: DETAIL_INCLUDE,
+    select: APPROVAL_QUEUE_SELECT,
     orderBy: { submittedAt: "asc" },
     take: 500,
   });

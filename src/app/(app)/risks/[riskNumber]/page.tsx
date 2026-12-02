@@ -3,18 +3,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { ChangeSummary } from "@/components/ChangeSummary";
 import { RiskActions } from "@/components/RiskActions";
-import { Alert, AppetiteBadge, EmptyState, Field, Panel, Prose, RatingBadge, StatusBadge } from "@/components/ui";
+import { Alert, AppetiteBadge, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, RatingBadge, StatusBadge, ValidityBadge } from "@/components/ui";
 import { fmtDate, fmtDateTime, label } from "@/lib/format";
 import { listRiskActivity } from "@/server/audit/query";
 import { getContext } from "@/server/auth/session";
 import { TreatmentActions } from "@/components/TreatmentActions";
-import { canOnRisk, type RequestContext } from "@/server/authz/authorize";
+import { can as hasPermission, canOnRisk, type RequestContext } from "@/server/authz/authorize";
 import { allowedTreatmentActions } from "@/server/domains/treatment/rules";
 import { treatmentFacts } from "@/server/domains/treatment/service";
 import { getDb } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { evaluateAppetiteForRisk } from "@/server/domains/assessment/service";
+import { listExceptionsForRisk } from "@/server/domains/exception/service";
 import { getRiskByNumber, getRiskFormOptions, type RiskDetail } from "@/server/domains/risk/service";
 import { scoreIfComplete } from "@/server/domains/scoring/engine";
 import { loadScoringDefinition } from "@/server/domains/scoring/repository";
@@ -28,6 +30,7 @@ const TABS = [
   { key: "controls", label: "Controls" },
   { key: "treatment", label: "Treatment" },
   { key: "approvals", label: "Acceptance and Approvals" },
+  { key: "exceptions", label: "Exceptions" },
   { key: "activity", label: "Activity History" },
 ] as const;
 
@@ -151,6 +154,7 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
       {tab === "controls" && <ControlsTab risk={risk} current={current} />}
       {tab === "treatment" && <TreatmentTab risk={risk} ctx={ctx} />}
       {tab === "approvals" && <ApprovalsTab risk={risk} />}
+      {tab === "exceptions" && <ExceptionsTab risk={risk} ctx={ctx} />}
       {tab === "activity" && <ActivityTab riskId={risk.id} />}
     </>
   );
@@ -512,6 +516,52 @@ function ApprovalsTab({ risk }: { risk: RiskDetail }) {
   );
 }
 
+async function ExceptionsTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestContext }) {
+  if (!hasPermission(ctx, "exception.view")) return <Alert tone="info">Your role does not include viewing exceptions.</Alert>;
+  const { rows, hidden } = await listExceptionsForRisk(ctx, risk.id);
+  return (
+    <Panel
+      title="Linked exceptions"
+      actions={
+        hasPermission(ctx, "exception.create") && risk.lifecycleStatus !== "CLOSED" ? (
+          <Link className="link" href={`/exceptions/new?risk=${risk.riskNumber}`}>Request exception</Link>
+        ) : undefined
+      }
+    >
+      <p className="border-b border-line px-3 py-1.5 text-muted">
+        Exceptions authorize a deviation from policy for a limited period. They do not change this risk&apos;s approved rating; an accepted exception still counts against appetite.
+      </p>
+      {rows.length === 0 ? (
+        <EmptyState title="No exceptions are linked to this risk" />
+      ) : (
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>{["Exception", "Title", "Relationship", "Residual", "Status", "Authorization", "Expires"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map(({ exception: e, relationship }) => (
+              <tr key={e.id}>
+                <td className="td font-mono text-xs"><Link className="link" href={`/exceptions/${e.exceptionNumber}`}>{e.exceptionNumber}</Link></td>
+                <td className="td">{e.title}</td>
+                <td className="td">{label(relationship)}</td>
+                <td className="td"><RatingBadge rating={e.assessment?.residualRating} score={e.assessment?.residualScore} /></td>
+                <td className="td"><ExceptionStatusBadge status={e.effectiveStatus} /></td>
+                <td className="td"><ValidityBadge valid={e.valid} /></td>
+                <td className="td whitespace-nowrap">{fmtDate(e.currentExpirationDate ?? e.requestedExpirationDate)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {hidden > 0 && (
+        <p className="border-t border-line px-3 py-1.5 text-muted" data-testid="hidden-exceptions">
+          {hidden} further linked {hidden === 1 ? "exception is" : "exceptions are"} restricted and not shown to you.
+        </p>
+      )}
+    </Panel>
+  );
+}
+
 async function ActivityTab({ riskId }: { riskId: string }) {
   const ctx = await getContext();
   const events = await listRiskActivity(ctx, riskId);
@@ -539,26 +589,5 @@ async function ActivityTab({ riskId }: { riskId: string }) {
         </tbody>
       </table>
     </Panel>
-  );
-}
-
-function ChangeSummary({ previous, next }: { previous: unknown; next: unknown }) {
-  const after = (next ?? {}) as Record<string, unknown>;
-  const before = (previous ?? {}) as Record<string, unknown>;
-  const keys = Object.keys(after);
-  if (keys.length === 0) return <span className="text-muted">—</span>;
-  const show = (v: unknown) => (v === null || v === undefined ? "empty" : typeof v === "object" ? JSON.stringify(v) : String(v));
-  return (
-    <details>
-      <summary className="cursor-pointer">{keys.length} field{keys.length === 1 ? "" : "s"}: {keys.slice(0, 3).join(", ")}{keys.length > 3 ? "…" : ""}</summary>
-      <ul className="mt-1 space-y-0.5 text-xs">
-        {keys.map((k) => (
-          <li key={k} className="break-all">
-            <span className="font-mono">{k}</span>: {k in before && <><span className="text-muted line-through">{show(before[k])}</span> → </>}
-            {show(after[k])}
-          </li>
-        ))}
-      </ul>
-    </details>
   );
 }

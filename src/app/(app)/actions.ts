@@ -16,6 +16,18 @@ import {
 } from "@/server/domains/assessment/service";
 import { createControl } from "@/server/domains/control/service";
 import {
+  createExceptionDraft,
+  decideExceptionStep,
+  exceptionDraftView,
+  linkExceptionRisk,
+  requestExceptionInformation,
+  saveExceptionDraft,
+  submitException,
+  unlinkExceptionRisk,
+  withdrawException,
+  type ExceptionDraftView,
+} from "@/server/domains/exception/service";
+import {
   decideAppetiteChange,
   decideScoringChange,
   previewAppetiteChange,
@@ -261,4 +273,64 @@ export async function createControlAction(_prev: FormState, formData: FormData):
   if (!result.ok) return { message: result.message, issues: result.issues };
   revalidatePath("/controls");
   redirect("/controls");
+}
+
+export async function createExceptionAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createExceptionDraft(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/exceptions/register");
+  redirect(`/exceptions/${result.data.exceptionNumber}/edit`);
+}
+
+export async function saveExceptionDraftAction(exceptionId: string, patch: Record<string, unknown>): Promise<ActionResult<ExceptionDraftView>> {
+  return run(async (ctx) => exceptionDraftView(ctx, await saveExceptionDraft(ctx, exceptionId, patch)));
+}
+
+export async function submitExceptionAction(exceptionId: string, rowVersion: number) {
+  const result = await run((ctx) => submitException(ctx, exceptionId, { rowVersion }));
+  if (!result.ok) return result;
+  revalidatePath("/exceptions/register");
+  revalidatePath("/exceptions/approvals");
+  redirect(`/exceptions/${result.data.exceptionNumber}?tab=approvals&submitted=1`);
+}
+
+/** Decides one approval step of the current version. The server re-checks authority, segregation of duties and staleness. */
+export async function decideExceptionStepAction(exceptionId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => decideExceptionStep(ctx, exceptionId, input));
+  if (result.ok) {
+    revalidatePath(`/exceptions/${result.data.exceptionNumber}`);
+    revalidatePath("/exceptions/approvals");
+    revalidatePath("/exceptions/register");
+  }
+  return result;
+}
+
+export async function requestExceptionInformationAction(exceptionId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => requestExceptionInformation(ctx, exceptionId, input));
+  if (result.ok) {
+    revalidatePath(`/exceptions/${result.data.exceptionNumber}`);
+    revalidatePath("/exceptions/approvals");
+  }
+  return result;
+}
+
+export async function withdrawExceptionAction(exceptionId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => withdrawException(ctx, exceptionId, input));
+  if (result.ok) revalidatePath(`/exceptions/${result.data.exceptionNumber}`);
+  return result;
+}
+
+export async function linkExceptionRiskAction(exceptionId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => linkExceptionRisk(ctx, exceptionId, input));
+  if (result.ok) {
+    revalidatePath(`/exceptions/${result.data.exceptionNumber}`);
+    revalidatePath(`/risks/${result.data.riskNumber}`);
+  }
+  return result;
+}
+
+export async function unlinkExceptionRiskAction(exceptionId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => unlinkExceptionRisk(ctx, exceptionId, input));
+  if (result.ok) revalidatePath(`/exceptions/${result.data.exceptionNumber}`);
+  return result;
 }

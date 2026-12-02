@@ -30,6 +30,32 @@ export function StatusBadge({ value }: { value: string | null | undefined }) {
   return <Badge className="border-line bg-surface-2 text-fg">{label(value)}</Badge>;
 }
 
+const EXCEPTION_STATUS_CLASS: Record<string, string> = {
+  ACTIVE: RATING_CLASS.LOW,
+  SUBMITTED: RATING_CLASS.MODERATE,
+  UNDER_REVIEW: RATING_CLASS.MODERATE,
+  INFORMATION_REQUIRED: RATING_CLASS.MODERATE,
+  PENDING_APPROVAL: RATING_CLASS.MODERATE,
+  RENEWAL_PENDING: RATING_CLASS.MODERATE,
+  EXPIRED: RATING_CLASS.CRITICAL,
+  REVOKED: RATING_CLASS.CRITICAL,
+  SUSPENDED: RATING_CLASS.HIGH,
+};
+
+/** Status of an exception as of today. APPROVED means approved but not yet in effect. */
+export function ExceptionStatusBadge({ status }: { status: string }) {
+  return (
+    <Badge className={EXCEPTION_STATUS_CLASS[status] ?? "border-line bg-surface-2 text-fg"}>
+      {status === "APPROVED" ? "Approved, not yet effective" : label(status)}
+    </Badge>
+  );
+}
+
+/** Whether the exception authorizes the deviation today. Derived from status and dates, never stored. */
+export function ValidityBadge({ valid }: { valid: boolean }) {
+  return valid ? <Badge className={RATING_CLASS.LOW}>Valid</Badge> : <Badge className="border-line bg-surface-2 text-muted">Not valid</Badge>;
+}
+
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
