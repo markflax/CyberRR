@@ -1,0 +1,30 @@
+---
+description: Risk scoring, appetite and assessment rules that must not be broken
+alwaysApply: true
+---
+
+# Risk methodology
+
+Full description: `docs/RISK_METHODOLOGY.md`.
+
+- Default model is a qualitative 5×5: score = likelihood × impact. Bands: 1–4 Low, 5–11
+  Moderate, 12–19 High, 20–25 Critical. These are configurable project defaults. Never describe
+  them as mandated by NIST or any framework.
+- Overall impact is the highest rated impact dimension. Unrated dimensions are not applicable.
+- **Inherent, residual and target are each assessed independently** and scored with the same
+  rule. Never compute residual as a percentage or formulaic reduction of inherent.
+- Residual may not exceed inherent. Residual below inherent requires at least one control
+  assessed effective or partially effective in both design and operation, or a written override
+  rationale. A control asserted as effective requires an evidence reference.
+- Every assessment stores the `ScoringModelVersion` it was scored under. Approved assessments
+  are immutable and are never recalculated when the methodology changes.
+- **Unassessed is not low.** Null scores stay null; dashboards count them separately.
+- Appetite status comes from `src/server/domains/appetite/evaluate.ts`: within appetite, outside
+  appetite, outside tolerance, or not evaluated. **Selecting Accept does not change it** and
+  accepted risks stay in breach counts.
+- Approval: Critical residual or outside tolerance requires the CISO; otherwise Risk Approver or
+  CISO. The approver is never the assessor or submitter.
+- All scoring logic stays in pure functions (`scoring/engine.ts`, `assessment/rules.ts`) with
+  unit tests. The submission rules shown in the wizard and enforced by the server are the same
+  function; keep it that way.
+- Every score shown to a user must be explainable: show the inputs, the rule and the version.

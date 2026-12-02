@@ -1,0 +1,90 @@
+/**
+ * Removes demonstration organizations (Organization.isDemo = true) and everything they own.
+ *
+ * This is a destructive operation. It only ever touches organizations flagged as demo, runs
+ * in a single transaction, and does nothing without --confirm (it prints what it would delete).
+ *
+ * Audit history is append-only for the application role. Removing a demo organization's audit
+ * rows therefore requires the migration role (MIGRATION_DATABASE_URL), which owns the table and
+ * disables the row trigger inside this transaction only. Audit history of non-demo
+ * organizations is never touched. The removal is logged to the console, not to the audit table,
+ * because the organization that would own the entry no longer exists.
+ */
+import "dotenv/config";
+import { Client } from "pg";
+
+const confirm = process.argv.includes("--confirm");
+
+/** Deletion order respects foreign keys. Each statement is scoped to the demo organization ids. */
+const STEPS: [label: string, sql: string][] = [
+  ["audit events", `DELETE FROM "AuditEvent" WHERE "organizationId" = ANY($1)`],
+  ["approval requests", `DELETE FROM "ApprovalRequest" WHERE "organizationId" = ANY($1)`],
+  ["import batches", `DELETE FROM "ImportBatch" WHERE "organizationId" = ANY($1)`],
+  ["treatment due date changes", `DELETE FROM "TreatmentDueDateChange" WHERE "organizationId" = ANY($1)`],
+  ["treatments", `DELETE FROM "RiskTreatment" WHERE "organizationId" = ANY($1)`],
+  ["assessment controls", `DELETE FROM "AssessmentControl" WHERE "assessmentId" IN (SELECT "id" FROM "RiskAssessment" WHERE "organizationId" = ANY($1))`],
+  ["assessment impact ratings", `DELETE FROM "AssessmentImpactRating" WHERE "assessmentId" IN (SELECT "id" FROM "RiskAssessment" WHERE "organizationId" = ANY($1))`],
+  ["current assessment links", `UPDATE "Risk" SET "currentAssessmentId" = NULL, "parentRiskId" = NULL WHERE "organizationId" = ANY($1)`],
+  ["assessments", `DELETE FROM "RiskAssessment" WHERE "organizationId" = ANY($1)`],
+  ["risk control links", `DELETE FROM "RiskControl" WHERE "organizationId" = ANY($1)`],
+  ["risks", `DELETE FROM "Risk" WHERE "organizationId" = ANY($1)`],
+  ["controls", `DELETE FROM "Control" WHERE "organizationId" = ANY($1)`],
+  ["appetite statements", `DELETE FROM "AppetiteStatement" WHERE "organizationId" = ANY($1)`],
+  ["rating bands", `DELETE FROM "RatingBand" WHERE "scoringModelVersionId" IN (SELECT "id" FROM "ScoringModelVersion" WHERE "organizationId" = ANY($1))`],
+  ["scoring levels", `DELETE FROM "ScoringLevel" WHERE "scoringModelVersionId" IN (SELECT "id" FROM "ScoringModelVersion" WHERE "organizationId" = ANY($1))`],
+  ["scoring versions", `DELETE FROM "ScoringModelVersion" WHERE "organizationId" = ANY($1)`],
+  ["scoring models", `DELETE FROM "ScoringModel" WHERE "organizationId" = ANY($1)`],
+  ["identifier counters", `DELETE FROM "IdCounter" WHERE "organizationId" = ANY($1)`],
+  ["category links", `UPDATE "RiskCategory" SET "parentId" = NULL, "mergedIntoId" = NULL WHERE "organizationId" = ANY($1)`],
+  ["categories", `DELETE FROM "RiskCategory" WHERE "organizationId" = ANY($1)`],
+  ["role assignments", `DELETE FROM "RoleAssignment" WHERE "organizationId" = ANY($1)`],
+  ["users", `DELETE FROM "User" WHERE "organizationId" = ANY($1)`],
+  ["business units", `DELETE FROM "BusinessUnit" WHERE "organizationId" = ANY($1)`],
+  ["regions", `DELETE FROM "Region" WHERE "organizationId" = ANY($1)`],
+  ["legal entities", `DELETE FROM "LegalEntity" WHERE "organizationId" = ANY($1)`],
+  ["organizations", `DELETE FROM "Organization" WHERE "id" = ANY($1) AND "isDemo" = true`],
+];
+
+async function main() {
+  const connectionString = process.env.MIGRATION_DATABASE_URL;
+  if (!connectionString) throw new Error("MIGRATION_DATABASE_URL is not set. Run `npm run db:setup`.");
+  const client = new Client({ connectionString });
+  await client.connect();
+  try {
+    const orgs = await client.query<{ id: string; name: string; risks: string }>(
+      `SELECT o."id", o."name", (SELECT count(*) FROM "Risk" r WHERE r."organizationId" = o."id") AS risks FROM "Organization" o WHERE o."isDemo" = true`,
+    );
+    if (orgs.rowCount === 0) {
+      console.log("No demonstration organizations found. Nothing to remove.");
+      return;
+    }
+    for (const o of orgs.rows) console.log(`Demonstration organization: ${o.name} (${o.risks} risks)`);
+    if (!confirm) {
+      console.log("Dry run. Re-run with --confirm to permanently delete the organizations listed above and all of their data.");
+      return;
+    }
+    const ids = orgs.rows.map((o) => o.id);
+    await client.query("BEGIN");
+    try {
+      await client.query(`ALTER TABLE "AuditEvent" DISABLE TRIGGER audit_event_no_update_delete`);
+      for (const [label, sql] of STEPS) {
+        const result = await client.query(sql, [ids]);
+        console.log(`  ${label}: ${result.rowCount ?? 0}`);
+      }
+      await client.query(`ALTER TABLE "AuditEvent" ENABLE TRIGGER audit_event_no_update_delete`);
+      await client.query("COMMIT");
+      console.log("Demonstration data removed.");
+    } catch (error) {
+      // Rolling back also restores the audit trigger, since the ALTER TABLE is transactional.
+      await client.query("ROLLBACK");
+      throw error;
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});

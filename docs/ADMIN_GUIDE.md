@@ -1,0 +1,123 @@
+# Administrator Guide
+
+Phase 1 has very little administration built into the application. Most administrative tasks
+are done with commands or directly in the database. This guide says which.
+
+## Setup and operation
+
+See the [README](../README.md) for local setup and [DEPLOYMENT.md](DEPLOYMENT.md) for what a
+production deployment needs.
+
+## Authentication
+
+- Entra ID is enabled by setting `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` and `ENTRA_CLIENT_SECRET`.
+- A person can sign in only if a `User` row with their email already exists and is active. Their
+  Entra object id is stored at first sign-in and must match afterwards.
+- Development sign-in is controlled by `AUTH_DEV_LOGIN` and is refused in production.
+
+## Users and roles
+
+**Creating an organization.** A real organization and its first System Administrator are
+created from the command line, in one transaction:
+
+```bash
+npm run org:bootstrap -- --name "Example Corp" --slug example-corp \
+  --admin-name "Jane Doe" --admin-email jane.doe@example.com            # preview
+npm run org:bootstrap -- ... --confirm                                   # create
+```
+
+The command prints which database it is connected to and creates nothing without `--confirm`.
+It creates no password; the administrator signs in through Entra ID with that email address.
+
+**Users and Permissions** (System Administrator only) is where everyone else is managed:
+
+- Add a user with a name, email address and at least one role.
+- Change roles, or deactivate and reactivate an account. Each needs a written reason, and is
+  recorded in audit history with the previous and new values.
+- You cannot change your own roles or status. A second administrator has to, so nobody can give
+  themselves approval authority. A sole administrator should add a second one early.
+- Users are never deleted, so that history stays attributable.
+- The list shows how many open risks each person owns. Reassign those before deactivating
+  someone; the page warns you, but does not stop you.
+
+Changes take effect on the person's next request. Editing a user's name, title or email address
+is not available yet.
+
+Roles and what they grant are defined in `src/server/authz/permissions.ts` and summarized here:
+
+| Role | Summary |
+|---|---|
+| System Administrator | configuration, users, integrations, audit, export; cannot assess or approve |
+| CISO | everything on risks including approval and import; required approver for Critical or outside tolerance; the only role that closes a risk; proposes and approves methodology and appetite changes |
+| Cyber Risk Manager | create, import from CSV, edit, assign owner, assess, review, escalate, close, reopen, export, manage controls, audit; proposes methodology and appetite changes (cannot approve them) |
+| Security Analyst | create; edit and assess risks they are party to; export |
+| Business Risk Owner | create; edit, assess, accept and escalate risks they are party to; export |
+| Risk Assessor | create, assess, export |
+| Risk Approver | review, approve, export, audit |
+| Control Owner | manage controls |
+| Internal Auditor, Compliance Manager | view, export, audit |
+| Executive | view, export |
+| Treatment Owner, Legal Reviewer, Finance Reviewer, Board Viewer, Read-only User | view |
+
+Clearance: CISO, Cyber Risk Manager, Risk Approver, Internal Auditor and Legal Reviewer can see
+Restricted risks. Board Viewer and Read-only User see Public and Internal only. Others see up to
+Confidential. Named parties always see their own risks.
+
+Some permissions in the table (`risk.accept`, `risk.close`, `risk.escalate`, `risk.reopen`,
+`config.manage`, `integration.manage`) are defined for later features and have no
+screens yet.
+
+## Methodology and appetite
+
+A new organization receives the default 5×5 methodology (version 1), an enterprise-wide appetite
+statement (appetite 9, tolerance 14) and a default category list from
+`src/server/bootstrap/organization.ts`. The **Risk Methodology** page displays them.
+
+They change through proposals on the same page:
+
+1. A Cyber Risk Manager or the CISO proposes a change. A scoring change edits level labels and
+   definitions and the three rating thresholds; the five levels and the top score stay fixed. An
+   appetite change sets the statement, appetite and tolerance for the enterprise or one category.
+2. For an appetite change, **Preview impact (simulated)** shows which scored, open risks the
+   proposer can see would move to a different appetite status. It changes nothing.
+3. A different person, the CISO, approves or rejects with a rationale of at least 20 characters.
+   The proposer cannot decide their own change.
+4. On approval the change takes effect for new assessments, and the one it replaces is kept as
+   superseded. Approved assessments keep what they were scored with.
+
+Only one change per scope can await a decision. A proposer cannot withdraw a change; another
+approver rejects it. Rationales are recorded in the audit history.
+
+## Demo data
+
+| Task | Command |
+|---|---|
+| Load | `npm run db:seed` (refuses in production, or if the demo organization exists) |
+| Preview removal | `npm run db:remove-demo` |
+| Remove | `npm run db:remove-demo -- --confirm` |
+
+Removal deletes only organizations flagged `isDemo = true`, in one transaction, using the
+migration role. Because audit events are protected by a trigger, the script disables that
+trigger for the duration of the transaction and re-enables it before committing. Run it only
+when no one else is using the database.
+
+## Audit history
+
+Viewable in the application by roles with `audit.view`. It cannot be changed through the
+application or by the runtime database role. A database superuser or the schema owner can still
+alter it; restrict and monitor those credentials. There is no archival or retention process yet.
+
+## Backups
+
+None are configured. Use standard PostgreSQL backup for the `cyber_risk` database.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| "Authentication is misconfigured" at sign-in | no provider is available, the secret is missing, or development sign-in is enabled in production |
+| Sign-in page shows no personas | no demo organization is loaded, or `AUTH_DEV_LOGIN` is not `true` |
+| npm or npx fails with a certificate error | set `NODE_USE_SYSTEM_CA=1` |
+| Browser tests cannot launch a browser | set `PLAYWRIGHT_CHANNEL=chrome` or `msedge` |
+| Every page fails and the health check returns 503 | the database is missing a governance protection, or the application is connected as a role that can modify audit history; the server log entry `db.protections_missing` lists what is wrong |
+| Seed refuses to run | the demo organization already exists; remove it first |

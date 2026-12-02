@@ -1,0 +1,107 @@
+# Known Limitations
+
+Stated plainly so that nobody relies on something that is not there.
+
+## Scope
+
+- This is the first slice of Phase 1, not the full product. See
+  [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for what is missing.
+- It has never been deployed or used with real data.
+
+## Methodology
+
+- Qualitative 5×5 only. No quantitative estimation of probability or loss.
+- Scales, bands and appetite thresholds are project defaults, not framework requirements, and
+  cannot be edited in the UI.
+- Control effectiveness is the assessor's recorded judgment. There is no control testing.
+- Evidence is a text reference. Nothing is uploaded, hashed or checked for currency.
+- Selecting the Accept strategy marks the risk as requiring formal acceptance, but there is no
+  acceptance record with approver, conditions or expiry.
+- Approval rules (who may approve what) are fixed in code.
+- The lifecycle is fixed in code. Triage, Review and Treatment Planning are defined but no
+  screen moves a risk into them.
+- Validating a treatment records that someone independent checked the work. It does not test
+  the control and does not change the rating: the risk stays at its last approved position, and
+  in the breach counts, until a new assessment is approved. Nothing prompts for that
+  reassessment.
+- Closing a risk needs only the CISO's reason. There is no second approval and no check that
+  the exposure has actually gone.
+- A treatment has one owner and one action. There are no milestones, percentage complete, cost
+  or attached evidence; evidence is a text reference.
+- A treatment owner whose clearance is below the risk's classification cannot see the risk and
+  so cannot update their treatment.
+- No aggregation of related risks and no roll-up across business units.
+
+## Data and reporting
+
+- Import is CSV only, at most 500 risks per file, and only creates new risks. It cannot update
+  existing risks, add controls or treatments, or import assessments. Excel and JSON are not
+  supported. Columns are fixed; there is no mapping screen.
+- A file that is fixed and re-imported must have different content, since the same file is
+  refused. A small change of content (for example a trailing space) gets around that check; the
+  check is a guard against accidents, not a control on what is imported.
+- Export is CSV only, capped at 10,000 rows.
+- Dashboards show the current position only. There are no snapshots, trends or period comparisons.
+- Several metrics called for in the specification are listed on the dashboard as unavailable
+  because nothing produces their data yet.
+- Treatments are created only by approving an assessment; one cannot be added to a risk
+  directly, and its action text and owner cannot be edited afterwards.
+- All demo records were created at seed time, so the demo shows no overdue reviews or treatments
+  and no history spread over time.
+
+## Security
+
+See the gaps table in [SECURITY.md](SECURITY.md). The main ones: no rate limiting, no database
+row-level security, reads are not audited, audit history can be altered by a database
+administrator, Entra ID sign-in is untested, no security scanning, no independent review.
+
+## Administration
+
+- Users and roles can be managed in the application, but a user's name, title and email address
+  cannot be edited, and role grants do not need a second person's approval.
+- Deactivating a user does not reassign the risks they own.
+- No screens for organization structure or the risk category list.
+- One organization per user. No cross-organization administration.
+
+## Methodology change
+
+- A proposer cannot withdraw a pending change; another approver must reject it. Until then, no
+  other change for that scope can be proposed.
+- The change summary is on the version or statement. The proposal's rationale is only in the
+  audit trail.
+- The appetite preview loads every scored, open risk the caller can see in one query. Large
+  registers will need paging or a background job.
+- Changes are one approval, with no tiers. Approval tiers by impact are a Phase 2 item.
+- A scoring change cannot alter the number of levels, their values or the top score.
+- Appetite statements are free text. Nothing links the statement wording to the thresholds, so
+  a proposal can say one thing and set another (the bootstrap statement is generated from them).
+- Only the enterprise and per-category appetite scopes exist. There are no capacity, limit or
+  financial thresholds.
+
+## Platform
+
+- No notifications, background jobs, file storage or integrations.
+- The API is read-only and session-authenticated; there are no API tokens.
+- Performance is unmeasured beyond about 60 risks.
+- Accessibility has had no formal audit.
+- Tested in Chrome on a desktop only.
+- No CI, no container image, no backup procedure.
+
+## Research
+
+- [RESEARCH_AND_BENCHMARKS.md](RESEARCH_AND_BENCHMARKS.md) and
+  [FRAMEWORK_TRACEABILITY.md](FRAMEWORK_TRACEABILITY.md) were produced by an automated research
+  pass. Their individual citations, clause numbers and vendor claims have not been checked one by
+  one against the sources. Verify before quoting them externally.
+- Several sources could not be retrieved in full (paywalled or unavailable); the research
+  document lists them.
+- Framework mapping is documentation only. The product does not claim conformance with any
+  framework.
+
+## Tooling
+
+- Browser tests need an installed Chrome or Edge (`PLAYWRIGHT_CHANNEL`).
+- The `pg` driver emits a deprecation warning about concurrent queries during tests; not
+  investigated.
+- ESLint 9 is reported as deprecated by npm.
+- TLS interception on the build machine required `NODE_USE_SYSTEM_CA=1`.

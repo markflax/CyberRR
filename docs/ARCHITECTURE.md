@@ -1,0 +1,94 @@
+# Architecture
+
+## Overview
+
+A single Next.js 16 application (App Router) backed by PostgreSQL 16, structured as a modular
+monolith. There are no separate services, queues or caches in Phase 1.
+
+```
+Browser
+  │
+  ▼
+src/proxy.ts                 correlation id, nonce CSP, sign-in gate
+  │
+  ├── src/app/(app)/**       server-rendered pages
+  ├── src/app/(app)/actions.ts   server actions (all UI mutations)
+  └── src/app/api/v1/**      REST handlers wrapped by apiHandler
+  │
+  ▼
+src/server/auth/session.ts   session → RequestContext (user, organization, roles)
+  │
+  ▼
+src/server/domains/*/service.ts
+     validate (Zod) → authorize → apply rules → persist + audit in one transaction
+  │                         │
+  ▼                         ▼
+pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_app)
+```
+
+## Source layout
+
+| Path | Responsibility |
+|---|---|
+| `src/proxy.ts` | per-request correlation id, Content Security Policy, redirect to sign-in |
+| `src/app/login`, `src/app/api/auth` | sign-in page and next-auth handler |
+| `src/app/(app)` | authenticated pages: dashboard, risks, controls, approvals, audit, methodology |
+| `src/app/(app)/actions.ts` | server actions; thin wrappers over domain services |
+| `src/app/api/v1` | `health`, `risks`, `risks/export` |
+| `src/components` | UI components; `shell/` for the application frame |
+| `src/lib` | navigation definition and formatting helpers |
+| `src/server/auth` | next-auth options, configuration checks, session to context |
+| `src/server/authz` | permission table and record-level authorization |
+| `src/server/audit` | audit writer and reader |
+| `src/server/bootstrap` | creates an organization with default methodology, appetite and categories |
+| `src/server/domains/scoring` | scoring engine (pure), repository, methodology overview |
+| `src/server/domains/appetite` | appetite evaluation (pure) |
+| `src/server/domains/workflow` | lifecycle states and transitions (pure) |
+| `src/server/domains/risk` | risk schemas and service, register filters, export |
+| `src/server/domains/assessment` | submission rules (pure), assessment and approval service |
+| `src/server/domains/control` | controls library service |
+| `src/server/domains/dashboard` | metric definitions and dashboard queries |
+| `src/server/{api,csv,db,errors,validation}.ts` | cross-cutting helpers |
+| `prisma` | schema, migrations, seed and demo data |
+| `scripts` | database setup, demo data removal |
+| `tests` | unit, integration, end-to-end |
+
+## Request flow for a mutation
+
+1. The proxy assigns a correlation id and checks that a session exists.
+2. The server action obtains a `RequestContext` from the session. The context is built from the
+   database (user, organization, active role assignments), not from client input.
+3. The domain service validates input, loads the record, and authorizes against it.
+4. Business rules run (pure functions).
+5. One database transaction writes the change and the audit event.
+6. The page is revalidated.
+
+Typed errors (`src/server/errors.ts`) carry a code. Server actions return them as form state;
+API handlers map them to 401, 403, 404, 409 and 422.
+
+## Key design points
+
+- **One filter definition.** `riskFilterSchema` drives the register, the CSV export, the API and
+  every dashboard drill-down, so a dashboard number and the list behind it come from the same
+  query definition.
+- **Snapshot on the risk.** When an assessment is approved, its scores, ratings, appetite status
+  and treatment strategy are copied onto the `Risk` row. Lists and dashboards read the snapshot;
+  the assessments remain the history.
+- **Pure rule modules.** Scoring, appetite, lifecycle, submission rules and the permission table
+  have no database access and are unit tested directly.
+- **Defence in depth for governance rules.** Owner required outside Draft, segregation of
+  duties, rationale on approval, one open assessment per risk and audit immutability are enforced
+  in services and again in the database.
+- **Feature flags in navigation.** Unbuilt modules are listed in `src/lib/navigation.ts` with
+  `enabled: false` and are not rendered.
+
+## Multi-organization
+
+Every tenant-owned row carries `organizationId` and every query filters on the caller's
+organization. A user belongs to one organization. This has integration test coverage for risks.
+There is no cross-organization administration and no row-level security in the database.
+
+## What is deliberately absent
+
+Background jobs, notifications, file storage, caching, rate limiting, a configurable workflow
+engine, and any external integration. See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

@@ -1,0 +1,28 @@
+# Optional local PostgreSQL for development, as an alternative to a locally installed server.
+#
+# NOT TESTED: Docker was not available in the environment this project was built in.
+# Treat this file as a starting point and verify it before relying on it.
+#
+# Usage:
+#   POSTGRES_PASSWORD=<choose one> docker compose up -d
+#   PGHOST=localhost PGUSER=postgres PGPASSWORD=<same> npm run db:setup
+#
+# This starts the database only. The application runs on the host with `npm run dev`.
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - crip_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  crip_pgdata:

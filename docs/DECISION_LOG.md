@@ -1,0 +1,315 @@
+# Decision Log
+
+Architecture decision records. Add a new entry rather than rewriting an old one; mark a
+superseded entry and link its replacement.
+
+---
+
+## ADR-001: Standalone repository
+
+**Status:** accepted (owner's decision)
+
+**Decision.** Build in a new repository at `/Users/mflax/cyber-risk-platform`, ignoring the
+earlier MVP and leaving its database (`risk_register`) untouched.
+
+**Consequence.** Nothing is migrated from the MVP. No shared code or data.
+
+---
+
+## ADR-002: Modular monolith on Next.js
+
+**Status:** accepted
+
+**Context.** One team, one deployable, strong need for consistent authorization and audit.
+
+**Decision.** A single Next.js App Router application with domain modules under
+`src/server/domains`, server components for reads and server actions for writes.
+
+**Alternatives.** Separate API service and SPA; microservices. Both add deployment and
+consistency cost with no Phase 1 benefit.
+
+**Consequence.** Domain services are plain functions taking a `RequestContext`, so they could be
+moved behind a separate API later.
+
+---
+
+## ADR-003: PostgreSQL with Prisma, two database roles
+
+**Status:** accepted
+
+**Decision.** PostgreSQL 16 via Prisma 7 and the `pg` adapter. A schema-owning migration role and
+a DML-only runtime role.
+
+**Reason.** Relational integrity, check constraints, partial unique indexes and triggers are all
+needed for governance rules. Separating roles lets the database refuse changes to audit history
+even if application code is wrong.
+
+**Consequence.** Some rules live in hand-written SQL in a migration, outside the Prisma schema.
+
+---
+
+## ADR-004: next-auth with Entra ID, and a guarded development sign-in
+
+**Status:** accepted
+
+**Decision.** JWT sessions holding only the user id. Entra ID for real sign-in, with users
+pre-provisioned. A development provider that selects a persona, available only when explicitly
+enabled and not in production.
+
+**Reason.** Testing role behaviour needs many personas without a directory tenant. Reading roles
+from the database on each request makes revocation immediate.
+
+**Consequence.** The Entra path is untested until a tenant is available. One extra query per
+request.
+
+---
+
+## ADR-005: Authorization as a flat permission table with scope and clearance
+
+**Status:** accepted
+
+**Decision.** Roles map to permissions with scope `any` or `party`, plus a classification
+clearance per role, all in one file. Record-level checks in domain services; unseen records are
+reported as not found.
+
+**Alternatives.** A policy engine; database row-level security. Deferred as heavier than needed.
+Row-level security remains a candidate for defence in depth.
+
+**Consequence.** The whole policy can be unit tested exhaustively. Role changes are code changes
+until an administration feature exists.
+
+---
+
+## ADR-006: Residual risk is assessed, not derived
+
+**Status:** accepted (specification requirement)
+
+**Decision.** Inherent, residual and target are separate human assessments scored by the same
+rule. The engine has no function that reduces inherent by control strength. Lower residual
+requires an effective control with evidence, or a recorded override.
+
+**Reason.** A percentage reduction gives false precision and lets a control's mere existence
+lower reported risk.
+
+---
+
+## ADR-007: Versioned methodology with no recalculation
+
+**Status:** accepted (specification requirement)
+
+**Decision.** Each assessment stores its scoring model version. Approved assessments are
+immutable. A new version affects only new assessments.
+
+**Consequence.** The register can hold risks scored under different versions; the version is
+shown with the score.
+
+---
+
+## ADR-008: Approved position snapshotted onto the risk
+
+**Status:** accepted
+
+**Decision.** On approval, copy scores, ratings, appetite status and strategy to the `Risk` row.
+
+**Reason.** The register and dashboard filter and count on one table using one filter
+definition, which keeps dashboard numbers and drill-down lists identical.
+
+**Consequence.** Denormalized data that must only be written in the approval transaction.
+
+---
+
+## ADR-009: Append-only audit enforced in the database
+
+**Status:** accepted
+
+**Decision.** Audit events are written in the same transaction as the change. Triggers block
+update, delete and truncate; the runtime role has those privileges revoked.
+
+**Limit.** The schema owner or a superuser can bypass this. It is described as tamper-resistant,
+not tamper-proof. A hash chain or external log shipping is backlog.
+
+**Consequence.** Removing demo data needs the migration role and a deliberate, transactional
+trigger bypass, confined to `scripts/remove-demo-data.ts`.
+
+---
+
+## ADR-010: Workflow and approval tiers defined in code for Phase 1
+
+**Status:** accepted, to be revisited in Phase 2
+
+**Decision.** Lifecycle transitions (`default-v1`) and the approval rule (CISO for Critical or
+outside tolerance) are code, with the workflow version recorded in audit events.
+
+**Reason.** A configurable workflow engine is a large feature; fixing the first version in code
+allows the slice to be completed and tested. The current version is `default-v2`; see ADR-013.
+
+---
+
+## ADR-011: Unbuilt modules hidden by navigation flags
+
+**Status:** accepted (specification requirement)
+
+**Decision.** The full navigation is declared once with an `enabled` flag per item. Only enabled
+items are rendered. Missing metrics are shown as unavailable with a reason.
+
+---
+
+## ADR-012: Treatment of the research proposal
+
+**Status:** accepted
+
+**Context.** Section 6 of `RESEARCH_AND_BENCHMARKS.md` proposes a full-product data model,
+workflow rules and reports. It was written before implementation by an automated research pass,
+and its citations have not been individually verified.
+
+**Decision.** Treat it as input to the backlog, not as the design.
+
+*Adopted in Phase 1*
+
+- Owner separated from the security risk manager on the risk record.
+- No "ignore" response: a treatment strategy is required to submit an assessment.
+- Segregation of duties on approval.
+- Design and operating effectiveness recorded separately for each control.
+- Append-only audit with before and after values.
+- Tenant-held scale configuration, stated as a project default and not a NIST threshold.
+- Breaches without an open treatment surfaced as a dashboard metric (a simpler form of the
+  proposed implicit-acceptance flag).
+
+*Adopted in a different form*
+
+- Organization hierarchy as legal entity, region and business unit rather than a single
+  `OrgUnit` tree.
+- Assessment stages held as columns on one `RiskAssessment` per assessment, rather than one
+  snapshot row per stage.
+
+*Deferred to the backlog*
+
+- Quantitative fields (likelihood percentage, monetary impact, three-point estimates, Open FAIR
+  factors).
+- The 34-field risk detail record and CSRR/RDR export formats.
+- Business impact analysis register; system and asset records.
+- Formal acceptance records, POA&M, exceptions.
+- Control tests with method and deficiency severity; evidence artifacts with hashes.
+- Framework catalogs loaded into the product.
+- Incident records, materiality assessment and disclosure deadline tracking.
+- Enterprise roll-up with correlation groups; positive (opportunity) risks.
+- Blocking closure without a response, and automatic escalation states.
+
+*Not adopted*
+
+- Nothing has been rejected outright. Regulatory deadline calculations and SOX-specific rules
+  will need verification against primary sources and legal review before being built.
+
+**Consequence.** Table and field names in the research proposal do not match the code. The
+implemented design is in `ARCHITECTURE.md` and `DATABASE_SCHEMA.md`.
+
+---
+
+## ADR-013: Treatment completion, closure and what counts as open risk
+
+**Status:** accepted
+
+**Decisions.**
+
+1. Treatment completion is self-reported and separately validated. Validation needs
+   `risk.review` and cannot be done by the treatment owner or the person who reported
+   completion (service rule and database constraint). The treatment owner cannot change their
+   own due date or cancel their own treatment.
+2. Treatment progress never changes a rating or appetite status. Only an approved assessment
+   does. A risk whose treatment is validated therefore still counts as a breach until it is
+   reassessed.
+3. The original due date is never overwritten. Changes go to `currentDueDate` with a row in
+   `TreatmentDueDateChange`; "overdue" is measured against the current date.
+4. Closed risks are excluded from all open-risk figures and from the default register view
+   through one filter rule (`riskFilterWhere`), so the dashboard and register cannot disagree.
+   The "Total open risks" metric keeps its key `activeRisks`.
+5. Closing is limited to the CISO, from Monitoring, with a reason, and not by the risk owner.
+6. Workflow version becomes `default-v2` (adds Treatment In Progress → Monitoring).
+
+**Alternatives not taken.** Letting completion reduce the residual rating automatically
+(contradicts the rule that residual is assessed, not derived). Counting closed risks in totals
+(would overstate current exposure). Requiring a second approver for closure (deferred; listed
+as a limitation).
+
+**Consequence.** Before this change the totals included any risk in Closed; none existed, so no
+reported figure changed.
+
+---
+
+## ADR-014: CSV import: check first, all or nothing, one file once
+
+**Status:** accepted
+
+**Decisions.**
+
+1. Import is two steps on the server. The check parses and validates every row, reports every
+   problem with its line and column, and writes nothing. The import repeats the same checks and
+   creates every risk in one transaction, or none.
+2. The import is identified by the SHA-256 of the file. Import is refused if the file differs
+   from the one that was checked, and a file that has been imported cannot be imported again
+   (unique hash per organization, in the database as well as the application).
+3. Imported risks use the ordinary creation path and so start as Draft with no assessment. An
+   owner, if given, is recorded only. Import cannot set a rating, approval or treatment.
+4. Permission: `risk.import`, granted to the CISO and Cyber Risk Manager, plus the `risk.create`
+   and `risk.assignOwner` rights it depends on. Owner lookups are by email within the
+   organization.
+5. Limits: 512 KB, 500 risks, `.csv` only. Columns are fixed and names are matched without regard
+   to case or spacing. Unknown or duplicate columns are refused rather than ignored.
+6. Each risk is audited as `risk.created` with `sourceSystem` `csv-import` and the batch id; the
+   batch itself is audited as `import.committed` with the file name, hash and risk numbers.
+
+**Alternatives not taken.** Importing valid rows and reporting the rest (rejected: the register
+would then depend on which rows a person happened to fix). Matching categories by identifier
+(rejected for now: names are what people have in a spreadsheet; exact names are listed on the
+page). Allowing re-import of an edited file under the same name (rejected: the hash, not the
+name, identifies a file, and an edited file is a different file).
+
+**Consequence.** A file is a batch, and the batch is the unit that can be reviewed in audit
+history. The hash check is a guard against accidents and retries, not a control on what is
+imported; that is the role's responsibility.
+
+## ADR-015: Methodology and appetite change by proposal, approval and supersession
+
+**Status:** accepted
+
+**Decisions.**
+
+1. Editing is proposing. A change to the scoring methodology or to an appetite statement is stored
+   as a new version in `PENDING_APPROVAL`. Nothing in force changes until it is approved. The
+   content of a version or statement is never edited, because approved assessments refer to it;
+   only its status moves, from pending to active or rejected, and from active to superseded.
+2. Approval belongs to a different person with `methodology.approve`, which only the CISO holds.
+   The proposer cannot approve or reject their own change. The service enforces this, and the
+   database refuses an approval or rejection recorded against the proposer.
+3. Activation supersedes the version or statement in force for the same scope in the same
+   transaction. The database allows one active version per scoring model, one active statement per
+   scope (enterprise, or each category) and one pending proposal per scope. A status and the
+   active flag must agree.
+4. Scoring changes are limited to level labels and definitions and the three rating thresholds.
+   The five levels keep their values, and the top band always ends at the maximum score. This keeps
+   the matrix shape fixed, so a rating means the same thing across the versions an organization
+   compares.
+5. The appetite preview is a simulation. It evaluates each scored, open risk the caller can see
+   under the statements in force and again under the proposal, and lists those whose appetite
+   status would change. It writes nothing. The result is labelled as simulated and says that
+   risks the caller cannot see are not counted, and that approved positions keep their recorded
+   status until they are reassessed.
+6. Permissions: `methodology.edit` for the CISO and the Cyber Risk Manager; `methodology.approve`
+   for the CISO. The System Administrator has no methodology rights. Configuring how the
+   organization judges risk is a governance decision, not an administration task.
+7. The change summary is kept on the version or statement. The proposal's rationale and the
+   decision's rationale are kept in the audit trail, with the actor and time.
+
+**Alternatives not taken.** Editing a version in place (rejected: approved assessments refer to
+it). A saved draft before proposal (rejected for now: a pending proposal already supports review).
+Approval tiers by impact (deferred to Phase 2; the existing tiers in code are unchanged). Changing
+the number of levels or the top score (rejected: it would make ratings incomparable across
+versions). The `DRAFT` value exists in the enumeration but the current code does not use it.
+
+**Consequence.** A scoring change applies to assessments started after it takes effect; an
+assessment in progress keeps the version it started with. An appetite change applies to
+assessments submitted after it takes effect, and the statement is recorded at submission.
+Existing positions show what they were approved with until they are reassessed, which
+keeps the register honest about history. A pending proposal blocks another proposal for the same
+scope until someone decides it. The proposer cannot withdraw it, so a second approver must reject
+it.

@@ -1,0 +1,150 @@
+# Testing
+
+## Layers
+
+| Layer | Location | Runs against | Command |
+|---|---|---|---|
+| Unit | `tests/unit` | nothing external | `npm test` |
+| Integration | `tests/integration` | `cyber_risk_test`, as the runtime role | `npm run test:integration` |
+| End-to-end | `tests/e2e` | `next dev` on port 3100 using `cyber_risk_test` | `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` |
+
+`npm run verify` runs lint, typecheck and both Vitest projects.
+
+Integration and end-to-end global setup apply migrations to the test database. The end-to-end
+setup also seeds the demo organization there if it is absent. Tests never use the development
+database.
+
+## What is covered
+
+**Unit**
+
+- `scoring.test.ts`: score and rating for the whole matrix, band boundaries, invalid input,
+  impact aggregation, definition validation, unassessed handling.
+- `governance.test.ts`: appetite evaluation and statement precedence, submission rules, lifecycle
+  transitions.
+- `authz.test.ts`: the permission table, scope, clearance, approver requirements, segregation of
+  duties.
+- `csv.test.ts`: quoting and formula neutralisation.
+- `db-protections.test.ts`: each required trigger, constraint, index and privilege restriction
+  is reported when absent. The integration suite also confirms the check passes on the migrated
+  database and detects protections removed inside a rolled-back transaction.
+
+**Integration**
+
+- `workflow.test.ts`: the full slice through the domain services, from creating a draft to an
+  approved position on the dashboard, including the owner rule (service and database), draft
+  concurrency, locking while pending, approval authority, segregation of duties (service and
+  database), double-decision refusal, dashboard and register reconciliation, audit completeness,
+  methodology change without recalculation, return to assessor, and accepted risks staying in
+  the breach count.
+- `security.test.ts`: organization isolation for reads, mutations, references, lists, exports,
+  approvals, dashboard and audit; read-only users; export permission and audit; audit access;
+  classification clearance; party scope; input validation; audit immutability for the runtime
+  role and for the schema owner; rollback when the audit write fails; identifier allocation
+  under concurrency.
+
+- `users.test.ts`: organization bootstrap with a first administrator (atomic, audited); adding
+  users; input validation; refusal for non-administrators including the CISO; role changes with
+  reason and audit; no self-change; organization isolation; deactivation and reactivation;
+  authority re-checked when an administrator's role has just been removed.
+- `treatments.test.ts`: each treatment action and who may take it; refusals for the treatment
+  owner (deadline, cancel, validate) and for the completer (validate); stale version refused;
+  due date history kept and append-only for the runtime role; overdue measured against the
+  current date; database constraints on completion, validation and cancellation; lifecycle
+  follows treatments; rating and breach count unchanged by completion; closing (authority,
+  reason, state, unfinished treatments, owner cannot close), closed risks leaving the open
+  counts and the default register, no edits or assessments while closed; reopening.
+
+Unit tests in `treatment.test.ts` cover the pure treatment rules and that every lifecycle
+change they propose is a permitted transition.
+
+- `import.test.ts` (integration): permission by role; every problem reported with line and
+  column and nothing written; a file with any problem refused whole; a changed file refused; a
+  non-CSV, empty or unparseable file refused; the row and size limits; owners matched only among
+  this organization's active users with owner roles; a clean import creating Draft, unassessed
+  risks with the batch, audit events and dashboard effect; the same file refused twice, and
+  once more by the database; imported risks taking the ordinary path once they have an owner.
+- `csv-import.test.ts` (unit): the CSV reader (line endings, quoting, line numbers, byte order
+  mark, unclosed quotes) and the row validator, including that the downloadable template imports
+  cleanly.
+
+**End-to-end** (`risk-workflow.spec.ts`)
+
+1. A risk manager creates a risk, assigns an owner and identifies it; an assessor completes the
+   13-step wizard and submits; an approver approves; the risk appears on the dashboard and its
+   audit history is shown. The treatment owner then starts and reports the work complete (and
+   is offered no deadline, cancel or validate action); the approver validates it and the rating
+   is unchanged; the CISO closes the risk and it leaves the open count and the default register;
+   the risk manager reopens it and it is counted again.
+   Import: a risk manager uploads a file with a bad category and sees it named with the import
+   disabled; a clean file imports two risks as Draft and unassessed; the same file is refused.
+2. A risk manager edits an unowned draft (which cannot be identified or assessed), adds a
+   control, exports the register as CSV with formula text neutralised, uses the list API, and
+   the export and control creation appear in audit history.
+3. A read-only user cannot create risks, reach audit history or export.
+4. An administrator adds a user, changes their roles and deactivates them, with each step in
+   audit history; cannot change their own roles; a risk manager cannot reach user administration.
+5. Unauthenticated requests are redirected or refused; the health check answers.
+
+## Last recorded run
+
+On the development machine, after the final code change of this milestone:
+
+| Check | Result |
+|---|---|
+| `tsc --noEmit` | no errors |
+| `eslint .` | no errors |
+| Vitest, unit | 153 passed, 0 failed, 8 files |
+| Vitest, integration | 94 passed, 0 failed, 6 files |
+| Playwright with installed Chrome | 7 passed, 0 failed |
+| `next build` | succeeded |
+
+The methodology change added `tests/unit/methodology.test.ts` (18 tests: band construction,
+change description, separation of duties, simulated impact), `tests/integration/methodology.test.ts`
+(19 tests: who may propose and decide, pending and rejected states, activation and supersession,
+the appetite preview, category precedence, and database checks for status, separation of duties
+and one active or pending per scope), and `tests/e2e/methodology.spec.ts` (a risk manager proposes
+a Physical security appetite statement, previews it, and the CISO approves it). The workflow
+integration test now installs its second methodology version through the proposal and approval
+services rather than by setting flags directly.
+
+Rerun these yourself; a recorded result is not a substitute.
+
+## Not tested
+
+- Microsoft Entra ID sign-in
+- A production build served with `next start` under the browser tests (they run against the
+  development server)
+- Browsers other than Chrome; mobile layouts
+- Accessibility with assistive technology or an automated checker
+- Performance and load
+- `docker-compose.yml`
+- Code coverage is not measured
+
+## Known test environment issues
+
+- Playwright's bundled Chromium download stalled in the build environment. Use
+  `PLAYWRIGHT_CHANNEL=chrome` or `msedge`.
+- The `pg` driver prints a deprecation warning about concurrent queries on one client during
+  tests. It has not been investigated.
+- End-to-end tests leave their created risks in the database the development server uses.
+- Sign-in redirected back to the login page, so the first test of a run timed out after two
+  minutes. This happened in the CSV milestone after a `next build`, and twice in the methodology
+  milestone after code edits. Each time, deleting the `.next` directory and rerunning passed. A
+  fresh `next build` alone did not reproduce it, so the cause has not been established. If it
+  recurs, check the `[WebServer]` output for the failing run first, then clear `.next`.
+- Once, the appetite proposal form showed "already awaiting approval" after a proposal had saved,
+  which implies a second submission. The server refused the duplicate correctly. It did not recur
+  in the runs that followed, and the cause has not been established.
+- The methodology browser test approves a Physical security appetite statement in the test
+  database. A run that fails before its approval step leaves a pending proposal there, and the next
+  run cannot propose for that scope until that proposal is rejected or the test database is reset.
+- The first run of the extended browser test failed: the dashboard was read before the reopen had
+  been saved, most likely because the wait matched text already on the page (not confirmed from
+  the trace). The wait was changed to one that only the finished
+  action satisfies. No application code changed for it.
+
+## Rules
+
+Negative paths are tested alongside positive ones. Tests are not skipped, removed or loosened to
+obtain a passing run, and errors are not swallowed to that end.

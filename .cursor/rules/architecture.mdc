@@ -1,0 +1,23 @@
+---
+description: Module boundaries and request flow for the modular monolith
+alwaysApply: true
+---
+
+# Architecture
+
+- One Next.js application, organized as a modular monolith. See `docs/ARCHITECTURE.md`.
+- Layers, outermost first:
+  - `src/app/**` pages (server components) and `src/app/(app)/actions.ts` (server actions).
+    They parse nothing and decide nothing: they build a `RequestContext` and call a domain service.
+  - `src/app/api/v1/**` route handlers, always wrapped in `apiHandler` from `src/server/api.ts`.
+  - `src/server/domains/<domain>/service.ts` holds validation (Zod), authorization, business
+    rules, persistence and audit, inside one transaction per mutation.
+  - `src/server/domains/**/{engine,rules,evaluate,lifecycle}.ts` are pure functions with no
+    database access. Put calculation and policy here so it can be unit tested.
+- Client components never import from `src/server/**`, except types.
+- Server actions in `src/app/(app)/actions.ts` are the only mutation entry points for the UI.
+- Domains call each other through exported service functions, not by reaching into each
+  other's tables.
+- Errors: throw the typed errors in `src/server/errors.ts`. Do not return ad hoc error shapes.
+- Dates that mean a calendar day are handled in UTC.
+- Do not add a new framework, state library or ORM without an ADR in `docs/DECISION_LOG.md`.

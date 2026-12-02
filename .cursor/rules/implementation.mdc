@@ -1,0 +1,28 @@
+---
+description: How to carry out work in this repository
+alwaysApply: true
+---
+
+# Implementation
+
+- Build vertical slices: schema, service with authorization and audit, UI, tests, docs. A
+  feature is done when all of the following hold:
+  - data persists and survives a restart
+  - authorization is enforced on the server and tested
+  - mutations are audited
+  - input is validated, and errors are shown usefully
+  - unit, integration and (for flows) browser tests pass
+  - the relevant docs and `docs/IMPLEMENTATION_STATUS.md` are updated
+  - limitations are written down in `docs/KNOWN_LIMITATIONS.md`
+- Work in dependency order from `docs/PRODUCT_BACKLOG.md`.
+- Proceed without asking on reversible local decisions. Ask before the actions listed under
+  "Ask before" in `AGENTS.md`.
+- Keep changes small enough to verify. Prefer extending an existing module over adding a new
+  abstraction.
+- TypeScript is strict. No `any`, no non-null assertions on untrusted data, no disabled lint
+  rules without a comment giving the reason.
+- No placeholder screens, mock data in production paths, or TODOs standing in for behaviour.
+  If something is not built, leave it out and list it in the backlog.
+- Record decisions that a later reader would question as an ADR in `docs/DECISION_LOG.md`.
+- End each milestone with a short report: what was delivered, files, database changes, tests
+  run and their results, security considerations, limitations, blockers, next task.

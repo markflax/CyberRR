@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens. Rating colours meet WCAG AA contrast against their text in both themes,
+   and are always paired with a text label so colour is never the only signal. */
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --line: #d9dee7;
+  --fg: #121826;
+  --muted: #556074;
+  --accent: #1e4fd6;
+  --accent-fg: #ffffff;
+  --focus: #1e4fd6;
+
+  --low: #17693f;
+  --low-bg: #dff3e7;
+  --moderate: #7a5200;
+  --moderate-bg: #fbeebf;
+  --high: #a8380a;
+  --high-bg: #fde0cc;
+  --critical: #a51212;
+  --critical-bg: #fbd5d5;
+  --unknown: #4a5568;
+  --unknown-bg: #e6e9ef;
+}
+
+.dark {
+  --bg: #0b0f17;
+  --surface: #121824;
+  --surface-2: #19202e;
+  --line: #283246;
+  --fg: #e7ebf3;
+  --muted: #97a3b8;
+  --accent: #7aa2ff;
+  --accent-fg: #0b0f17;
+  --focus: #9bb8ff;
+
+  --low: #7fe0aa;
+  --low-bg: #123222;
+  --moderate: #f2cf66;
+  --moderate-bg: #3a2e0a;
+  --high: #ffad7d;
+  --high-bg: #43200c;
+  --critical: #ff9c9c;
+  --critical-bg: #4a1414;
+  --unknown: #aab4c5;
+  --unknown-bg: #222b3b;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-low: var(--low);
+  --color-low-bg: var(--low-bg);
+  --color-moderate: var(--moderate);
+  --color-moderate-bg: var(--moderate-bg);
+  --color-high: var(--high);
+  --color-high-bg: var(--high-bg);
+  --color-critical: var(--critical);
+  --color-critical-bg: var(--critical-bg);
+  --color-unknown: var(--unknown);
+  --color-unknown-bg: var(--unknown-bg);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .panel {
+    @apply rounded-md border border-line bg-surface;
+  }
+  .panel-title {
+    @apply border-b border-line px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted;
+  }
+  .btn {
+    @apply inline-flex h-8 items-center justify-center gap-1.5 rounded border border-line bg-surface px-3 text-[13px] font-medium text-fg hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-accent bg-accent text-accent-fg hover:opacity-90 hover:bg-accent;
+  }
+  .btn-danger {
+    @apply border-critical text-critical;
+  }
+  .input {
+    @apply block w-full rounded border border-line bg-surface px-2 py-1.5 text-[13px] text-fg placeholder:text-muted;
+  }
+  .label {
+    @apply mb-1 block text-xs font-medium text-fg;
+  }
+  .hint {
+    @apply mt-1 text-xs text-muted;
+  }
+  .error {
+    @apply mt-1 text-xs font-medium text-critical;
+  }
+  .th {
+    @apply border-b border-line bg-surface-2 px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-muted whitespace-nowrap;
+  }
+  .td {
+    @apply border-b border-line px-2 py-1.5 align-top;
+  }
+  .link {
+    @apply text-accent underline-offset-2 hover:underline;
+  }
+}
