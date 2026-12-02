@@ -1,0 +1,66 @@
+# Threat Model
+
+A first-pass model for the Phase 1 system, organized by STRIDE. It was written by the builder,
+not produced by an independent review, and should be revisited before any production use.
+
+## Assets
+
+1. Risk records, including Restricted ones that describe unremediated weaknesses.
+2. Assessment and approval decisions, which carry accountability.
+3. Audit history.
+4. Credentials: session secret, Entra client secret, database passwords.
+
+## Trust boundaries
+
+- Browser to application (untrusted input, session cookie).
+- Application to database (runtime role).
+- Application to Entra ID (OIDC).
+- Operator to database (migration role, superuser).
+
+## Actors
+
+Outsider without an account; authenticated user acting beyond their role; a user in one
+organization targeting another; a privileged insider (approver, administrator); an operator
+with database access.
+
+## Threats and treatment
+
+| # | Category | Threat | Treatment in place | Residual gap |
+|---|---|---|---|---|
+| 1 | Spoofing | Development sign-in used in production | refused when `NODE_ENV=production`; off by default in `.env.example` | depends on `NODE_ENV` being set correctly |
+| 2 | Spoofing | Entra account takes over an existing user by email | object id bound on first sign-in and required to match after | first sign-in matches on email |
+| 3 | Spoofing | Stolen session cookie | 8-hour lifetime; roles re-read each request | no revocation |
+| 4 | Tampering | User edits a risk they have no rights to | per-record authorization in services; tested | none known |
+| 5 | Tampering | Concurrent edits overwrite each other | row version check on risk update and assessment draft save; approval decisions claim the pending row atomically | none known |
+| 6 | Tampering | Approved assessment altered afterwards | service refuses; status transitions constrained | no database trigger freezing approved rows |
+| 7 | Tampering | Audit history altered | triggers and revoked privileges | schema owner and superuser can bypass |
+| 8 | Repudiation | User denies an action | audit event with actor, time and correlation id in the same transaction | reads not audited |
+| 9 | Repudiation | Self-approval | service rule plus database check constraints | owner-as-approver is enforced only in the service |
+| 10 | Information disclosure | Cross-organization access by guessing identifiers | all queries scoped by organization; unseen records reported as not found; tested | no row-level security |
+| 11 | Information disclosure | Restricted risk visible to low-clearance role | classification clearance in list, detail, export and dashboard queries; tested | titles in audit labels are visible to audit viewers |
+| 12 | Information disclosure | Bulk exfiltration by export | export permission required; same visibility filter; audited | no volume alerting or rate limit |
+| 13 | Information disclosure | Secrets leak via client or logs | secrets server-side only | no automated secret scanning |
+| 14 | Information disclosure | Formula injection in exported CSV | cell prefixing; unit and browser tested | none known |
+| 15 | Denial of service | Expensive list or export requests | page size capped at 100; export capped at 10,000 rows | no rate limiting |
+| 16 | Elevation of privilege | Administrator approves risk | role has no assess or approve permission; cannot change own roles; role changes need a reason and are audited; tested | two colluding administrators, or one administrator and a second account, could grant approval authority; no second approval on role grants |
+| 16a | Tampering | Database running without its safeguards | application verifies triggers, constraints and audit privileges and refuses to serve; tested | verifies presence by name, once per process |
+| 17 | Elevation of privilege | Cross-site scripting | React escaping; nonce-based CSP | inline styles permitted |
+| 18 | Elevation of privilege | Cross-site request forgery | framework protections for server actions and next-auth | not independently tested |
+| 19 | Elevation of privilege | SQL injection | Prisma parameterization; Zod validation | none known |
+| 20 | Supply chain | Compromised dependency | versions pinned for core packages; lockfile | no scanning |
+
+## Abuse cases specific to risk governance
+
+| Abuse | Treatment |
+|---|---|
+| Understating residual risk without justification | residual below inherent needs an effective control with evidence, or a recorded override rationale |
+| Hiding a breach by selecting Accept | appetite status is independent of strategy; accepted risks stay in breach metrics |
+| Leaving a risk unassessed so it looks benign | unassessed is counted and displayed separately, never as Low |
+| Assigning every risk to the CISO | no default owner; owner must be chosen explicitly |
+| Quietly changing the scoring scale to improve ratings | assessments keep their methodology version; no recalculation; no editing screen yet |
+| Approving one's own work | segregation of duties in the service and the database |
+
+## Not yet modelled
+
+Integrations, file upload, notifications, production infrastructure, backup and recovery. None
+of these exist yet.

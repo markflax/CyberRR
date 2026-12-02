@@ -1,0 +1,243 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { getContext } from "@/server/auth/session";
+import type { RequestContext } from "@/server/authz/authorize";
+import { getDb } from "@/server/db";
+import { submissionIssues } from "@/server/domains/assessment/rules";
+import {
+  decideApproval,
+  evaluateAppetiteForRisk,
+  factsOf,
+  saveAssessmentDraft,
+  startAssessment,
+  submitAssessment,
+} from "@/server/domains/assessment/service";
+import { createControl } from "@/server/domains/control/service";
+import {
+  decideAppetiteChange,
+  decideScoringChange,
+  previewAppetiteChange,
+  proposeAppetiteChange,
+  proposeScoringChange,
+} from "@/server/domains/methodology/service";
+import { commitImport, dryRunImport } from "@/server/domains/risk/import";
+import { assignOwner, closeRisk, createRisk, identifyRisk, reopenRisk, updateRisk } from "@/server/domains/risk/service";
+import { progressTreatment } from "@/server/domains/treatment/service";
+import { createUser, setUserActive, setUserRoles } from "@/server/domains/user/service";
+import { AppError, type FieldIssue } from "@/server/errors";
+import { todayUtc } from "@/server/validation";
+
+/**
+ * Server actions: the only mutation entry points used by the interface.
+ * Each resolves the caller from the session and delegates to a domain service, which
+ * enforces authorization, validation, workflow rules and audit. Nothing here trusts the client.
+ */
+
+export type ActionResult<T = undefined> =
+  | { ok: true; data: T }
+  | { ok: false; message: string; issues: FieldIssue[] };
+
+async function run<T>(fn: (ctx: RequestContext) => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    const ctx = await getContext();
+    return { ok: true, data: await fn(ctx) };
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof AppError) return { ok: false, message: error.message, issues: error.issues };
+    // Unexpected errors are logged without request payloads and reported generically.
+    console.error(JSON.stringify({ level: "error", event: "action.failed", message: error instanceof Error ? error.message : "unknown" }));
+    return { ok: false, message: "Something went wrong and the change was not saved. Try again; if it persists, contact an administrator.", issues: [] };
+  }
+}
+
+function formObject(formData: FormData): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of formData.entries()) if (typeof value === "string" && !key.startsWith("$")) out[key] = value;
+  return out;
+}
+
+export type FormState = { message: string; issues: FieldIssue[] } | null;
+
+export async function createRiskAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createRisk(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/risks");
+  redirect(`/risks/${result.data.riskNumber}`);
+}
+
+export async function checkRiskImportAction(content: string, fileName: string) {
+  return run((ctx) => dryRunImport(ctx, { content, fileName }));
+}
+
+export async function importRisksAction(content: string, fileName: string, sha256: string) {
+  const result = await run((ctx) => commitImport(ctx, { content, fileName, sha256 }));
+  if (result.ok) {
+    revalidatePath("/risks");
+    revalidatePath("/dashboard");
+  }
+  return result;
+}
+
+export async function updateRiskAction(riskId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => updateRisk(ctx, riskId, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath(`/risks/${result.data.riskNumber}`);
+  redirect(`/risks/${result.data.riskNumber}`);
+}
+
+export async function assignOwnerAction(riskId: string, input: { ownerId: string; rationale?: string }) {
+  const result = await run((ctx) => assignOwner(ctx, riskId, input));
+  if (result.ok) revalidatePath(`/risks/${result.data.riskNumber}`);
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function identifyRiskAction(riskId: string) {
+  const result = await run((ctx) => identifyRisk(ctx, riskId));
+  if (result.ok) revalidatePath(`/risks/${result.data.riskNumber}`);
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function startAssessmentAction(riskId: string, riskNumber: string) {
+  const result = await run((ctx) => startAssessment(ctx, riskId));
+  if (!result.ok) return result;
+  revalidatePath(`/risks/${riskNumber}`);
+  redirect(`/risks/${riskNumber}/assess`);
+}
+
+export interface DraftView {
+  rowVersion: number;
+  wizardStep: number;
+  inherentImpact: number | null;
+  inherentScore: number | null;
+  inherentRating: string | null;
+  residualScore: number | null;
+  residualRating: string | null;
+  targetScore: number | null;
+  targetRating: string | null;
+  appetite: { status: string; explanation: string };
+  issues: FieldIssue[];
+}
+
+export async function saveDraftAction(assessmentId: string, patch: Record<string, unknown>): Promise<ActionResult<DraftView>> {
+  return run(async (ctx) => {
+    const draft = await saveAssessmentDraft(ctx, assessmentId, patch);
+    const appetite = await evaluateAppetiteForRisk(getDb(), ctx.organizationId, draft.risk.categoryId, draft.residualScore);
+    return {
+      rowVersion: draft.rowVersion,
+      wizardStep: draft.wizardStep,
+      inherentImpact: draft.inherentImpact,
+      inherentScore: draft.inherentScore,
+      inherentRating: draft.inherentRating,
+      residualScore: draft.residualScore,
+      residualRating: draft.residualRating,
+      targetScore: draft.targetScore,
+      targetRating: draft.targetRating,
+      appetite: { status: appetite.status, explanation: appetite.explanation },
+      issues: submissionIssues(factsOf(draft), todayUtc()),
+    };
+  });
+}
+
+export async function submitAssessmentAction(assessmentId: string, riskNumber: string) {
+  const result = await run((ctx) => submitAssessment(ctx, assessmentId));
+  if (!result.ok) return result;
+  revalidatePath(`/risks/${riskNumber}`);
+  revalidatePath("/approvals");
+  redirect(`/risks/${riskNumber}?tab=approvals&submitted=1`);
+}
+
+export async function decideApprovalAction(approvalId: string, input: { decision: "APPROVE" | "REJECT"; rationale?: string }) {
+  const result = await run((ctx) => decideApproval(ctx, approvalId, input));
+  if (result.ok) {
+    revalidatePath("/approvals");
+    revalidatePath("/dashboard");
+    revalidatePath(`/risks/${result.data.riskNumber}`);
+  }
+  return result;
+}
+
+/** Proposes a scoring methodology change. Nothing takes effect until another person approves it. */
+export async function proposeScoringChangeAction(input: unknown) {
+  const result = await run((ctx) => proposeScoringChange(ctx, input));
+  if (result.ok) revalidatePath("/admin/methodology");
+  return result;
+}
+
+export async function proposeAppetiteChangeAction(input: unknown) {
+  const result = await run((ctx) => proposeAppetiteChange(ctx, input));
+  if (result.ok) revalidatePath("/admin/methodology");
+  return result;
+}
+
+/** Simulated impact of an appetite proposal. Reads only. */
+export async function previewAppetiteChangeAction(input: unknown) {
+  return run((ctx) => previewAppetiteChange(ctx, input));
+}
+
+export async function decideMethodologyChangeAction(kind: "scoring" | "appetite", id: string, input: unknown) {
+  const result = await run((ctx) =>
+    kind === "scoring" ? decideScoringChange(ctx, id, input) : decideAppetiteChange(ctx, id, input),
+  );
+  if (result.ok) {
+    revalidatePath("/admin/methodology");
+    revalidatePath("/dashboard");
+  }
+  return result;
+}
+
+export async function progressTreatmentAction(treatmentId: string, riskNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => progressTreatment(ctx, treatmentId, input));
+  if (result.ok) {
+    revalidatePath(`/risks/${riskNumber}`);
+    revalidatePath("/dashboard");
+  }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function closeRiskAction(riskId: string, input: { rationale: string }) {
+  const result = await run((ctx) => closeRisk(ctx, riskId, input));
+  if (result.ok) {
+    revalidatePath(`/risks/${result.data.riskNumber}`);
+    revalidatePath("/dashboard");
+  }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function reopenRiskAction(riskId: string, input: { rationale: string }) {
+  const result = await run((ctx) => reopenRisk(ctx, riskId, input));
+  if (result.ok) {
+    revalidatePath(`/risks/${result.data.riskNumber}`);
+    revalidatePath("/dashboard");
+  }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function createUserAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createUser(ctx, { ...formObject(formData), roles: formData.getAll("roles") }));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/admin/users");
+  redirect(`/admin/users/${result.data.id}?created=1`);
+}
+
+export async function setUserRolesAction(userId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => setUserRoles(ctx, userId, { roles: formData.getAll("roles"), rationale: formData.get("rationale") }));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/admin/users");
+  redirect(`/admin/users/${userId}?saved=roles`);
+}
+
+export async function setUserActiveAction(userId: string, isActive: boolean, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => setUserActive(ctx, userId, { isActive, rationale: formData.get("rationale") }));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/admin/users");
+  redirect(`/admin/users/${userId}?saved=status`);
+}
+
+export async function createControlAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createControl(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/controls");
+  redirect("/controls");
+}

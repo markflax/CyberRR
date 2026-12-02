@@ -1,0 +1,88 @@
+# Implementation Status
+
+Milestone 1: Phase 1 first vertical slice. "Verified" means covered by automated tests that
+passed on the last run recorded in [TESTING.md](TESTING.md).
+
+## Delivered and verified
+
+| Area | What exists |
+|---|---|
+| Application shell | authenticated layout, navigation with unbuilt modules hidden, breadcrumbs |
+| Authentication | next-auth sessions; development sign-in outside production |
+| Authorization | 16 roles, 21 permissions, record scope, classification clearance, organization isolation |
+| Organization hierarchy | legal entities, regions, business units as risk attributes and filters |
+| Risk register | create, edit (with concurrency check), standardized statement, identifiers, search, filters, sort, paging |
+| Ownership | explicit owner assignment; owner required to leave Draft (service and database) |
+| Risk detail | overview, assessment, controls, treatment, approvals, activity tabs |
+| Assessment wizard | 13 steps, saved drafts, live submission checks shared with the server |
+| Scoring engine | versioned 5×5, explanations, independent inherent, residual and target |
+| Controls | library; per-assessment design and operating effectiveness with evidence reference |
+| Appetite | enterprise and per-category statements; evaluation; Accept does not hide a breach |
+| Treatment | strategy, action, owner, due date, target risk; treatment record created on approval |
+| Treatment progress | start, report complete with evidence reference, independent validation or rejection, cancel with reason, change due date with reason (original kept); segregation of duties (service and database); risk lifecycle follows its treatments; rating never changed |
+| Close and reopen | CISO closes from Monitoring with a reason (not the owner, no unfinished treatments); CISO or risk manager reopens into Assessment; closed risks kept and excluded from open-risk counts |
+| Approval | submit, approve, return; CISO required for Critical or outside tolerance; segregation of duties (service and database) |
+| Dashboard | 15 drill-down metrics with definitions, three heat maps, unavailable metrics listed as such |
+| Assessment history | prior approved assessments superseded and retained; no recalculation on methodology change |
+| Audit history | append-only events for every mutation and export; viewer; database protection |
+| Import | CSV of risks: template, line-by-line check of every row, all-or-nothing import, file hash guard against changed or repeated files, imported risks Draft and unassessed, batch record and audit events |
+| Methodology and appetite change | propose a scoring change (labels, definitions, three thresholds) or an appetite statement (enterprise or per category); a different person approves or rejects (CISO only); activation supersedes the one in force; the preview of an appetite change is simulated and writes nothing; database checks on status, separation of duties and one active or pending per scope |
+| Export | CSV of the filtered register; authorized, audited, formula-safe |
+| API | `GET /api/v1/health`, `/risks`, `/risks/export` |
+| User administration | add users, change roles, deactivate and reactivate; reason required; no self-change; authority re-checked inside the transaction; audited |
+| Organization bootstrap | `npm run org:bootstrap` creates a real organization and its first administrator in one transaction |
+| Database protection check | the application refuses to serve if audit triggers, integrity constraints or audit privilege restrictions are missing |
+| Demo data | fictional enterprise, 54 risks, created through domain services; removal script |
+
+## Delivered, not verified
+
+| Item | Why |
+|---|---|
+| Microsoft Entra ID sign-in | no tenant available to test against |
+| `docker-compose.yml` | Docker not available |
+| `org:bootstrap` with `--confirm` | the function it calls is integration tested; the command itself was run only as a dry run and with bad input |
+| Production build under test | `next build` succeeds; browser tests run against the dev server |
+
+## Phase 1 items not delivered
+
+| Item |
+|---|
+| Import from Excel or JSON |
+| Saved views; kanban and other register layouts |
+| My Workspace |
+| Command palette |
+| Point-in-time snapshots and period-over-period comparison |
+| Excel or PDF export |
+| Editing a user's name, title or email; managing organization structure and categories |
+| Formal acceptance records (approver, expiry) |
+
+## Later phases
+
+Not started: control testing, evidence repository, framework mapping in the product, exceptions,
+POA&M, configurable workflow, notifications, indicators, integrations, incident materiality,
+quantification, board reporting.
+
+## State of the development database
+
+With the owner's approval, the demo organization was removed and re-seeded on 2 December 2026,
+so the development database now has the corrected wording (54 risks, 602 audit events).
+
+During that work the development database was found to be missing every effect of the
+`integrity_and_audit_protection` migration (triggers, check constraints, partial unique indexes,
+revoked audit privileges) although `_prisma_migrations` recorded it as applied. The test
+database was complete, so the tests had not exposed it. The migration SQL was re-applied to the
+development database in one transaction and verified against the test database. The cause was
+not established. `prisma migrate status` does not detect this kind of drift, so the application
+now checks for the protections itself (`src/server/db-protections.ts`): every authenticated
+request and the health check fail until all triggers, constraints and indexes are present and
+the connected role cannot modify audit history. A passing check is remembered for the life of
+the process.
+
+The `treatment_progress` migration was applied to the development database with
+`prisma migrate deploy` on 2 December 2026 (additive; existing treatments had their current due
+date set to the original). The protections check passes there as the runtime role. Browser
+tests run against this database and leave their risks in it.
+
+## Repository
+
+No commits have been made yet.

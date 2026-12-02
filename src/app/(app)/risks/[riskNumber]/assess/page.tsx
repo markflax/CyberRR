@@ -1,0 +1,123 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { AssessmentWizard } from "@/components/AssessmentWizard";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { Alert, PageHeader } from "@/components/ui";
+import { fmtDate } from "@/lib/format";
+import { getContext } from "@/server/auth/session";
+import { AppError } from "@/server/errors";
+import { submissionIssues } from "@/server/domains/assessment/rules";
+import { factsOf, getAssessmentWorkspace } from "@/server/domains/assessment/service";
+import { todayUtc } from "@/server/validation";
+
+export const metadata: Metadata = { title: "Risk assessment" };
+
+export default async function AssessPage({ params }: { params: Promise<{ riskNumber: string }> }) {
+  const { riskNumber } = await params;
+  const ctx = await getContext();
+  let workspace: Awaited<ReturnType<typeof getAssessmentWorkspace>>;
+  try {
+    workspace = await getAssessmentWorkspace(ctx, riskNumber);
+  } catch (e) {
+    if (e instanceof AppError && e.code === "NOT_FOUND") notFound();
+    if (e instanceof AppError && e.code === "FORBIDDEN") return <Alert tone="error">You are not authorized to assess this risk.</Alert>;
+    throw e;
+  }
+  const { risk, draft } = workspace;
+  const crumbs = [{ label: "Cyber Risk Register", href: "/risks" }, { label: risk.riskNumber, href: `/risks/${risk.riskNumber}` }, { label: "Assessment" }];
+
+  if (!draft) {
+    return (
+      <>
+        <Breadcrumbs items={crumbs} />
+        <Alert tone="info">
+          There is no draft assessment for this risk. Start one from the{" "}
+          <Link className="link" href={`/risks/${risk.riskNumber}`}>risk page</Link>.
+        </Alert>
+      </>
+    );
+  }
+
+  const { definition, previousApproved, controls, people, appetite } = workspace as Required<typeof workspace>;
+  const s = (value: string | null) => value ?? "";
+
+  return (
+    <>
+      <Breadcrumbs items={crumbs} />
+      <PageHeader title={`Assess ${risk.riskNumber}`} description={`${risk.title} · ${risk.category.name} · Owner: ${risk.owner?.name ?? "not assigned"} · Assessment version ${draft.version}`} />
+      <AssessmentWizard
+        assessmentId={draft.id}
+        version={draft.version}
+        risk={{ riskNumber: risk.riskNumber, title: risk.title, riskStatement: risk.riskStatement, category: risk.category.name, owner: risk.owner?.name ?? null }}
+        methodology={`${definition.modelName} v${definition.version}`}
+        likelihoodLevels={definition.likelihoodLevels}
+        impactLevels={definition.impactLevels}
+        bands={definition.bands}
+        controlsLibrary={controls}
+        people={people}
+        previous={
+          previousApproved
+            ? {
+                version: previousApproved.version,
+                approvedAt: previousApproved.approvedAt?.toISOString() ?? null,
+                inherentScore: previousApproved.inherentScore,
+                inherentRating: previousApproved.inherentRating,
+                residualScore: previousApproved.residualScore,
+                residualRating: previousApproved.residualRating,
+                targetScore: previousApproved.targetScore,
+                targetRating: previousApproved.targetRating,
+              }
+            : null
+        }
+        initialValues={{
+          scenario: s(draft.scenario),
+          affectedContext: s(draft.affectedContext),
+          threats: s(draft.threats),
+          vulnerabilities: s(draft.vulnerabilities),
+          predisposingConditions: s(draft.predisposingConditions),
+          inherentLikelihood: draft.inherentLikelihood,
+          inherentLikelihoodRationale: s(draft.inherentLikelihoodRationale),
+          impactRatings: Object.fromEntries(draft.impactRatings.filter((r) => r.stage === "INHERENT").map((r) => [r.dimension, r.level])),
+          inherentImpactRationale: s(draft.inherentImpactRationale),
+          controls: draft.controls.map((c) => ({
+            controlId: c.controlId,
+            designEffectiveness: c.designEffectiveness,
+            operatingEffectiveness: c.operatingEffectiveness,
+            evidenceReference: s(c.evidenceReference),
+          })),
+          residualLikelihood: draft.residualLikelihood,
+          residualImpact: draft.residualImpact,
+          residualRationale: s(draft.residualRationale),
+          overrideRationale: s(draft.overrideRationale),
+          treatmentStrategy: s(draft.treatmentStrategy),
+          treatmentRationale: s(draft.treatmentRationale),
+          treatmentAction: s(draft.treatmentAction),
+          treatmentOwnerId: s(draft.treatmentOwnerId),
+          treatmentTargetDate: draft.treatmentTargetDate ? fmtDate(draft.treatmentTargetDate) : "",
+          targetLikelihood: draft.targetLikelihood,
+          targetImpact: draft.targetImpact,
+          targetRationale: s(draft.targetRationale),
+          confidence: s(draft.confidence),
+          assumptions: s(draft.assumptions),
+          evidenceSummary: s(draft.evidenceSummary),
+          rationale: s(draft.rationale),
+          nextAssessmentDate: draft.nextAssessmentDate ? fmtDate(draft.nextAssessmentDate) : "",
+        }}
+        initialServer={{
+          rowVersion: draft.rowVersion,
+          wizardStep: draft.wizardStep,
+          inherentImpact: draft.inherentImpact,
+          inherentScore: draft.inherentScore,
+          inherentRating: draft.inherentRating,
+          residualScore: draft.residualScore,
+          residualRating: draft.residualRating,
+          targetScore: draft.targetScore,
+          targetRating: draft.targetRating,
+          appetite: { status: appetite.status, explanation: appetite.explanation },
+          issues: submissionIssues(factsOf(draft), todayUtc()),
+        }}
+      />
+    </>
+  );
+}

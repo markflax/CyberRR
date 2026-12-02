@@ -1,0 +1,29 @@
+---
+description: Schema, migration and data access rules
+globs: prisma/**,src/server/db.ts,src/server/domains/**,scripts/**
+alwaysApply: false
+---
+
+# Database
+
+- PostgreSQL 16 through Prisma 7 with the `pg` adapter. The generated client is in
+  `src/generated/prisma` and is not committed.
+- Two roles. `crip_migrator` owns the schema and runs migrations. `crip_app` is the runtime
+  role with DML only and no UPDATE, DELETE or TRUNCATE on `AuditEvent`.
+- Schema changes go through `npm run db:migrate`. Never edit an applied migration; add a new one.
+- Governance rules that must hold regardless of application code belong in the database as
+  check constraints, partial unique indexes or triggers. See the
+  `integrity_and_audit_protection` migration for the existing ones, and add a test in
+  `tests/integration/security.test.ts` for each new one, and add its name to
+  `src/server/db-protections.ts` so the application refuses to run without it.
+- Every tenant-owned table carries `organizationId`, and every query filters on it.
+- Mutations run in a transaction that also writes the audit event.
+- Optimistic concurrency: editable records carry `rowVersion`; updates must check it and report
+  a conflict rather than overwrite.
+- Human-readable identifiers (for example `CYB-2026-0001`) come from `IdCounter` inside the
+  creating transaction (`src/server/domains/ids.ts`).
+- Risks are archived or closed, never deleted. Assessments are superseded, never overwritten.
+- Tests use `cyber_risk_test` only. Never point a test or script at another database.
+- Destructive operations on the development database need the user's approval first.
+- `scripts/remove-demo-data.ts` is the only code allowed to delete audit events, and only for
+  organizations with `isDemo = true`.

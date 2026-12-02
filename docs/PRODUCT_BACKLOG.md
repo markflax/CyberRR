@@ -1,0 +1,72 @@
+# Product Backlog
+
+In dependency order within each group. Sizes are rough: S (a day or less), M (a few days),
+L (a week or more). Nothing here has been started unless noted.
+
+## Next: complete Phase 1
+
+| # | Item | Size | Notes |
+|---|---|---|---|
+| 1 | Done: user and role administration | | follow-ups: edit name, title and email; reassign risks when deactivating an owner; "owner inactive" dashboard metric; optional second approval for granting CISO or Risk Approver |
+| 2 | Done: organization bootstrap command | | |
+| 3 | Done: treatment progress | | follow-ups: add a treatment outside an assessment; edit action and owner; prompt for reassessment after validation; let a treatment owner below the risk's clearance see their own treatment |
+| 4 | Done: close and reopen a risk | | follow-up: optional second approval for closure |
+| 5 | Done (CSV): risk import | | follow-ups: Excel and JSON; update existing risks by risk number; column mapping screen; larger files as background jobs |
+| 6 | Done: methodology and appetite change by proposal | | follow-ups: withdraw a pending proposal by its proposer; structured appetite statements linked to thresholds; approval tiers by impact; paged appetite preview for large registers |
+| 7 | Point-in-time snapshots | M | scheduled or on-demand capture; enables period comparison metrics |
+| 8 | Saved views and My Workspace | M | my risks, my assessments, my approvals, my treatments |
+| 9 | Excel export; printable risk report | S | same authorization and audit as CSV |
+| 10 | Command palette; additional register layouts | S | convenience |
+
+## Hardening (can run alongside)
+
+| # | Item | Size |
+|---|---|---|
+| 11 | CI: lint, typecheck, tests, dependency audit | S |
+| 12 | Rate limiting on sign-in, API and export | S |
+| 13 | Test Entra ID against a real tenant; map directory groups to roles | M |
+| 14 | Database row-level security as a second layer for organization isolation | M |
+| 15 | Freeze approved assessments with a database trigger | S |
+| 16 | Audit of read access to Restricted risks | S |
+| 17 | Audit hash chain or shipping to external immutable storage | M |
+| 18 | Accessibility audit with an automated checker and a screen reader | M |
+| 19 | Performance test with 10,000 risks; add indexes as needed | M |
+| 20 | Run browser tests against a production build | S |
+| 21 | Investigate the `pg` concurrent-query warning; upgrade ESLint | S |
+| 22 | Container image, deployment definition, backup and restore procedure | L |
+| 23 | Verify research citations against primary sources | M |
+
+## Phase 2: governance depth
+
+| Item | Size |
+|---|---|
+| Formal risk acceptance: approver by level, conditions, expiry, renewal, expiring-acceptance metric | L |
+| Exceptions and POA&M with milestones | L |
+| Control testing: method, result, deficiency severity, test history | L |
+| Evidence repository: upload, hash, collector, expiry | L |
+| Framework catalogs and control mapping in the product | L |
+| Configurable workflow and approval tiers | L |
+| Notifications (in-app first; external channels need approval) | M |
+| API write endpoints and tokens; OpenAPI document | L |
+
+## Phase 3: intelligence
+
+| Item | Size |
+|---|---|
+| Key risk indicators with thresholds and breach metrics | L |
+| System and asset records; business impact analysis | L |
+| Integrations: vulnerability, asset, identity, ticketing | L each |
+| Emerging risks; incident linkage and reassessment tasks | L |
+| Incident materiality support (needs legal review of requirements first) | L |
+
+## Phase 4: quantification and reporting
+
+| Item | Size |
+|---|---|
+| Quantitative estimates alongside qualitative ratings; three-point and loss-exposure models | L |
+| Enterprise roll-up with correlation groups | L |
+| Board and executive reporting packs | L |
+| Register and detail-record exports in NIST IR 8286 formats | M |
+
+The deferred items from the research proposal are listed in ADR-012 of
+[DECISION_LOG.md](DECISION_LOG.md).

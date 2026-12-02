@@ -1,0 +1,24 @@
+---
+description: Testing expectations
+alwaysApply: true
+---
+
+# Testing
+
+Details: `docs/TESTING.md`.
+
+- Three layers:
+  - `tests/unit` for pure logic (scoring, appetite, submission rules, lifecycle, permissions,
+    CSV). No database.
+  - `tests/integration` for domain services against `cyber_risk_test`, including authorization,
+    segregation of duties, organization isolation and database constraints.
+  - `tests/e2e` for Playwright flows through the real UI.
+- A change to a rule in `scoring`, `appetite`, `assessment/rules`, `workflow` or `authz` needs a
+  unit test. A new service function needs an integration test for the allowed path and for at
+  least one refused path.
+- Test the negative cases: wrong role, wrong organization, self-approval, stale `rowVersion`.
+- Do not skip, delete or loosen a test to get a green run. Do not catch and ignore errors to
+  make a test pass. If a test is wrong, fix it and say why.
+- Run `npm run verify` before reporting work as complete, and the browser tests when UI or
+  flows changed: `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.
+- Report results as they are, including failures and anything not run.

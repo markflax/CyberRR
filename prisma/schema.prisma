@@ -1,0 +1,900 @@
+// Enterprise Cyber Risk Intelligence and Governance Platform
+// Phase 1 data model. See docs/DATABASE_SCHEMA.md for the domain map and what is deferred.
+//
+// Conventions
+// - Every tenant-owned table carries organizationId; every query is scoped by it.
+// - Timestamps are UTC (timestamptz).
+// - Approved assessment values are denormalised onto Risk ("current*" columns) in the same
+//   transaction that approves the assessment. RiskAssessment rows are the historical record
+//   and are never recalculated.
+// - AuditEvent is append-only; UPDATE, DELETE and TRUNCATE are blocked by database triggers.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum RoleKey {
+  SYSTEM_ADMINISTRATOR
+  CISO
+  CYBER_RISK_MANAGER
+  SECURITY_ANALYST
+  BUSINESS_RISK_OWNER
+  CONTROL_OWNER
+  TREATMENT_OWNER
+  RISK_ASSESSOR
+  RISK_APPROVER
+  INTERNAL_AUDITOR
+  COMPLIANCE_MANAGER
+  LEGAL_REVIEWER
+  FINANCE_REVIEWER
+  EXECUTIVE
+  BOARD_VIEWER
+  READ_ONLY_USER
+}
+
+enum LifecycleStatus {
+  DRAFT
+  IDENTIFIED
+  TRIAGE
+  ASSESSMENT
+  REVIEW
+  TREATMENT_PLANNING
+  APPROVAL
+  TREATMENT_IN_PROGRESS
+  VALIDATION
+  MONITORING
+  CLOSED
+}
+
+enum RiskAssessmentState {
+  UNASSESSED
+  IN_PROGRESS
+  PENDING_APPROVAL
+  APPROVED
+  RETURNED
+}
+
+enum AssessmentStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+enum ApprovalStatus {
+  NONE
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ApprovalType {
+  ASSESSMENT
+}
+
+enum TreatmentStrategy {
+  MITIGATE
+  ACCEPT
+  AVOID
+  TRANSFER
+  SHARE
+}
+
+enum TreatmentStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED_SELF_REPORTED
+  VALIDATED
+  CANCELLED
+}
+
+enum AcceptanceStatus {
+  NOT_REQUESTED
+  FORMAL_ACCEPTANCE_REQUIRED
+}
+
+enum MonitoringStatus {
+  NOT_STARTED
+  ACTIVE
+}
+
+enum AppetiteStatus {
+  NOT_EVALUATED
+  WITHIN_APPETITE
+  OUTSIDE_APPETITE
+  OUTSIDE_TOLERANCE
+}
+
+enum RiskRating {
+  LOW
+  MODERATE
+  HIGH
+  CRITICAL
+}
+
+enum EffectivenessState {
+  EFFECTIVE
+  PARTIALLY_EFFECTIVE
+  INEFFECTIVE
+  NOT_TESTED
+  INSUFFICIENT_EVIDENCE
+  NOT_APPLICABLE
+}
+
+enum ControlNature {
+  PREVENTIVE
+  DETECTIVE
+  CORRECTIVE
+}
+
+enum ControlAutomation {
+  MANUAL
+  AUTOMATED
+  HYBRID
+}
+
+enum ControlImplementationStatus {
+  PLANNED
+  PARTIALLY_IMPLEMENTED
+  IMPLEMENTED
+  RETIRED
+}
+
+enum Confidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ImpactDimension {
+  FINANCIAL
+  OPERATIONAL
+  CONFIDENTIALITY
+  INTEGRITY
+  AVAILABILITY
+  LEGAL
+  REGULATORY
+  CUSTOMER
+  REPUTATIONAL
+  STRATEGIC
+  HEALTH_AND_SAFETY
+  FINANCIAL_REPORTING
+}
+
+enum AssessmentStage {
+  INHERENT
+  RESIDUAL
+  TARGET
+}
+
+enum Classification {
+  PUBLIC
+  INTERNAL
+  CONFIDENTIAL
+  RESTRICTED
+}
+
+enum CategoryStatus {
+  ACTIVE
+  RETIRED
+}
+
+enum ScoringLevelKind {
+  LIKELIHOOD
+  IMPACT
+}
+
+/// Lifecycle of a methodology version or appetite statement. Changes are proposed, then approved
+/// by someone other than the proposer before they take effect. Only ACTIVE is in force.
+enum ChangeStatus {
+  DRAFT
+  PENDING_APPROVAL
+  ACTIVE
+  SUPERSEDED
+  REJECTED
+}
+
+enum CounterKind {
+  RISK
+  TREATMENT
+  CONTROL
+}
+
+// ─────────────────────── Organization and identity ───────────────────────
+
+model Organization {
+  id           String   @id @default(cuid())
+  name         String
+  slug         String   @unique
+  /// Demonstration organizations hold fictional data only and can be removed with `npm run db:remove-demo`.
+  isDemo       Boolean  @default(false)
+  baseCurrency String   @default("USD") @db.Char(3)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  legalEntities           LegalEntity[]
+  regions                 Region[]
+  businessUnits           BusinessUnit[]
+  users                   User[]
+  roleAssignments         RoleAssignment[]
+  categories              RiskCategory[]
+  counters                IdCounter[]
+  scoringModels           ScoringModel[]
+  scoringVersions         ScoringModelVersion[]
+  appetiteStatements      AppetiteStatement[]
+  risks                   Risk[]
+  assessments             RiskAssessment[]
+  controls                Control[]
+  riskControls            RiskControl[]
+  treatments              RiskTreatment[]
+  treatmentDueDateChanges TreatmentDueDateChange[]
+  approvals               ApprovalRequest[]
+  importBatches           ImportBatch[]
+  positionSnapshots       PositionSnapshot[]
+  positionSnapshotRisks   PositionSnapshotRisk[]
+  auditEvents             AuditEvent[]
+}
+
+model LegalEntity {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  country        String?
+
+  businessUnits BusinessUnit[]
+  risks         Risk[]
+
+  @@unique([organizationId, name])
+}
+
+model Region {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+
+  businessUnits BusinessUnit[]
+  risks         Risk[]
+
+  @@unique([organizationId, name])
+}
+
+model BusinessUnit {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  regionId       String?
+  region         Region?      @relation(fields: [regionId], references: [id])
+  legalEntityId  String?
+  legalEntity    LegalEntity? @relation(fields: [legalEntityId], references: [id])
+
+  risks Risk[]
+
+  @@unique([organizationId, name])
+}
+
+model User {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  email          String       @unique
+  name           String
+  title          String?
+  isActive       Boolean      @default(true)
+  /// Microsoft Entra ID object id (oid claim), set on first SSO sign-in.
+  entraObjectId  String?      @unique
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  roles RoleAssignment[]
+
+  ownedRisks                Risk[]                   @relation("RiskOwner")
+  sponsoredRisks            Risk[]                   @relation("RiskSponsor")
+  managedRisks              Risk[]                   @relation("RiskManager")
+  assignedAssessments       Risk[]                   @relation("RiskAssessor")
+  identifiedRisks           Risk[]                   @relation("RiskIdentifiedBy")
+  createdRisks              Risk[]                   @relation("RiskCreatedBy")
+  assessments               RiskAssessment[]         @relation("AssessmentAssessor")
+  submittedAssessments      RiskAssessment[]         @relation("AssessmentSubmitter")
+  approvedAssessments       RiskAssessment[]         @relation("AssessmentApprover")
+  treatmentPlans            RiskAssessment[]         @relation("AssessmentTreatmentOwner")
+  ownedControls             Control[]
+  ownedTreatments           RiskTreatment[]
+  completedTreatments       RiskTreatment[]          @relation("TreatmentCompletedBy")
+  validatedTreatments       RiskTreatment[]          @relation("TreatmentValidatedBy")
+  treatmentDueDateChanges   TreatmentDueDateChange[]
+  importBatches             ImportBatch[]
+  positionSnapshotsCaptured PositionSnapshot[]       @relation("SnapshotCapturedBy")
+  approvalsRequested        ApprovalRequest[]        @relation("ApprovalRequester")
+  approvalsDecided          ApprovalRequest[]        @relation("ApprovalDecider")
+  auditEvents               AuditEvent[]
+  methodologyCreated        ScoringModelVersion[]    @relation("MethodologyCreated")
+  methodologyApproved       ScoringModelVersion[]    @relation("MethodologyApproved")
+  methodologyRejected       ScoringModelVersion[]    @relation("MethodologyRejected")
+  appetiteCreated           AppetiteStatement[]      @relation("AppetiteCreated")
+  appetiteApproved          AppetiteStatement[]      @relation("AppetiteApproved")
+  appetiteRejected          AppetiteStatement[]      @relation("AppetiteRejected")
+
+  @@index([organizationId, isActive])
+}
+
+model RoleAssignment {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId         String
+  user           User         @relation(fields: [userId], references: [id])
+  role           RoleKey
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@unique([userId, role])
+  @@index([organizationId, role])
+}
+
+// ───────────────────────────── Risk management ─────────────────────────────
+
+model RiskCategory {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  name           String
+  parentId       String?
+  parent         RiskCategory?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children       RiskCategory[] @relation("CategoryTree")
+  status         CategoryStatus @default(ACTIVE)
+  /// Set when a category is merged; the retired row is kept so historical references remain valid.
+  mergedIntoId   String?
+  mergedInto     RiskCategory?  @relation("CategoryMerge", fields: [mergedIntoId], references: [id])
+  mergedFrom     RiskCategory[] @relation("CategoryMerge")
+
+  risks              Risk[]
+  appetiteStatements AppetiteStatement[]
+
+  @@unique([organizationId, name])
+}
+
+/// Monotonic per-organization, per-year counters behind permanent identifiers such as CYB-2026-0001.
+model IdCounter {
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  kind           CounterKind
+  year           Int
+  lastValue      Int          @default(0)
+
+  @@id([organizationId, kind, year])
+}
+
+model ScoringModel {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  description    String?
+
+  versions ScoringModelVersion[]
+
+  @@unique([organizationId, name])
+}
+
+/// An immutable, approved version of a scoring methodology. Assessments reference the exact
+/// version they were scored with, so later methodology changes never alter historical results.
+model ScoringModelVersion {
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  scoringModelId    String
+  scoringModel      ScoringModel @relation(fields: [scoringModelId], references: [id])
+  version           Int
+  /// Mirrors status = ACTIVE (database check). Kept because the one-active-per-model index uses it.
+  isActive          Boolean      @default(false)
+  status            ChangeStatus @default(DRAFT)
+  effectiveFrom     DateTime     @db.Timestamptz(6)
+  createdById       String?
+  createdBy         User?        @relation("MethodologyCreated", fields: [createdById], references: [id])
+  approvedById      String?
+  approvedBy        User?        @relation("MethodologyApproved", fields: [approvedById], references: [id])
+  approvedAt        DateTime?    @db.Timestamptz(6)
+  rejectedById      String?
+  rejectedBy        User?        @relation("MethodologyRejected", fields: [rejectedById], references: [id])
+  rejectedAt        DateTime?    @db.Timestamptz(6)
+  decisionRationale String?
+  /// LIKELIHOOD_X_IMPACT is the only rule implemented in Phase 1.
+  calculationRule   String       @default("LIKELIHOOD_X_IMPACT")
+  /// MAX = highest applicable impact dimension. Weighted models are not implemented yet.
+  impactAggregation String       @default("MAX")
+  changeSummary     String?
+  createdAt         DateTime     @default(now()) @db.Timestamptz(6)
+
+  levels      ScoringLevel[]
+  bands       RatingBand[]
+  assessments RiskAssessment[]
+
+  @@unique([scoringModelId, version])
+  @@index([organizationId, isActive])
+}
+
+model ScoringLevel {
+  id                    String              @id @default(cuid())
+  scoringModelVersionId String
+  scoringModelVersion   ScoringModelVersion @relation(fields: [scoringModelVersionId], references: [id])
+  kind                  ScoringLevelKind
+  value                 Int
+  label                 String
+  definition            String
+
+  @@unique([scoringModelVersionId, kind, value])
+}
+
+model RatingBand {
+  id                    String              @id @default(cuid())
+  scoringModelVersionId String
+  scoringModelVersion   ScoringModelVersion @relation(fields: [scoringModelVersionId], references: [id])
+  rating                RiskRating
+  minScore              Int
+  maxScore              Int
+
+  @@unique([scoringModelVersionId, rating])
+}
+
+/// Risk appetite and tolerance expressed as maximum residual scores.
+/// categoryId = null is the enterprise-wide statement; a category statement takes precedence.
+model AppetiteStatement {
+  id                String        @id @default(cuid())
+  organizationId    String
+  organization      Organization  @relation(fields: [organizationId], references: [id])
+  name              String
+  statement         String
+  categoryId        String?
+  category          RiskCategory? @relation(fields: [categoryId], references: [id])
+  appetiteMaxScore  Int
+  toleranceMaxScore Int
+  version           Int           @default(1)
+  /// Mirrors status = ACTIVE (database check).
+  isActive          Boolean       @default(true)
+  status            ChangeStatus  @default(DRAFT)
+  changeSummary     String?
+  effectiveFrom     DateTime      @db.Timestamptz(6)
+  createdById       String?
+  createdBy         User?         @relation("AppetiteCreated", fields: [createdById], references: [id])
+  approvedById      String?
+  approvedBy        User?         @relation("AppetiteApproved", fields: [approvedById], references: [id])
+  approvedAt        DateTime?     @db.Timestamptz(6)
+  rejectedById      String?
+  rejectedBy        User?         @relation("AppetiteRejected", fields: [rejectedById], references: [id])
+  rejectedAt        DateTime?     @db.Timestamptz(6)
+  decisionRationale String?
+  createdAt         DateTime      @default(now()) @db.Timestamptz(6)
+
+  assessments RiskAssessment[]
+
+  @@index([organizationId, isActive, categoryId])
+}
+
+model Risk {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier, never reused. Example: CYB-2026-0001.
+  riskNumber     String
+
+  // A. Identification
+  title                  String
+  executiveSummary       String?
+  description            String?
+  threatOrCondition      String
+  riskEvent              String
+  affectedAssetOrProcess String
+  businessConsequence    String
+  /// "Due to [threat or condition], there is a risk that [event] may occur, affecting [asset or process], resulting in [consequence]."
+  riskStatement          String
+  categoryId             String
+  category               RiskCategory   @relation(fields: [categoryId], references: [id])
+  riskSource             String?
+  threatSource           String?
+  vulnerability          String?
+  rootCause              String?
+  dateIdentified         DateTime       @db.Date
+  identifiedById         String
+  identifiedBy           User           @relation("RiskIdentifiedBy", fields: [identifiedById], references: [id])
+  parentRiskId           String?
+  parentRisk             Risk?          @relation("RiskHierarchy", fields: [parentRiskId], references: [id])
+  childRisks             Risk[]         @relation("RiskHierarchy")
+  classification         Classification @default(INTERNAL)
+
+  // B. Business context (organizational scope; services and assets arrive in Phase 3)
+  legalEntityId  String?
+  legalEntity    LegalEntity?  @relation(fields: [legalEntityId], references: [id])
+  regionId       String?
+  region         Region?       @relation(fields: [regionId], references: [id])
+  businessUnitId String?
+  businessUnit   BusinessUnit? @relation(fields: [businessUnitId], references: [id])
+
+  // C. Accountability
+  ownerId               String?
+  owner                 User?   @relation("RiskOwner", fields: [ownerId], references: [id])
+  executiveSponsorId    String?
+  executiveSponsor      User?   @relation("RiskSponsor", fields: [executiveSponsorId], references: [id])
+  securityRiskManagerId String?
+  securityRiskManager   User?   @relation("RiskManager", fields: [securityRiskManagerId], references: [id])
+  assessorId            String?
+  assessor              User?   @relation("RiskAssessor", fields: [assessorId], references: [id])
+
+  // Separate status dimensions
+  lifecycleStatus   LifecycleStatus     @default(DRAFT)
+  assessmentState   RiskAssessmentState @default(UNASSESSED)
+  approvalStatus    ApprovalStatus      @default(NONE)
+  treatmentStrategy TreatmentStrategy?
+  acceptanceStatus  AcceptanceStatus    @default(NOT_REQUESTED)
+  monitoringStatus  MonitoringStatus    @default(NOT_STARTED)
+
+  // D. Current approved assessment snapshot (null = no approved assessment; never treated as low risk)
+  currentAssessmentId String?         @unique
+  currentAssessment   RiskAssessment? @relation("CurrentAssessment", fields: [currentAssessmentId], references: [id])
+  inherentLikelihood  Int?
+  inherentImpact      Int?
+  inherentScore       Int?
+  inherentRating      RiskRating?
+  residualLikelihood  Int?
+  residualImpact      Int?
+  residualScore       Int?
+  residualRating      RiskRating?
+  targetLikelihood    Int?
+  targetImpact        Int?
+  targetScore         Int?
+  targetRating        RiskRating?
+  appetiteStatus      AppetiteStatus  @default(NOT_EVALUATED)
+  lastAssessedAt      DateTime?       @db.Timestamptz(6)
+  nextReviewDate      DateTime?       @db.Date
+
+  isArchived  Boolean   @default(false)
+  archivedAt  DateTime? @db.Timestamptz(6)
+  /// Optimistic concurrency token; incremented on every update.
+  rowVersion  Int       @default(1)
+  createdById String
+  createdBy   User      @relation("RiskCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+
+  assessments RiskAssessment[]  @relation("RiskAssessments")
+  controls    RiskControl[]
+  treatments  RiskTreatment[]
+  approvals   ApprovalRequest[]
+
+  @@unique([organizationId, riskNumber])
+  @@index([organizationId, isArchived, lifecycleStatus])
+  @@index([organizationId, isArchived, residualRating])
+  @@index([organizationId, isArchived, residualLikelihood, residualImpact])
+  @@index([organizationId, isArchived, appetiteStatus])
+  @@index([organizationId, categoryId])
+  @@index([organizationId, ownerId])
+  @@index([organizationId, businessUnitId])
+  @@index([organizationId, regionId])
+  @@index([organizationId, createdAt])
+}
+
+model RiskAssessment {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  riskId         String
+  risk           Risk             @relation("RiskAssessments", fields: [riskId], references: [id])
+  currentFor     Risk?            @relation("CurrentAssessment")
+  /// Sequential per risk, starting at 1.
+  version        Int
+  status         AssessmentStatus @default(DRAFT)
+
+  scoringModelVersionId String
+  scoringModelVersion   ScoringModelVersion @relation(fields: [scoringModelVersionId], references: [id])
+  assessorId            String
+  assessor              User                @relation("AssessmentAssessor", fields: [assessorId], references: [id])
+  /// Highest wizard step saved so far (1 to 13).
+  wizardStep            Int                 @default(1)
+
+  // Steps 1 to 3: scenario and context as assessed
+  scenario               String?
+  affectedContext        String?
+  threats                String?
+  vulnerabilities        String?
+  predisposingConditions String?
+
+  // Steps 4 and 5: inherent
+  inherentLikelihood          Int?
+  inherentLikelihoodRationale String?
+  inherentImpact              Int?
+  inherentImpactRationale     String?
+  inherentScore               Int?
+  inherentRating              RiskRating?
+
+  // Step 8: residual, an evidence-supported judgement, not a formula applied to inherent
+  residualLikelihood Int?
+  residualImpact     Int?
+  residualScore      Int?
+  residualRating     RiskRating?
+  residualRationale  String?
+  /// Required when residual is rated below inherent without any control assessed as effective or partially effective.
+  overrideRationale  String?
+
+  // Step 9: appetite comparison, captured at submission
+  appetiteStatus      AppetiteStatus     @default(NOT_EVALUATED)
+  appetiteStatementId String?
+  appetiteStatement   AppetiteStatement? @relation(fields: [appetiteStatementId], references: [id])
+  appetiteMaxScore    Int?
+  toleranceMaxScore   Int?
+
+  // Step 10: treatment selection
+  treatmentStrategy   TreatmentStrategy?
+  treatmentRationale  String?
+  treatmentAction     String?
+  treatmentOwnerId    String?
+  treatmentOwner      User?              @relation("AssessmentTreatmentOwner", fields: [treatmentOwnerId], references: [id])
+  treatmentTargetDate DateTime?          @db.Date
+
+  // Step 11: target, the expected exposure after planned treatment (an estimate, not an observation)
+  targetLikelihood Int?
+  targetImpact     Int?
+  targetScore      Int?
+  targetRating     RiskRating?
+  targetRationale  String?
+
+  // Step 12: assumptions and evidence
+  confidence         Confidence?
+  assumptions        String?
+  evidenceSummary    String?
+  rationale          String?
+  nextAssessmentDate DateTime?   @db.Date
+
+  submittedAt   DateTime? @db.Timestamptz(6)
+  submittedById String?
+  submittedBy   User?     @relation("AssessmentSubmitter", fields: [submittedById], references: [id])
+  approvedAt    DateTime? @db.Timestamptz(6)
+  approvedById  String?
+  approvedBy    User?     @relation("AssessmentApprover", fields: [approvedById], references: [id])
+
+  rowVersion Int      @default(1)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+
+  impactRatings AssessmentImpactRating[]
+  controls      AssessmentControl[]
+  approvals     ApprovalRequest[]
+  treatments    RiskTreatment[]
+
+  @@unique([riskId, version])
+  @@index([organizationId, status])
+}
+
+model AssessmentImpactRating {
+  id           String          @id @default(cuid())
+  assessmentId String
+  assessment   RiskAssessment  @relation(fields: [assessmentId], references: [id])
+  stage        AssessmentStage
+  dimension    ImpactDimension
+  level        Int
+
+  @@unique([assessmentId, stage, dimension])
+}
+
+// ─────────────────────────── Controls (Phase 1 subset) ───────────────────────────
+
+model Control {
+  id                   String                      @id @default(cuid())
+  organizationId       String
+  organization         Organization                @relation(fields: [organizationId], references: [id])
+  controlCode          String
+  name                 String
+  description          String?
+  objective            String?
+  ownerId              String?
+  owner                User?                       @relation(fields: [ownerId], references: [id])
+  nature               ControlNature
+  automation           ControlAutomation           @default(MANUAL)
+  implementationStatus ControlImplementationStatus @default(IMPLEMENTED)
+  createdAt            DateTime                    @default(now()) @db.Timestamptz(6)
+
+  risks       RiskControl[]
+  assessments AssessmentControl[]
+
+  @@unique([organizationId, controlCode])
+}
+
+model RiskControl {
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  riskId         String
+  risk           Risk         @relation(fields: [riskId], references: [id])
+  controlId      String
+  control        Control      @relation(fields: [controlId], references: [id])
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@id([riskId, controlId])
+  @@index([controlId])
+}
+
+/// Effectiveness of a control as judged within one assessment, with the evidence relied upon.
+model AssessmentControl {
+  id                     String             @id @default(cuid())
+  assessmentId           String
+  assessment             RiskAssessment     @relation(fields: [assessmentId], references: [id])
+  controlId              String
+  control                Control            @relation(fields: [controlId], references: [id])
+  designEffectiveness    EffectivenessState @default(NOT_TESTED)
+  operatingEffectiveness EffectivenessState @default(NOT_TESTED)
+  evidenceReference      String?
+
+  @@unique([assessmentId, controlId])
+}
+
+// ─────────────────────────── Treatment and approvals ───────────────────────────
+
+model RiskTreatment {
+  id                 String            @id @default(cuid())
+  organizationId     String
+  organization       Organization      @relation(fields: [organizationId], references: [id])
+  treatmentNumber    String
+  riskId             String
+  risk               Risk              @relation(fields: [riskId], references: [id])
+  sourceAssessmentId String
+  sourceAssessment   RiskAssessment    @relation(fields: [sourceAssessmentId], references: [id])
+  strategy           TreatmentStrategy
+  action             String
+  rationale          String?
+  ownerId            String
+  owner              User              @relation(fields: [ownerId], references: [id])
+  /// Preserved permanently. Extensions change currentDueDate and are each recorded in TreatmentDueDateChange.
+  originalDueDate    DateTime          @db.Date
+  currentDueDate     DateTime          @db.Date
+  status             TreatmentStatus   @default(PLANNED)
+  startedAt          DateTime?         @db.Timestamptz(6)
+  /// Completion is self-reported by the person doing the work and is not trusted until validated by someone else.
+  completedAt        DateTime?         @db.Timestamptz(6)
+  completedById      String?
+  completedBy        User?             @relation("TreatmentCompletedBy", fields: [completedById], references: [id])
+  completionSummary  String?
+  completionEvidence String?
+  validatedAt        DateTime?         @db.Timestamptz(6)
+  validatedById      String?
+  validatedBy        User?             @relation("TreatmentValidatedBy", fields: [validatedById], references: [id])
+  cancellationReason String?
+  /// Optimistic concurrency token; incremented on every update.
+  rowVersion         Int               @default(1)
+  createdAt          DateTime          @default(now()) @db.Timestamptz(6)
+
+  dueDateChanges TreatmentDueDateChange[]
+
+  @@unique([organizationId, treatmentNumber])
+  @@index([organizationId, status, currentDueDate])
+  @@index([riskId])
+}
+
+/// One row per change of a treatment's due date, so that slippage stays visible.
+model TreatmentDueDateChange {
+  id              String        @id @default(cuid())
+  organizationId  String
+  organization    Organization  @relation(fields: [organizationId], references: [id])
+  treatmentId     String
+  treatment       RiskTreatment @relation(fields: [treatmentId], references: [id])
+  previousDueDate DateTime      @db.Date
+  newDueDate      DateTime      @db.Date
+  reason          String
+  changedById     String
+  changedBy       User          @relation(fields: [changedById], references: [id])
+  changedAt       DateTime      @default(now()) @db.Timestamptz(6)
+
+  @@index([treatmentId])
+}
+
+/// One accepted CSV import. The file's SHA-256 is unique per organization, so the same file
+/// cannot be imported twice by accident.
+model ImportBatch {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  fileName       String
+  fileSha256     String       @db.Char(64)
+  rowCount       Int
+  createdById    String
+  createdBy      User         @relation(fields: [createdById], references: [id])
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@unique([organizationId, fileSha256])
+  @@index([organizationId, createdAt])
+}
+
+/// A point-in-time record of the register and the dashboard metrics, captured on demand.
+/// Append-only for the runtime role (privileges revoked); never recalculated from current data.
+model PositionSnapshot {
+  id             String                 @id @default(cuid())
+  organizationId String
+  organization   Organization           @relation(fields: [organizationId], references: [id])
+  label          String
+  capturedAt     DateTime               @db.Timestamptz(6)
+  capturedById   String
+  capturedBy     User                   @relation("SnapshotCapturedBy", fields: [capturedById], references: [id])
+  /// Version of the metric definitions the values were computed with. Comparisons across versions do not compare metric values.
+  metricsVersion String
+  /// Metric key to value, as shown on the dashboard at capture. Null means unavailable, never zero.
+  metrics        Json
+  riskCount      Int
+  risks          PositionSnapshotRisk[]
+
+  @@unique([organizationId, label])
+  @@index([organizationId, capturedAt])
+}
+
+/// One non-archived risk as it stood at capture.
+model PositionSnapshotRisk {
+  id                String             @id @default(cuid())
+  organizationId    String
+  organization      Organization       @relation(fields: [organizationId], references: [id])
+  snapshotId        String
+  snapshot          PositionSnapshot   @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  riskNumber        String
+  title             String
+  categoryName      String
+  lifecycleStatus   LifecycleStatus
+  residualScore     Int?
+  residualRating    RiskRating?
+  appetiteStatus    AppetiteStatus
+  treatmentStrategy TreatmentStrategy?
+
+  @@unique([snapshotId, riskNumber])
+  @@index([organizationId])
+}
+
+model ApprovalRequest {
+  id                String         @id @default(cuid())
+  organizationId    String
+  organization      Organization   @relation(fields: [organizationId], references: [id])
+  type              ApprovalType
+  riskId            String
+  risk              Risk           @relation(fields: [riskId], references: [id])
+  assessmentId      String
+  assessment        RiskAssessment @relation(fields: [assessmentId], references: [id])
+  status            ApprovalStatus @default(PENDING)
+  requestedById     String
+  requestedBy       User           @relation("ApprovalRequester", fields: [requestedById], references: [id])
+  requestedAt       DateTime       @default(now()) @db.Timestamptz(6)
+  decidedById       String?
+  decidedBy         User?          @relation("ApprovalDecider", fields: [decidedById], references: [id])
+  decidedAt         DateTime?      @db.Timestamptz(6)
+  decisionRationale String?
+
+  @@index([organizationId, status, requestedAt])
+  @@index([assessmentId])
+}
+
+// ───────────────────────────── Audit ─────────────────────────────
+
+/// Append-only. See prisma/migrations/*_audit_protection for the enforcing triggers.
+model AuditEvent {
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  occurredAt        DateTime     @default(now()) @db.Timestamptz(6)
+  actorId           String?
+  actor             User?        @relation(fields: [actorId], references: [id])
+  /// Name and email at the time of the event, so history survives later user changes.
+  actorLabel        String
+  action            String
+  recordType        String
+  recordId          String
+  recordLabel       String?
+  previousValues    Json?
+  newValues         Json?
+  rationale         String?
+  approvalReference String?
+  sourceSystem      String       @default("platform")
+  correlationId     String?
+
+  @@index([organizationId, occurredAt])
+  @@index([organizationId, recordType, recordId, occurredAt])
+  @@index([organizationId, actorId, occurredAt])
+}

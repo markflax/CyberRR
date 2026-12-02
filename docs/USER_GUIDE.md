@@ -1,0 +1,178 @@
+# User Guide
+
+What you can see and do depends on your role. If an action described here is missing from your
+screen, your role does not include it.
+
+## Signing in
+
+Use your organization's Microsoft sign-in. In a development environment the sign-in page instead
+lists demo personas to choose from.
+
+## Executive Dashboard
+
+Shows the current position of the register. Each tile is a count of risks.
+
+- Select a tile to open the register filtered to exactly the risks behind the number.
+- Each tile explains its definition, how it is calculated, its source, the period it covers and
+  when it was last updated.
+- Three heat maps show inherent, residual and target positions. Select a cell to list its risks.
+- Metrics that have no data source yet are listed as unavailable with the reason. They are not
+  shown as zero.
+- "No approved assessment" counts risks whose exposure is unknown. They are not low risks.
+
+## Cyber Risk Register
+
+Search, filter, sort and page through risks. The address bar holds the current view, so a link
+can be shared. **Export CSV** downloads the current filter (if your role allows) and is recorded
+in audit history.
+
+## Creating a risk
+
+**New risk** asks for a title, category, date identified and the four parts of the risk statement:
+
+| Field | Example |
+|---|---|
+| Threat or condition | a ransomware group exploiting an unpatched remote access gateway |
+| Risk event (a noun phrase) | encryption of the booking platform and its databases |
+| Affected asset or process | event booking and scheduling |
+| Business consequence | inability to deliver events and loss of revenue |
+
+The platform assembles these into one sentence. The risk is saved as a Draft with a permanent
+identifier such as `CYB-2026-0042`.
+
+## Assigning an owner
+
+A risk needs an accountable business owner before it can leave Draft. The owner is a named
+person in the business, chosen deliberately; there is no default. After an owner is assigned,
+**Move to Identified** makes the risk active.
+
+## Assessing a risk
+
+**Start assessment** opens a 13-step wizard. Your work is saved as a draft as you go and you can
+leave and return.
+
+In outline: confirm the scenario and context; rate inherent likelihood and impact (per impact
+dimension) with rationale; select the controls that address the risk and rate each one's design
+and operating effectiveness, naming the evidence; rate residual likelihood and impact with
+rationale; see the comparison with appetite; choose a treatment strategy and, unless accepting,
+the action, owner, due date and target risk; state your confidence, overall rationale and next
+assessment date; review and submit.
+
+Things the wizard will insist on:
+
+- Residual risk is your judgment of exposure with controls as they actually operate. It is not
+  calculated from inherent risk.
+- Residual cannot be higher than inherent.
+- To rate residual lower than inherent, at least one control must be effective or partially
+  effective in both design and operation, with evidence named. Otherwise you must record why.
+- Dates for treatment and next assessment must be in the future.
+
+The final step lists anything still missing and which step fixes it.
+
+## Appetite
+
+After residual risk is rated, the platform compares it with the approved appetite and
+tolerance and shows one of: within appetite, outside appetite, outside tolerance, or not
+evaluated. Choosing to accept a risk does not change this result, and accepted risks continue to
+appear in breach counts.
+
+## Approvals
+
+Submitted assessments appear under **Approvals**. An approver can approve, or return the
+assessment with a reason.
+
+- You cannot approve an assessment you performed or submitted, or one for a risk you own.
+- A Critical residual rating, or a position outside tolerance, needs the CISO.
+- If you cannot decide a request, the page says why.
+
+On approval the risk shows its new position, the previous approved assessment is kept as
+history, and a treatment record is created unless the strategy is Accept.
+
+## Risk detail
+
+Tabs: Overview, Assessment, Controls, Treatment, Approvals and Activity. Activity is the audit
+history for that risk.
+
+## Working a treatment
+
+On the Treatment tab of a risk, each treatment shows its status, owner, original and current due
+date, and any due date changes with their reasons. The buttons shown are the ones you are
+allowed to use.
+
+| Action | Who | What it needs |
+|---|---|---|
+| Start work | the treatment owner, or someone who can edit the risk | nothing |
+| Report complete | the same | what was done, and an evidence reference |
+| Validate completion, or reject it | CISO, Cyber Risk Manager or Risk Approver, but not the treatment owner and not whoever reported completion | what was checked, or why it is not accepted |
+| Change due date | someone who can edit the risk, but not the treatment owner | a future date and a reason; the original date is kept |
+| Cancel treatment | the same | a reason |
+
+"Reported complete" is the owner's own statement and is shown as awaiting validation until
+someone else validates it. When all of a risk's treatments are reported complete the risk moves
+to Validation; when none are open or awaiting validation it moves to Monitoring.
+
+Finishing a treatment does not change the risk rating or its appetite status. Those change only
+when a new assessment is approved, so a risk that was outside appetite stays in the breach
+counts until it is reassessed.
+
+## Closing and reopening a risk
+
+Close a risk only when the exposure no longer exists, for example because the system was
+retired. An accepted risk still exists and stays open. The CISO can close a risk that is in
+Monitoring with no unfinished treatments, giving a reason; the CISO cannot close a risk they
+own. A closed risk is kept with its history, cannot be edited or assessed, and is left out of
+the register and of every open-risk count. To see closed risks, filter the register by
+lifecycle state Closed or use the "Closed risks" dashboard metric.
+
+The CISO or a Cyber Risk Manager can reopen a closed risk with a reason. It returns to
+Assessment, counts as open exposure again straight away, and shows its last approved rating
+until a new assessment is approved.
+
+## Importing risks from CSV
+
+Cyber Risk Managers and the CISO can import a batch of risks from the register with
+**Import CSV**. Download the template first; it has one example row that imports cleanly.
+
+1. Choose a `.csv` file of at most 500 risks. The page checks it straight away and lists every
+   problem with its line and column. Nothing is saved at this stage.
+2. Fix the problems in your spreadsheet, save as CSV, and choose the file again.
+3. When the check reports no problems, **Import** creates every risk, or none if anything went
+   wrong.
+
+Each imported risk is a Draft with no assessment, so it shows Unassessed until it is assessed.
+An owner is optional; if you give one by email it must be an active Business Risk Owner,
+Executive or CISO. Names for categories, business units, regions and legal entities must match
+exactly; the page lists them. The same file cannot be imported twice, so correct a file rather
+than re-importing it. Imports are recorded in Audit History with the file name and the risk
+numbers created.
+
+## Controls Library
+
+Lists controls that can be linked in assessments. Roles that manage controls can add one.
+
+## Audit History
+
+Available to oversight roles. Lists who did what and when, with previous and new values and any
+rationale. Entries cannot be edited or removed through the application.
+
+## Risk Methodology
+
+Shows the scales, rating bands, methodology version and appetite thresholds in force, with their
+history.
+
+Cyber Risk Managers and the CISO can propose a change: new labels or definitions for the levels,
+new rating thresholds, or a new appetite statement for the enterprise or one category. Nothing
+changes until the CISO approves it. For an appetite change, **Preview impact (simulated)** lists the
+open risks you can see that would move to a different appetite status. The preview changes nothing,
+and it does not count risks you cannot see.
+
+## Users and Permissions
+
+System Administrators add people, change their roles and deactivate accounts here. See the
+[Administrator Guide](ADMIN_GUIDE.md).
+
+## Not available yet
+
+Importing risks from Excel or JSON, updating existing risks by import, saved views, a personal workspace, notifications, adding a
+treatment outside an assessment, formal acceptance with expiry, and reports. See
+[KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

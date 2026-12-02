@@ -1,0 +1,31 @@
+---
+description: Security requirements for all code changes
+alwaysApply: true
+---
+
+# Security
+
+- **Authorize on the server, per record.** Use `requirePermission` and the record access helpers
+  in `src/server/authz/authorize.ts`. Checks cover permission, scope (`any` or `party`),
+  confidentiality classification and organization. `src/proxy.ts` is a sign-in gate only.
+- **Scope every query by `organizationId`** from the `RequestContext`. Never take an
+  organization id from request input.
+- **Not-found and forbidden:** a record the caller may not see is reported as not found, so
+  existence is not disclosed.
+- **Validate all input with Zod** at the service boundary, including query strings and ids.
+- **Segregation of duties** is enforced in the service and in database constraints. Do not
+  remove either.
+- **Audit** every mutation and every export with `recordAudit`, in the same transaction.
+- **Secrets:** none in source, client bundles, logs, audit values or exports. Read from
+  environment only. Do not read or print `.env`.
+- **Development sign-in** must stay impossible when `NODE_ENV=production`
+  (`src/server/auth/config.ts`). Do not add bypasses.
+- **Exports:** build CSV with `toCsv` in `src/server/csv.ts`, which neutralises formula
+  injection. Exports apply the same authorization filter as the list they come from.
+- **Headers:** keep the nonce-based Content Security Policy in `src/proxy.ts` and the headers in
+  `next.config.ts`. Do not add `unsafe-inline` to `script-src`.
+- **Raw SQL** only with parameters. No string concatenation of input.
+- **Runtime database role** has no UPDATE, DELETE or TRUNCATE on `AuditEvent`. Do not grant it.
+- Describe audit history as append-only and tamper-resistant against the application role. Do
+  not call it tamper-proof.
+- Record new risks and gaps in `docs/SECURITY.md` and `docs/THREAT_MODEL.md`.

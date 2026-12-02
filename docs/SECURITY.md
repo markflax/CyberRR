@@ -1,0 +1,108 @@
+# Security
+
+What is in place, and what is not. No penetration test, dependency audit or independent review
+has been performed.
+
+## Authentication
+
+- next-auth with JWT sessions, 8-hour lifetime.
+- **Microsoft Entra ID** (OIDC) when tenant, client id and secret are configured. Users must
+  already exist; no just-in-time provisioning. The Entra object id is bound on first sign-in and
+  must match afterwards. MFA and conditional access are Entra policy, not application features.
+  **This path has not been tested against a real tenant.**
+- **Development sign-in** (pick a persona, no password) is offered only when
+  `AUTH_DEV_LOGIN=true` and `NODE_ENV` is not `production`. Configuration checks refuse to build
+  authentication options otherwise.
+- Sessions carry only the user id. Roles and organization are read from the database on each
+  request, so role changes and deactivation take effect without waiting for the token to expire.
+
+## Authorization
+
+- 16 roles, 21 permissions, defined in one table (`src/server/authz/permissions.ts`).
+- Methodology and appetite: `methodology.edit` (CISO, Cyber Risk Manager) proposes; `methodology.approve`
+  (CISO) decides. A proposer cannot decide their own change, in the service or in the database.
+- Each grant has a scope: any record, or only records where the user is a named party (owner,
+  sponsor, risk manager, assessor, creator).
+- Each role has a confidentiality clearance. Records above it are visible only to named parties.
+- Every query is restricted to the caller's organization.
+- A record the caller may not see is reported as not found.
+- Segregation of duties on approval: not the assessor, submitter or risk owner.
+- CSV import needs `risk.import`, `risk.create` and `risk.assignOwner` (CISO and Cyber Risk
+  Manager). Each row is checked against the same rules as the risk form. Owners are matched by
+  email only among active users of the same organization, and must hold an owner role.
+- Import limits: 512 KB, 500 risks, `.csv` only. The file is parsed as data; nothing in it is
+  evaluated. A file is refused if it differs from the one checked, and the same file cannot be
+  imported twice (unique file hash per organization, enforced by the database).
+- Segregation of duties on treatments: the treatment owner cannot move their own deadline,
+  cancel their own treatment or validate it; whoever reported completion cannot validate it.
+  Independent validation is also a database constraint.
+- Closing a risk: CISO only, with a reason, and not by the risk's accountable owner. Reopening:
+  CISO or Cyber Risk Manager, with a reason.
+- System Administrator cannot assess or approve risk.
+- User administration: only System Administrators; nobody can change their own roles or status;
+  role and status changes need a reason and are audited; the administrator's authority is
+  re-read under a lock inside the transaction. An administrator can still grant another person
+  any role, including CISO; that is visible in audit history but not subject to a second approval.
+- Enforced in domain services for pages, server actions and API alike. The proxy only checks
+  that a session exists.
+
+## Audit
+
+- Every mutation and every export writes an `AuditEvent` in the same transaction: actor, action,
+  record, previous and new values, rationale, correlation id, time.
+- Append-only: triggers block update, delete and truncate, and the runtime role lacks those
+  privileges.
+- Not tamper-proof: the schema owner or a superuser can bypass the triggers. There is no hash
+  chain and no export to external immutable storage.
+- Read access (viewing a risk) is not audited.
+
+## Input and output
+
+- All input validated with Zod at the service boundary.
+- Database access through Prisma; no string-built SQL in application code.
+- React escapes output; no use of raw HTML injection.
+- CSV export prefixes cells that begin with `=`, `+`, `-`, `@`, tab or carriage return so
+  spreadsheet applications do not evaluate them.
+
+## Transport and browser
+
+- Content Security Policy with a per-request nonce and `strict-dynamic`; `frame-ancestors 'none'`;
+  `object-src 'none'`. Styles allow inline. In development, `unsafe-eval` and WebSocket
+  connections are allowed for the dev server.
+- `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`,
+  `Cross-Origin-Opener-Policy`; HSTS in production builds.
+- CSRF: server actions and next-auth use the framework's built-in protections. No additional
+  token scheme has been added, and this has not been separately tested.
+
+## Secrets
+
+- Read from environment only. `.env` is gitignored and written with owner-only permissions by
+  the setup script, using randomly generated local credentials.
+- No secrets in client code. Audit values and exports contain business data only.
+
+## Database
+
+- Separate migration and runtime roles.
+- Governance rules enforced by constraints and triggers; see [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+- The application verifies those protections in the connected database and refuses to serve
+  authenticated requests if any is missing or if its own role can modify audit history. It
+  checks that the objects exist by name and are enabled, not that their definitions are
+  unaltered, and it does not recheck after a first pass until the process restarts.
+
+## Gaps
+
+| Gap | Consequence |
+|---|---|
+| No rate limiting or lockout | brute force and scraping are not throttled |
+| No row-level security in the database | organization isolation depends on application queries |
+| No audit of read access | cannot show who viewed a restricted risk |
+| No audit hash chain or external log shipping | a database administrator could alter history |
+| No session revocation list | a session lasts until expiry, though role and active checks apply on each request |
+| No field-level encryption | relies on database and disk encryption, which are not configured here |
+| No dependency or static security scanning in the build | vulnerable packages would not be flagged |
+| No structured application logging or alerting | limited detection |
+| Entra ID path untested | may need adjustment on first real use |
+| Deactivating a user does not reassign their risks | risks can be left with an owner who cannot act; shown to the administrator, not prevented |
+| ESLint 9 is flagged as deprecated upstream | tooling upgrade pending |
+
+Report a suspected vulnerability to the repository owner. Do not put details in a public issue.

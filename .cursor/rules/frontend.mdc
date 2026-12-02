@@ -1,0 +1,25 @@
+---
+description: UI conventions for pages and components
+globs: src/app/**/*.tsx,src/components/**/*.tsx,src/lib/**/*.ts
+alwaysApply: false
+---
+
+# Frontend
+
+- Pages are server components that load data through domain services. Use client components
+  only for interaction (forms, the assessment wizard, the shell).
+- Shared primitives are in `src/components/ui.tsx`; formatting helpers in `src/lib/format.ts`.
+  Reuse them before adding new ones.
+- Navigation is defined once in `src/lib/navigation.ts`. Items for modules that are not built
+  stay `enabled: false`. No dead links, no placeholder pages.
+- **Every metric is clickable** and opens the register with the filter that produced it. Each
+  metric shows its definition, calculation, source, period and last-updated time. Metrics with
+  no data source are shown as unavailable with the reason, never as zero.
+- Filters, sorting and paging live in the URL so views can be shared and the back button works.
+- Hide actions the user cannot perform, and still enforce the rule on the server.
+- Show server validation messages next to the field or step that fixes them.
+- Rating colours always appear with a text label; colour is never the only signal.
+- Forms: every input has a label; errors are announced; keyboard operation works throughout.
+- Label demo organizations and simulated data visibly.
+- Wording: plain business language. A risk event is a noun phrase so the generated statement
+  reads correctly ("there is a risk that <event> may occur").
