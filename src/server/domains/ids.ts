@@ -1,10 +1,12 @@
 import type { CounterKind } from "@/generated/prisma/enums";
 import type { Tx } from "@/server/db";
 
-const PREFIX: Record<CounterKind, string> = { RISK: "CYB", TREATMENT: "TRT", CONTROL: "CTL" };
+const PREFIX: Record<CounterKind, string> = { RISK: "CYB", TREATMENT: "TRT", CONTROL: "CTL", EXCEPTION: "EXC" };
+/** Exceptions use six digits (EXC-2026-000001), as the exception specification requires. */
+const DIGITS: Record<CounterKind, number> = { RISK: 4, TREATMENT: 4, CONTROL: 4, EXCEPTION: 6 };
 
 /**
- * Allocates the next permanent identifier, for example CYB-2026-0001.
+ * Allocates the next permanent identifier, for example CYB-2026-0001 or EXC-2026-000001.
  *
  * The counter row is incremented atomically inside the caller's transaction, so concurrent
  * creators never receive the same number. Counters only move forward and records are never
@@ -25,5 +27,5 @@ export async function allocateIdentifier(
     RETURNING "lastValue"`;
   const value = rows[0]?.lastValue;
   if (value == null) throw new Error("Identifier allocation failed.");
-  return `${PREFIX[kind]}-${year}-${String(value).padStart(4, "0")}`;
+  return `${PREFIX[kind]}-${year}-${String(value).padStart(DIGITS[kind], "0")}`;
 }

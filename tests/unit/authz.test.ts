@@ -60,7 +60,8 @@ describe("role matrix", () => {
   });
 
   it("gives read-only roles no change permissions", () => {
-    const changes = PERMISSIONS.filter((p) => !["dashboard.view", "risk.view", "risk.export", "audit.view"].includes(p));
+    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export"];
+    const changes = PERMISSIONS.filter((p) => !reads.includes(p));
     for (const role of ["READ_ONLY_USER", "BOARD_VIEWER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {
       for (const p of changes) expect(can(ctx([role]), p), `${role} ${p}`).toBe(false);
     }

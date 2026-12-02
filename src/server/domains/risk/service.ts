@@ -4,6 +4,7 @@ import { diff, recordAudit } from "@/server/audit/audit";
 import {
   RISK_ACCESS_SELECT,
   can,
+  canViewRisk,
   requireOnRisk,
   requirePermission,
   riskVisibilityWhere,
@@ -608,6 +609,19 @@ export async function loadRiskAccess(db: Db | Tx, ctx: RequestContext, riskId: s
     select: { ...RISK_ACCESS_SELECT, id: true, riskNumber: true },
   });
   if (!risk) throw notFound("Risk");
+  return risk;
+}
+
+/**
+ * A risk the caller can see, by its permanent identifier, for other domains that link to risks.
+ * A risk outside the caller's organization or clearance is reported as not found.
+ */
+export async function findVisibleRiskByNumber(db: Db | Tx, ctx: RequestContext, riskNumber: string) {
+  const risk = await db.risk.findFirst({
+    where: { organizationId: ctx.organizationId, riskNumber },
+    select: { ...RISK_ACCESS_SELECT, id: true, riskNumber: true, title: true, businessUnitId: true, regionId: true, legalEntityId: true },
+  });
+  if (!risk || !canViewRisk(ctx, risk)) throw notFound("Risk");
   return risk;
 }
 

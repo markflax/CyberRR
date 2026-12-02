@@ -80,3 +80,61 @@ export function completeDraft(rowVersion: number, controlId: string, treatmentOw
     ...overrides,
   };
 }
+
+const isoOffset = (days: number, now: Date = new Date()) => new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * A complete exception draft patch that satisfies every submission rule: Moderate current residual
+ * (2 × 4 = 8, within the default appetite), a 60-day period starting on `now`, one control in place.
+ */
+export function completeExceptionDraft(
+  rowVersion: number,
+  refs: { controlId: string; exceptionOwnerId: string; riskOwnerId: string },
+  overrides: Record<string, unknown> = {},
+  now: Date = new Date(),
+) {
+  return {
+    rowVersion,
+    description: "Legacy ticket scanners at three venues cannot run the managed endpoint agent.",
+    businessPurpose: "Venue entry depends on these scanners until the replacements are delivered.",
+    alternativesConsidered: "Immediate replacement; rejected because supply is not available until next quarter.",
+    impactIfDenied: "Gates at three venues would close, cancelling scheduled events.",
+    policyReference: "ESP-04 Endpoint Security Standard",
+    requirement: "Every endpoint runs the managed EDR agent.",
+    expectedState: "EDR agent installed and reporting to the console.",
+    actualState: "Scanner firmware cannot host the agent.",
+    deviationReason: "Vendor firmware limitation.",
+    exceptionOwnerId: refs.exceptionOwnerId,
+    riskOwnerId: refs.riskOwnerId,
+    scopeItems: [{ kind: "ASSET", identifier: "SCN-0001 to SCN-0040", excluded: false }],
+    threatScenario: "Malware on an unmanaged scanner spreads laterally into the venue network.",
+    inherentLikelihood: 4,
+    impactRatings: [{ dimension: "OPERATIONAL", level: 4 }],
+    inherentRationale: "Unmanaged devices on a shared network segment.",
+    residualLikelihood: 2,
+    residualImpact: 4,
+    residualRationale: "Scanners are isolated on a dedicated VLAN with deny-by-default rules.",
+    projectedLikelihood: 2,
+    projectedImpact: 3,
+    projectedRationale: "Application allow-listing will limit what can run.",
+    targetLikelihood: 1,
+    targetImpact: 2,
+    targetRationale: "Replacement scanners run the agent.",
+    confidence: "MEDIUM",
+    controls: [
+      {
+        controlId: refs.controlId,
+        status: "IN_PLACE",
+        designEffectiveness: "EFFECTIVE",
+        operatingEffectiveness: "PARTIALLY_EFFECTIVE",
+        evidenceReference: "Firewall rule review FR-2026-22",
+      },
+    ],
+    monitoringApproach: "Weekly review of VLAN firewall logs by the network team.",
+    exitStrategy: "Replace every legacy scanner with a supported model that runs the agent.",
+    remediationTargetDate: isoOffset(50, now),
+    requestedEffectiveDate: isoOffset(0, now),
+    requestedExpirationDate: isoOffset(60, now),
+    ...overrides,
+  };
+}
