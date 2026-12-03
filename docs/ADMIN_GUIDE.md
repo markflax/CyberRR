@@ -79,6 +79,14 @@ Internal Auditor) finalizes a deficiency's classification. Nobody tests or revie
 operate, and nobody reviews their own test or finalizes a deficiency they found. See
 [CONTROL_TESTING.md](CONTROL_TESTING.md).
 
+Statement of Applicability (ADR-034): every role that can read the Framework Library holds
+`soa.view`; `soa.prepare` (CISO, Cyber Risk Manager, Compliance Manager) creates and edits
+statements and submits them; `soa.approve` (CISO, Compliance Manager) decides approval steps, by
+default the CISO alone; `soa.export` (CISO, Cyber Risk Manager, Compliance Manager, Internal
+Auditor) downloads and prints versions. Nobody approves a statement they submitted or edited since
+it was last published. Attesting an ISO licence on a statement also needs `framework.import`. See
+[STATEMENT_OF_APPLICABILITY.md](STATEMENT_OF_APPLICABILITY.md).
+
 In the interface System Administrator is shown as "Platform administrator" and Security Analyst as "Risk analyst". The role keys, and so audit history, are unchanged.
 
 ### Access scope
@@ -181,6 +189,12 @@ mapping and does not own the control. Existing organizations received it from th
 proposal may route only to roles holding `framework.approveMapping`. See
 [FRAMEWORK_LIBRARY.md](FRAMEWORK_LIBRARY.md).
 
+Statements of Applicability (G13) are a third record type, `STATEMENT_OF_APPLICABILITY`: one step
+approved by the CISO, excluding the submitter and everyone who edited the statement since it was
+last published. Existing organizations received it from the
+`20261216000100_statement_of_applicability` migration and new ones from bootstrap. A proposal may
+route only to roles holding `soa.approve` (CISO, Compliance Manager).
+
 ## Framework catalogs
 
 The public catalogs offered on **Framework Library** (NIST CSF 2.0, NIST SP 800-53 Rev. 5, GDPR,
@@ -192,6 +206,12 @@ changes the shipped files; organizations that already added a catalog keep the v
 activated, and a new release is added as a new version and activated by a second person. Do not
 add licensed catalogs (ISO/IEC, SIG, CAIQ and others) to that folder: customers import them under
 their own licence.
+
+The one exception is `iso-iec-27001-2022.json`, the ISO/IEC 27001:2022 Annex A **identifiers
+only** (themes A.5 to A.8 and their 93 control numbers, no titles or text), offered on the same
+page so organizations can build a Statement of Applicability. The loader refuses that file if any
+row carries a title, text or other content. Add it with **Add** and have a second person activate
+it; organizations holding an ISO licence import their own catalog with text instead.
 
 ## Scheduled jobs and notifications
 
@@ -251,14 +271,18 @@ dependent actions in progress, a control deficiency whose action is validated an
 one open) and a remediation plan action on an active exception, and fictional control testing:
 three test plans (one overdue), three tests by the IT controls tester Noor Haddad (one passing and
 reviewed, one failing and reviewed, which recorded a control deficiency with its remediation
-action and a proposed classification, and one awaiting review). The seed creates no
+action and a proposed classification, and one awaiting review), and a fictional Statement of
+Applicability on the shipped ISO/IEC 27001:2022 identifiers (all 93 entries decided, one
+organization control added, two risks linked, version 1 approved by the CISO, and one later draft
+change). The seed creates no
 notifications; run `npm run jobs:run` after seeding to create them. Demo exceptions are created through the services
 with an earlier date passed as "now", so their submitted, approved, effective and expiry dates
 can be in the past; their audit events carry the real seed time.
 
 Removal deletes only organizations flagged `isDemo = true`, in one transaction, using the
 migration role. It deletes notifications with their deliveries, preferences, job runs and policy
-acknowledgement campaigns first; control test results and deficiency details after the approval
+acknowledgement campaigns first; Statement of Applicability publications, entry evidence and risk
+links and entries before evidence links, and statements before framework applicability; control test results and deficiency details after the approval
 requests, and tests and test plans before treatment due-date changes; remediation dependencies, due-date changes and actions, then
 finding links and findings, after the approval requests; then evidence reviews and links, and clears assessed controls' library evidence, before the evidence itself; obligation deadlines and details; approval decisions, steps, runs and delegations, then policy applicability, control links, versions with their record versions together with control mappings (they reference each other's record versions), framework applicability, successions, requirements, versions and frameworks, policy documents and workflow definitions, after the exceptions that may name a policy version; exception records and inventory records before risks, controls and users, and access
 scope assignments before role assignments; to remove

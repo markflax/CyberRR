@@ -213,6 +213,9 @@ Each links to the policy, where you read the version and decide it.
 Control mapping steps waiting for you are listed under **Control mapping approvals**. Each links to
 the mapping, where you decide it on the **Approval** tab.
 
+Statement of Applicability steps waiting for you are listed under **Statement of Applicability
+approvals**. Each links to the statement's **Approval** tab.
+
 ## Risk detail
 
 Tabs: Overview, Assessment, Controls, Treatment, Approvals, Assets and Processes, Exceptions and
@@ -436,9 +439,9 @@ The sidebar group **Policy and Control Mapping** holds the policy, control, fram
 work. Its tabs are Policy Library, Control Library, Framework Library, Framework Mapping, Evidence
 Library, Policy Exceptions (exceptions that name a library policy they deviate from), Compliance
 Obligations and Change History (the audit history of controls, policies, evidence, frameworks,
-mappings and obligations, for roles that can read audit history), Overview, Control Testing and
-Control Deficiencies (G12). The statement of applicability and control assessments tabs appear
-when they are built.
+mappings, obligations and statements of applicability, for roles that can read audit history),
+Overview, Statement of Applicability (G13), Control Testing and Control Deficiencies (G12). The
+Control Assessments tab appears when it is built.
 
 ## Control Library
 
@@ -592,6 +595,44 @@ On a regulation requirement's page, people who manage the library add or edit th
 deadlines, set the next due date of a recurring or fixed deadline, and retire a deadline. Due dates
 are never guessed: a recurring deadline is "not scheduled" until someone sets its date.
 
+## Statement of Applicability
+
+**A Statement of Applicability records your organization's decisions. It is not evidence of
+certification.**
+
+**Policy and Control Mapping → Statement of Applicability** lists the statements. Details are in
+[STATEMENT_OF_APPLICABILITY.md](STATEMENT_OF_APPLICABILITY.md).
+
+- **Before you start.** A statement is built from an active ISO/IEC 27001 framework version. The
+  platform ships the 2022 Annex A identifiers without titles or text: an administrator adds them in
+  the Framework Library and someone else activates them. If your organization holds an ISO licence,
+  import your own catalog as customer licensed instead, so the titles and text are available.
+- **Creating a statement.** The CISO, a Cyber Risk Manager or a Compliance Manager chooses the
+  version, a title and the scope of the management system. Every Annex A control starts as **Not
+  decided**, which is shown and counted as undecided, never as excluded.
+- **Deciding an entry.** Open an entry from the **Entries** tab. Choose **Applicable** (with a
+  justification for inclusion, the implementation status and the responsible owner) or **Not
+  applicable** (with a justification for exclusion), add the review date and a description, then
+  **Save entry**. Link the risks the control treats and the evidence of implementation; an entry
+  recorded as implemented needs evidence. The controls mapped to the requirement in Framework
+  Mapping are listed.
+- **Organization controls.** **Add an organization control** adds a control from the Control
+  Library that goes beyond Annex A. It can be removed again with a reason; Annex A entries cannot.
+- **Licensed text.** Titles, text and the descriptions you enter for Annex A entries go into
+  published versions and exports only after someone with import rights attests that your
+  organization holds a licence. The attestation is recorded and cannot be withdrawn.
+- **Submitting.** The checklist shows what is missing. **Submit for approval** sends the statement
+  to the CISO (by default); nothing can change while it is in review, and you can withdraw it with
+  a reason. You cannot approve a statement you submitted or edited since it was last published.
+- **Approving.** The approver reads the statement and its checklist, chooses **Approve and
+  publish** or **Return for changes**, writes a rationale and confirms. Approval publishes the next
+  version.
+- **Published versions.** The **Published versions** tab lists every version; each version's page
+  shows what changed from the one before. Published versions never change.
+- **Export and print.** People with export rights (CISO, Cyber Risk Manager, Compliance Manager,
+  internal audit) download a version as CSV or open its printable page. Risks and evidence you
+  cannot see are counted, not named. Every export and print is recorded in the audit history.
+
 ## Position Snapshots
 
 Open **Position Snapshots** (CISO and cyber risk manager). Enter a unique label and choose
@@ -634,7 +675,9 @@ Importing risks or assets from Excel or JSON, updating existing risks or assets 
 importing business processes, deleting organization structure entries, shared saved views (views are personal), email and Teams notifications (built, not enabled), adding a
 treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
 reports. For evidence: removing a link, and a report of stored files no document uses. For policies: retiring a document and bulk approval. Delegation of risk and exception approvals. For exceptions: reports. For findings: findings generated automatically by
-assessments, dismissing a finding, comments, global search, and remediation reminders. See
+assessments, dismissing a finding, comments, global search, and remediation reminders. For the Statement of
+Applicability: frameworks other than ISO/IEC 27001, carrying decisions to a new framework version,
+and review-date reminders. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## Control testing

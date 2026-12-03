@@ -603,6 +603,48 @@ in G21); what they check is unchanged.
   control test record types; `tests/integration/migrations.ts` keeps the G12 enum migration on
   rollback.
 
+### Statement of Applicability (G13)
+
+- `tests/unit/soa.test.ts`: who holds the four `soa.*` permissions and that external roles hold
+  none; approval routing only to `soa.approve` holders; the default definition and its hash in the
+  migration backfill, single CISO step, submitter and authors excluded, and refusal of a definition
+  routing to another role; the shipped ISO/IEC 27001:2022 identifiers (97 rows, 37, 8, 14 and 34
+  controls under the four themes, no titles or text) and that they are not listed as a public
+  catalog; ISO recognition by key or name; which frameworks are licensed and when licensed text is
+  included; the submission rules (decision, matching justification, owner, implementation status,
+  evidence when implemented, required fields, empty and unchanged statements); refusal of a
+  mismatched justification or status; export version parsing; content with licensed text left out
+  or included, determinism and its hash, reading stored content back, counts with undecided kept
+  apart; the difference between versions, ignoring renamed risks; CSV columns, the draft label,
+  identical bytes, hidden risks and evidence counted, formula neutralisation; the navigation item.
+- `tests/integration/soa.test.ts`: the identifiers catalog loaded with no text; creation only from
+  an active ISO version, one per version, refused for readers, external roles and other
+  organizations; entry validation, a stale `rowVersion`, an owner from another organization, a
+  wrong role and audit values; risk and evidence links with hidden counts; organization controls
+  added, removed and re-added, Annex A entries never removed (service and database); submission
+  issues, a stale content hash, edits in review refused by the service and the database, an author
+  CISO and a compliance manager refused as approvers, My Work approvals, publication of version 1;
+  a published version immutable for the runtime role and its CSV identical before and after the
+  working copy changes and when rebuilt from the stored record version; unchanged content refused;
+  return, withdraw and a second version with the expected difference; export authorization and
+  audit with a restricted risk counted, not named; licensed text excluded until attested and the
+  attestation immutable; title and scope edits; database rules; the migration rollback and
+  re-apply.
+- `tests/e2e/soa.spec.ts`: the compliance manager opens the statement from the navigation, changes
+  an entry and adds an organization control, submits, and is not offered the approval; the CISO
+  approves from Approvals and the next version appears with its difference; internal audit exports
+  the version as CSV (identical on repeat) and prints it; a read-only user sees the statement
+  without export links and is refused the export.
+- Changed tests, none loosened: `tests/unit/authz.test.ts` counts `soa.view` among the view
+  permissions of the view-only roles and `soa.view` and `soa.export` among the read permissions of
+  the read-only roles, because both are read permissions; `tests/unit/control-testing.test.ts`,
+  `tests/unit/findings-remediation.test.ts`, `tests/unit/framework-library.test.ts`,
+  `tests/unit/global-search.test.ts` and `tests/unit/my-work.test.ts` pin the new total of 76
+  permissions; `tests/unit/control-library.test.ts` expects the Statement of Applicability tab to
+  be enabled and the change history to include its record type, with Control Assessments still
+  disabled; `tests/integration/policy-library.test.ts` expects three workflow record types;
+  `tests/integration/migrations.ts` keeps the G13 enum migration on rollback.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:

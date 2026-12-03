@@ -1697,3 +1697,82 @@ passing retest. One merged effectiveness percentage.
 mappings; G15 (control assessments) reuses the plan and review pattern. No reminders are sent for
 due tests (`NOTIFY_EMAIL_ENABLED` and `NOTIFY_TEAMS_ENABLED` stay off) and the server action body
 limit stays at 2 MB.
+
+## ADR-034: Statement of Applicability (platform phase G13)
+
+**Status:** accepted. Implements G13 of the platform plan (sections 10 and G13). Details in
+[STATEMENT_OF_APPLICABILITY.md](STATEMENT_OF_APPLICABILITY.md).
+
+**Context.** G10 added frameworks, licence handling and mappings, but shipped no ISO content, and
+nothing recorded which ISO/IEC 27001 controls an organization applies and why. Certification
+bodies expect a Statement of Applicability that is approved, versioned and reproducible.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261216000000_soa_enums` adds `SoaStatus`, `SoaApplicability`,
+   `SoaImplementationStatus` and the `STATEMENT_OF_APPLICABILITY` workflow record type (kept on
+   rollback, like earlier enum migrations). `20261216000100_statement_of_applicability` adds
+   `StatementOfApplicability`, `SoaEntry`, `SoaEntryRisk`, `SoaEntryEvidence` and
+   `SoaPublication`, the nullable `RecordVersion.soaId` and `WorkflowInstance.soaId`, a third arc
+   on the record version and workflow instance subject checks, triggers, revoked privileges, and
+   the default approval definition for every existing organization. No existing row changes
+   meaning. The rollback drops all of it and restores the G10 subject checks.
+2. **ISO identifiers ship as identifiers only.** The Annex A identifiers of ISO/IEC 27001:2022
+   (93 controls under A.5 to A.8) ship in a separate list of identifier catalogs with a stricter
+   loader rule than the public catalogs: licence and content scope `IDENTIFIERS_ONLY`, the file
+   must name the licensed publication, and no row may hold a title, text, category, source
+   reference or obligation. The public catalogs keep their unchanged rule and tests. Titles and
+   text are customer-supplied, by importing a customer-licensed catalog with G10's attestation.
+3. **Only from an active ISO/IEC 27001 version, one statement per version.** The framework is
+   recognized by key or name (`isIso27001`). Entries are created for every requirement without
+   sub-requirements and start undecided; undecided is never counted as not applicable.
+   Organization controls from the Control Library can be added beyond Annex A and removed with a
+   reason; Annex A entries cannot be removed (service and CHECK).
+4. **A mismatched decision is refused, not cleaned up.** A justification for inclusion on a
+   not-applicable entry, a justification for exclusion on an applicable one, or an implementation
+   status on a not-applicable one is a validation error and a CHECK violation. The form sends only
+   the fields the decision uses.
+5. **Approval through the workflow engine; authors from the audit history.** Submission binds the
+   run to a record version and its hash (ADR-026). The default definition is one step for the CISO,
+   excluding the submitter and the authors: everyone with an audited edit since the last
+   publication, or since creation before the first. Routing may be changed by proposal to the CISO
+   or the compliance manager (`soa.approve`). In review, nothing in the statement can change
+   (service and trigger). Submitting content identical to the latest published version is refused,
+   so every version records a change.
+6. **Published versions are immutable and reproducible.** Approval creates `SoaPublication`
+   version n+1 pointing at the approved record version, with the same hash (trigger); the runtime
+   role cannot update or delete publications or record versions. Exports and the version page read
+   the stored content and check its hash; they never rebuild it from live entries. The difference
+   between consecutive versions is computed from the two stored contents.
+7. **Licensed text needs an attestation.** Requirement titles and text, and the descriptions
+   entered on framework entries, are written into the content only when a licence is attested on
+   the framework version (G10) or on the statement. The statement attestation needs `soa.prepare`
+   and `framework.import`, is audited and immutable (trigger). Organization controls are always
+   included. Earlier published versions are not changed by a later attestation.
+8. **Exports are per reader.** CSV and print include risks and evidence the reader may see and
+   count the rest ("n not visible to you"), using the risk register's and the Evidence Library's
+   visibility rules. For one reader a version gives identical bytes every time; two readers may get
+   different files. The working copy can be exported, labelled "Draft, not approved". Every export
+   and printed page is audited.
+9. **Evidence links have their own table.** `SoaEntryEvidence` joins entries to library evidence
+   rather than adding a subject type to `EvidenceLink`. A statement link therefore does not make a
+   document visible to anyone (the library rule is unchanged), and the evidence document page does
+   not list statements that use it. Links are removed, never deleted, with who removed them.
+10. **Four permissions (76).** `soa.view` for every role holding `framework.view`; `soa.prepare`
+    for the CISO, cyber risk manager and compliance manager; `soa.approve` for the CISO and
+    compliance manager; `soa.export` for those three and internal audit. External roles get none.
+11. **Navigation.** Statement of Applicability (`/soa`) is enabled under Policy and Control
+    Mapping with `soa.view`; Control Assessments stays disabled until G15. A statement has Entries,
+    Approval, Published versions and History tabs (ADR-011). Approval steps appear on Approvals,
+    in My Work and in the in-app reminders.
+
+**Alternatives not taken.** Shipping ISO titles (licensed). Computing the statement live from
+mappings instead of recording decisions. Re-publishing unchanged content. A shared evidence
+subject type, which would have made statement links grant visibility. Clearing mismatched
+justifications silently. Rebuilding published versions on export.
+
+**Consequence.** A certification audit can be given an approved, numbered version with its
+difference from the last one. Not built: carrying decisions forward to a new framework version,
+statements for other frameworks, review-date reminders, saved views for statements and test
+results per entry. No notifications leave the machine (`NOTIFY_EMAIL_ENABLED` and
+`NOTIFY_TEAMS_ENABLED` stay off) and the server action body limit stays at 2 MB.
