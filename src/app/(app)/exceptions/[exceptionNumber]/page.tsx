@@ -803,7 +803,7 @@ function RelatedTab({ ex, ctx, canLink }: { ex: ExceptionDetail; ctx: RequestCon
                   "—"
                 )}
               </td>
-              <td className="td">{canLink && <ExceptionRiskUnlink exceptionId={ex.id} riskId={l.riskId} riskNumber={l.risk.riskNumber} />}</td>
+              <td className="td">{canLink && l.relationship !== "PROPOSED" && <ExceptionRiskUnlink exceptionId={ex.id} riskId={l.riskId} riskNumber={l.risk.riskNumber} />}</td>
             </tr>
           ))}
         </tbody>

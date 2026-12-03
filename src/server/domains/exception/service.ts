@@ -1950,6 +1950,7 @@ export async function unlinkExceptionRisk(ctx: RequestContext, exceptionId: stri
     ex = await materialize(tx, ctx, ex, now);
     const link = ex.riskLinks.find((l) => l.riskId === input.riskId);
     if (!link) throw notFound("Risk link");
+    if (link.relationship === "PROPOSED") throw workflow("A risk proposed from this exception stays linked to it.");
     await tx.exceptionRiskLink.delete({ where: { id: link.id } });
     await tx.exception.update({ where: { id: ex.id }, data: { rowVersion: { increment: 1 } } });
     await auditLink(tx, ctx, "unlinked", ex, link.risk, link.relationship, input.rationale);
