@@ -156,6 +156,16 @@ performed. A dependency audit runs in CI (see the gaps table).
   in force and to name the decider). A policy acknowledgement is recorded only by the person
   asked, once, while the request is open; outstanding names are shown only to people who manage
   the document.
+- Dashboards and the metric registry (ADR-029) add no permission. Every figure is counted through
+  its register's own query and visibility filter for the caller, after the domain's view
+  permission (`dashboard.view` with `risk.view` scope for the executive dashboard,
+  `exception.view` for the exception overview); a link from a figure opens that same register
+  view, so a figure never counts a record the person could not list. Global filter values are
+  validated (ids as length-limited strings, enumerations, ISO dates with from not after to) and only ever become register filters, which are validated again by the register's schema;
+  the organization always comes from the session. The executive dashboard's hidden-by-access count
+  is taken across the whole organization regardless of filters, so filtering cannot be used to
+  make it disappear. The exception overview does not disclose a hidden count. Reading figures is
+  not audited, as before.
 - Global search (ADR-028) adds no permission. Each record type is searched only for people with
   its view permission and through its own visibility filter (the one its register uses), in the
   caller's organization only. Hidden records are never returned and never counted; candidates are

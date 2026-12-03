@@ -88,6 +88,7 @@ export const riskFilterSchema = z.object({
   categoryId: optionalId,
   ownerId: optionalId,
   businessUnitId: optionalId,
+  legalEntityId: optionalId,
   regionId: optionalId,
   lifecycleStatus: optionalEnum(LifecycleStatus),
   assessmentState: optionalEnum(RiskAssessmentState),

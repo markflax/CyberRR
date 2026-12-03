@@ -36,6 +36,8 @@ const CHIP_LABELS: Record<string, (v: string) => string> = {
   inherentRating: (v) => `Inherent: ${label(v)}`,
   targetRating: (v) => `Target: ${label(v)}`,
   archived: () => "Archived",
+  regionId: () => "",
+  legalEntityId: () => "",
 };
 
 type RiskRow = Awaited<ReturnType<typeof listRisks>>["rows"][number];
@@ -108,8 +110,12 @@ export default async function RiskRegisterPage({ searchParams }: { searchParams:
     const { stage: _a, likelihood: _b, impact: _c, page: _pg, ...rest } = params;
     chips.push({ text: `${label(params.stage)} likelihood ${params.likelihood} × impact ${params.impact}`, remove: `/risks${qs({ ...rest, columns: columnsValue })}` });
   }
+  const named: Record<string, (v: string) => string> = {
+    regionId: (v) => `Geography: ${options.regions.find((r) => r.id === v)?.name ?? "unknown"}`,
+    legalEntityId: (v) => `Legal entity: ${options.legalEntities.find((l) => l.id === v)?.name ?? "unknown"}`,
+  };
   for (const [key, make] of Object.entries(CHIP_LABELS)) {
-    const text = params[key] ? make(params[key]) : "";
+    const text = params[key] ? (named[key] ?? make)(params[key]) : "";
     if (!text) continue;
     const { [key]: _removed, page: _pg, ...rest } = params;
     chips.push({ text, remove: `/risks${qs({ ...rest, columns: columnsValue })}` });

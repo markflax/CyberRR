@@ -41,11 +41,29 @@ export const STATUS_ORDER = [
 /** Filters that have no form control (they arrive from links) and are shown as removable chips. */
 const CHIP_LABELS: Record<string, (v: string) => string> = {
   riskNumber: (v) => `Linked to ${v}`,
-  regionId: () => "Region",
+  regionId: () => "Geography",
+  legalEntityId: () => "Legal entity",
   expiringWithinDays: (v) => `Expiring within ${v} days`,
   mine: () => "Mine",
   overdue: () => "Expired or review overdue",
   reassessment: () => "Linked risk needs reassessment",
+  pending: () => "Awaiting a decision",
+  crownJewel: () => "Crown jewel scope",
+  sox: () => "SOX relevant",
+  likelihood: (v) => `Residual likelihood ${v}`,
+  impact: (v) => `Residual impact ${v}`,
+  createdFrom: (v) => `Requested from ${v}`,
+  createdTo: (v) => `Requested up to ${v}`,
+  effectiveFrom: (v) => `Authorized from ${v}`,
+  effectiveTo: (v) => `Authorized up to ${v}`,
+  approvedFrom: (v) => `Approved from ${v}`,
+  approvedTo: (v) => `Approved up to ${v}`,
+  closedFrom: (v) => `Closed from ${v}`,
+  closedTo: (v) => `Closed up to ${v}`,
+  approved: () => "Approved at least once",
+  everAuthorized: () => "Ever authorized",
+  minRenewals: (v) => `Renewed ${v} or more times`,
+  closure: (v) => (v === "on_time" ? "Closed on time" : v === "late" ? "Closed after expiry" : "Closed after validation"),
 };
 
 type ExceptionRow = Awaited<ReturnType<typeof listExceptions>>["rows"][number];
@@ -154,7 +172,12 @@ export async function ExceptionRegister({
   const chips: FilterChip[] = [];
   for (const [key, make] of Object.entries(CHIP_LABELS)) {
     if (!params[key]) continue;
-    const text = key === "regionId" ? `Region: ${options.regions.find((r) => r.id === params[key])?.name ?? "unknown"}` : make(params[key]);
+    const text =
+      key === "regionId"
+        ? `Geography: ${options.regions.find((r) => r.id === params[key])?.name ?? "unknown"}`
+        : key === "legalEntityId"
+          ? `Legal entity: ${options.legalEntities.find((l) => l.id === params[key])?.name ?? "unknown"}`
+          : make(params[key]);
     const { [key]: _removed, page: _pg, ...rest } = params;
     chips.push({ text, remove: `${basePath}${qs({ ...rest, columns: columnsValue })}` });
   }

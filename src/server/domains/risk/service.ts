@@ -407,6 +407,7 @@ export function riskFilterWhere(f: RiskFilters, now: Date = new Date()): Prisma.
   if (f.categoryId) and.push({ categoryId: f.categoryId });
   if (f.ownerId) and.push({ ownerId: f.ownerId });
   if (f.businessUnitId) and.push({ businessUnitId: f.businessUnitId });
+  if (f.legalEntityId) and.push({ legalEntityId: f.legalEntityId });
   if (f.regionId) and.push({ regionId: f.regionId });
   if (f.lifecycleStatus) and.push({ lifecycleStatus: f.lifecycleStatus });
   if (f.assessmentState) and.push({ assessmentState: f.assessmentState });
