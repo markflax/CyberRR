@@ -639,8 +639,9 @@ assessments, dismissing a finding, comments, global search, and remediation remi
 
 ## Control testing
 
-**Policy and Control Mapping → Control Testing** lists control tests. A control owner or
-compliance manager sets a control's **test plan** from the control's Testing tab (frequency,
+**Policy and Control Mapping → Control Testing** lists control tests. The CISO, a cyber risk
+manager, a compliance manager or internal audit sets a control's **test plan** from the control's
+Testing tab (frequency,
 procedure, population, sampling, design and/or operation, first due date, planned tester). A
 control tester records a test (**Record test**, or from the plan), concludes design and operation
 (Effective, Partially effective, Ineffective, Not tested) and submits it. Someone else with the
