@@ -6,6 +6,7 @@ import type { EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects"
 import { evidenceRecords } from "@/server/domains/evidence/record";
 import { exceptionRecords } from "@/server/domains/exception/record";
 import { assessmentControlRecords } from "@/server/domains/assessment/record";
+import { assessmentRecords } from "@/server/domains/assessmentrecord/record";
 import { controlRecords } from "@/server/domains/control/record";
 import { assetRecords, processRecords } from "@/server/domains/inventory/record";
 import { policyRecords, policyVersionRecords } from "@/server/domains/policy/record";
@@ -30,6 +31,7 @@ const EVIDENCE_SUBJECT_RECORDS = {
   CONTROL: "CONTROL",
   ASSESSMENT_CONTROL: "ASSESSMENT_CONTROL",
   POLICY_VERSION: "POLICY_VERSION",
+  ASSESSMENT: "ASSESSMENT",
 } as const satisfies Record<EvidenceSubjectType, RecordType>;
 
 /** Every evidence subject type, for library queries that span them. */
@@ -48,6 +50,7 @@ const REGISTRY: Registry = {
   POLICY_DOCUMENT: policyRecords,
   POLICY_VERSION: policyVersionRecords,
   EVIDENCE: evidenceRecords,
+  ASSESSMENT: assessmentRecords,
 };
 
 export const recordTypeSchema = z.enum(RECORD_TYPES);

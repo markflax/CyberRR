@@ -76,9 +76,13 @@ test("a read-only user's search shows only records and pages they may see", asyn
   const dialog = page.getByRole("dialog", { name: "Search" });
   const box = dialog.getByRole("combobox", { name: "Search records and pages" });
 
+  // The number's words can match other records the reader may see (the demo assessment
+  // ASM-2026-0002 is "Enterprise cybersecurity…"), so the check is that the risk is not among them.
   await box.fill(riskNumber);
-  await expect(page.getByTestId("search-status")).toHaveText("No records you can see match this search.");
-  await expect(dialog.getByRole("option")).toHaveCount(0);
+  await expect(page.getByTestId("search-status")).toHaveText(/^(No records you can see match this search\.|\d+ records? shown\.)$/);
+  await expect(dialog.getByRole("group", { name: "Risks" })).toHaveCount(0);
+  await expect(dialog.getByRole("option").filter({ hasText: riskNumber })).toHaveCount(0);
+  await expect(dialog.getByRole("option").filter({ hasText: RESTRICTED_TITLE })).toHaveCount(0);
 
   await box.fill(RESTRICTED_TITLE);
   await expect(page.getByTestId("search-status")).toHaveText("No records you can see match this search.");

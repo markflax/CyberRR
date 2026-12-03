@@ -197,6 +197,28 @@ import {
 import { markAllNotificationsRead, markNotificationRead, updateMyNotificationPreferences } from "@/server/domains/notification/service";
 import { decideWorkflowDefinition, proposeWorkflowDefinition } from "@/server/platform/workflow/definitions";
 import { todayUtc } from "@/server/validation";
+import {
+  assignAssessmentWork,
+  cancelAssessment,
+  cancelAssessmentEvidenceRequest,
+  closeAssessment,
+  createAssessment,
+  decideAssessmentStep,
+  delegateAssessmentAssignment,
+  launchAssessment,
+  provideAssessmentEvidence,
+  recordAssessmentRemediation,
+  requestAssessmentEvidence,
+  requestMoreAssessmentEvidence,
+  revokeAssessmentAssignment,
+  saveAssessmentResponse,
+  startAssessmentReview,
+  startReassessment,
+  submitAssessment as submitAssessmentRecord,
+  updateAssessment,
+  updateAssessmentSummary,
+  withdrawAssessment,
+} from "@/server/domains/assessmentrecord/service";
 
 /**
  * Server actions: the only mutation entry points used by the interface.
@@ -1277,5 +1299,89 @@ export async function libraryAction(itemId: string | null, action: "create" | ke
     else await LIBRARY_ACTIONS[action](ctx, itemId ?? "", input);
   });
   if (result.ok) revalidateTemplates();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+// ───────────────────────────── Assessments (G15) ─────────────────────────────
+
+function revalidateAssessments() {
+  revalidatePath("/assessments", "layout");
+  revalidatePath("/controls/assessments");
+  revalidatePath("/approvals");
+  revalidatePath("/my-work");
+}
+
+/** Set up a draft assessment on a published template. Returns its number. */
+export async function createAssessmentAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => createAssessment(ctx, input));
+  if (result.ok) revalidateAssessments();
+  return result.ok ? { ok: true as const, data: { assessmentNumber: result.data.assessmentNumber } } : result;
+}
+
+type ById = (ctx: RequestContext, assessmentId: string, input: unknown) => Promise<unknown>;
+const ASSESSMENT_ACTIONS: Record<string, ById> = {
+  update: (ctx, id, input) => updateAssessment(ctx, id, input),
+  summary: (ctx, id, input) => updateAssessmentSummary(ctx, id, input),
+  launch: (ctx, id, input) => launchAssessment(ctx, id, input),
+  assign: (ctx, id, input) => assignAssessmentWork(ctx, id, input),
+  requestEvidence: (ctx, id, input) => requestAssessmentEvidence(ctx, id, input),
+  submit: (ctx, id, input) => submitAssessmentRecord(ctx, id, input),
+  startReview: (ctx, id, input) => startAssessmentReview(ctx, id, input),
+  withdraw: (ctx, id, input) => withdrawAssessment(ctx, id, input),
+  remediation: (ctx, id, input) => recordAssessmentRemediation(ctx, id, input),
+  close: (ctx, id, input) => closeAssessment(ctx, id, input),
+  cancel: (ctx, id, input) => cancelAssessment(ctx, id, input),
+};
+
+/** One change to an assessment. The service authorizes, validates, checks the row version and audits. */
+export async function assessmentAction(assessmentId: string, action: string, input: Record<string, unknown>) {
+  if (!Object.hasOwn(ASSESSMENT_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const fn = ASSESSMENT_ACTIONS[action];
+  if (!fn) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run(async (ctx) => {
+    await fn(ctx, assessmentId, input);
+  });
+  if (result.ok) revalidateAssessments();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+/** Start the reassessment of a closed assessment. Returns the new assessment's number. */
+export async function startReassessmentAction(assessmentId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => startReassessment(ctx, assessmentId, input));
+  if (result.ok) revalidateAssessments();
+  return result.ok ? { ok: true as const, data: { assessmentNumber: result.data.assessmentNumber } } : result;
+}
+
+/** Revoke or delegate an assignment, or answer or cancel an evidence request. */
+export async function assessmentItemAction(action: "revoke" | "delegate" | "provide" | "cancelRequest", input: Record<string, unknown>) {
+  const ITEM_ACTIONS = { revoke: revokeAssessmentAssignment, delegate: delegateAssessmentAssignment, provide: provideAssessmentEvidence, cancelRequest: cancelAssessmentEvidenceRequest } as const;
+  if (!Object.hasOwn(ITEM_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run(async (ctx) => {
+    await ITEM_ACTIONS[action](ctx, input);
+  });
+  if (result.ok) revalidateAssessments();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+/**
+ * Autosave of one answer. Returns the answer's new row version and the assessment's status. Pages
+ * are not revalidated on each save; the questionnaire refreshes when the status changes.
+ */
+export async function saveAssessmentResponseAction(assessmentId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => saveAssessmentResponse(ctx, assessmentId, input));
+  return result.ok ? { ok: true as const, data: { questionKey: result.data.questionKey, rowVersion: result.data.rowVersion, answeredAt: result.data.answeredAt.toISOString(), status: result.data.status } } : result;
+}
+
+/** One review or approval decision, bound to the record version and hash the reviewer was shown. */
+export async function decideAssessmentStepAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => decideAssessmentStep(ctx, input));
+  if (result.ok) revalidateAssessments();
+  return result.ok ? { ok: true as const, data: { outcome: result.data.outcome } } : result;
+}
+
+/** Return the submission on a pending step and open evidence requests for the people answering. */
+export async function requestMoreAssessmentEvidenceAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => requestMoreAssessmentEvidence(ctx, input));
+  if (result.ok) revalidateAssessments();
   return result.ok ? { ok: true as const, data: undefined } : result;
 }

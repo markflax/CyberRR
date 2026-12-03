@@ -30,7 +30,8 @@ export type WorkflowSubject =
   | { type: "POLICY_VERSION"; policyVersionId: string }
   | { type: "CONTROL_MAPPING"; mappingId: string }
   | { type: "STATEMENT_OF_APPLICABILITY"; soaId: string }
-  | { type: "TEMPLATE_VERSION"; templateVersionId: string };
+  | { type: "TEMPLATE_VERSION"; templateVersionId: string }
+  | { type: "ASSESSMENT"; assessmentId: string };
 
 function subjectWhere(subject: WorkflowSubject) {
   switch (subject.type) {
@@ -42,14 +43,17 @@ function subjectWhere(subject: WorkflowSubject) {
       return { subjectType: subject.type, soaId: subject.soaId } as const;
     case "TEMPLATE_VERSION":
       return { subjectType: subject.type, templateVersionId: subject.templateVersionId } as const;
+    case "ASSESSMENT":
+      return { subjectType: subject.type, assessmentId: subject.assessmentId } as const;
   }
 }
 
-function runSubject(run: { subjectType: WorkflowRecordType; policyVersionId: string | null; mappingId: string | null; soaId: string | null; templateVersionId: string | null }): WorkflowSubject {
+function runSubject(run: { subjectType: WorkflowRecordType; policyVersionId: string | null; mappingId: string | null; soaId: string | null; templateVersionId: string | null; assessmentId: string | null }): WorkflowSubject {
   if (run.subjectType === "POLICY_VERSION" && run.policyVersionId) return { type: "POLICY_VERSION", policyVersionId: run.policyVersionId };
   if (run.subjectType === "CONTROL_MAPPING" && run.mappingId) return { type: "CONTROL_MAPPING", mappingId: run.mappingId };
   if (run.subjectType === "STATEMENT_OF_APPLICABILITY" && run.soaId) return { type: "STATEMENT_OF_APPLICABILITY", soaId: run.soaId };
   if (run.subjectType === "TEMPLATE_VERSION" && run.templateVersionId) return { type: "TEMPLATE_VERSION", templateVersionId: run.templateVersionId };
+  if (run.subjectType === "ASSESSMENT" && run.assessmentId) return { type: "ASSESSMENT", assessmentId: run.assessmentId };
   throw new Error("Workflow run without a subject.");
 }
 
@@ -223,6 +227,7 @@ export async function decideStep(tx: Tx, ctx: RequestContext, input: DecideStepI
           mappingId: true,
           soaId: true,
           templateVersionId: true,
+          assessmentId: true,
           submittedById: true,
           excludedPartyIds: true,
           decisions: { select: { decidedById: true, onBehalfOfId: true } },

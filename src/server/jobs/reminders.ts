@@ -7,6 +7,7 @@ import { listMyMappingApprovals } from "@/server/domains/framework/mapping";
 import { listMyAcknowledgements, listMyPolicyApprovals, listMyPolicyReviews } from "@/server/domains/policy/service";
 import { listMySoaApprovals } from "@/server/domains/soa/service";
 import { listMyTemplateApprovals } from "@/server/domains/assessmenttemplate/service";
+import { listMyAssessmentApprovals } from "@/server/domains/assessmentrecord/service";
 import { todayUtc } from "@/server/validation";
 
 /** How many pending risk approvals the reminder scan reads per person; the oldest come first. */
@@ -21,13 +22,14 @@ const day = (d: Date) => todayUtc(d);
  */
 export async function collectWorkItems(ctx: RequestContext, now: Date): Promise<WorkItem[]> {
   const today = todayUtc(now);
-  const [riskApprovals, exceptionSteps, policySteps, mappingSteps, soaSteps, templateSteps, deadlines, evidence, reviews, acknowledgements] = await Promise.all([
+  const [riskApprovals, exceptionSteps, policySteps, mappingSteps, soaSteps, templateSteps, assessmentSteps, deadlines, evidence, reviews, acknowledgements] = await Promise.all([
     can(ctx, "risk.view") ? listMyApprovals(ctx, RISK_APPROVAL_SCAN) : Promise.resolve(null),
     listMyExceptionApprovalSteps(ctx),
     listMyPolicyApprovals(ctx, now),
     listMyMappingApprovals(ctx, now),
     listMySoaApprovals(ctx, now),
     listMyTemplateApprovals(ctx, now),
+    listMyAssessmentApprovals(ctx, now),
     listMyExceptionDeadlines(ctx, now),
     listMyEvidenceDeadlines(ctx, now),
     listMyPolicyReviews(ctx, now),
@@ -60,6 +62,12 @@ export async function collectWorkItems(ctx: RequestContext, now: Date): Promise<
   }
   for (const s of templateSteps) {
     const base = { subjectType: "ApprovalStep", subjectId: s.stepId, reference: `${s.templateNumber} ${s.title}`, href: `/assessments/templates/${s.templateNumber}?tab=approval`, detail: `${s.step}.` };
+    if (!s.escalated) items.push({ ...base, rule: "approval.waiting", dueOn: null, phase: "WAITING" });
+    if (s.overdue && s.slaDueAt) items.push({ ...base, rule: "approval.overdue", dueOn: day(s.slaDueAt), phase: "OVERDUE" });
+  }
+
+  for (const s of assessmentSteps) {
+    const base = { subjectType: "ApprovalStep", subjectId: s.stepId, reference: `${s.assessmentNumber} ${s.title}`, href: `/assessments/${s.assessmentNumber}?tab=review`, detail: `${s.step}.` };
     if (!s.escalated) items.push({ ...base, rule: "approval.waiting", dueOn: null, phase: "WAITING" });
     if (s.overdue && s.slaDueAt) items.push({ ...base, rule: "approval.overdue", dueOn: day(s.slaDueAt), phase: "OVERDUE" });
   }

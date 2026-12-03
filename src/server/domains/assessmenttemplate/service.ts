@@ -1,5 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
-import type { RoleKey, TemplateVersionStatus } from "@/generated/prisma/enums";
+import type { AssessmentType, RoleKey, TemplateStatus, TemplateVersionStatus } from "@/generated/prisma/enums";
 import { roleLabel } from "@/lib/roles";
 import { conditionProblems, conditionReferences, dependencyCycles, evaluateTemplate, scoringProblems, type Condition } from "@/lib/template-logic";
 import { recordAudit } from "@/server/audit/audit";
@@ -26,9 +26,11 @@ import {
   orderedDraft,
   publicationIssues,
   showsStarterLabel,
+  TEMPLATE_CONTENT_FORMAT,
   templateContent,
   type DraftQuestion,
   type DraftVersion,
+  type TemplateContent,
 } from "./rules";
 import {
   archiveSchema,
@@ -1544,4 +1546,59 @@ export async function listMyTemplateApprovals(ctx: RequestContext, now: Date = n
       },
     ];
   });
+}
+
+// ───────────────────────────── For assessments (G15) ─────────────────────────────
+
+export interface PublishedTemplateVersion {
+  id: string;
+  version: number;
+  contentSha256: string;
+  template: { id: string; templateNumber: string; name: string; assessmentType: AssessmentType; status: TemplateStatus };
+  content: TemplateContent;
+}
+
+const PUBLISHED_SELECT = {
+  id: true,
+  version: true,
+  status: true,
+  contentSha256: true,
+  template: { select: { id: true, templateNumber: true, name: true, assessmentType: true, status: true } },
+  publishedRecordVersion: { select: { content: true } },
+} as const satisfies Prisma.TemplateVersionSelect;
+
+function publishedView(v: Prisma.TemplateVersionGetPayload<{ select: typeof PUBLISHED_SELECT }>): PublishedTemplateVersion | null {
+  const content = v.publishedRecordVersion?.content as unknown as TemplateContent | undefined;
+  if (!content || content.format !== TEMPLATE_CONTENT_FORMAT || !v.contentSha256) return null;
+  return { id: v.id, version: v.version, contentSha256: v.contentSha256, template: v.template, content };
+}
+
+/**
+ * The content a published or superseded version was approved as, for the assessment domain. The
+ * caller authorizes its own record; this reads only the organization's template content, which
+ * every internal role may read.
+ */
+export async function publishedTemplateVersion(db: Db | Tx, organizationId: string, versionId: string): Promise<PublishedTemplateVersion | null> {
+  if (!idSchema.safeParse(versionId).success) return null;
+  const v = await db.templateVersion.findFirst({
+    where: { id: versionId, organizationId, status: { in: ["PUBLISHED", "SUPERSEDED"] } },
+    select: PUBLISHED_SELECT,
+  });
+  return v ? publishedView(v) : null;
+}
+
+/** The published version of every active template, for starting an assessment on one. */
+export async function listPublishedTemplateVersions(db: Db | Tx, organizationId: string): Promise<PublishedTemplateVersion[]> {
+  const rows = await db.templateVersion.findMany({
+    where: { organizationId, status: "PUBLISHED", template: { status: "ACTIVE" } },
+    orderBy: [{ template: { name: "asc" } }],
+    select: PUBLISHED_SELECT,
+  });
+  return rows.flatMap((v) => publishedView(v) ?? []);
+}
+
+/** The published version of a template, by its number, for a reassessment on the latest version. */
+export async function currentPublishedVersionOf(db: Db | Tx, organizationId: string, templateId: string): Promise<PublishedTemplateVersion | null> {
+  const v = await db.templateVersion.findFirst({ where: { organizationId, templateId, status: "PUBLISHED", template: { status: "ACTIVE" } }, select: PUBLISHED_SELECT });
+  return v ? publishedView(v) : null;
 }

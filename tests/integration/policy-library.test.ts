@@ -126,9 +126,10 @@ beforeAll(async () => {
 describe("default approval workflow", () => {
   it("is installed, active and unattributed, for a new organization", async () => {
     // Each workflow record type has its own default: since G10 the control mapping one as well, and
-    // since G13 the Statement of Applicability one, and since G14 the template version one.
+    // since G13 the Statement of Applicability one, since G14 the template version one, and since
+    // G15 the assessment one.
     const all = await listWorkflowDefinitions(ciso);
-    expect(all.map((r) => r.recordType).sort()).toEqual(["CONTROL_MAPPING", "POLICY_VERSION", "STATEMENT_OF_APPLICABILITY", "TEMPLATE_VERSION"]);
+    expect(all.map((r) => r.recordType).sort()).toEqual(["ASSESSMENT", "CONTROL_MAPPING", "POLICY_VERSION", "STATEMENT_OF_APPLICABILITY", "TEMPLATE_VERSION"]);
     const rows = all.filter((r) => r.recordType === "POLICY_VERSION");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ recordType: "POLICY_VERSION", version: 1, status: "ACTIVE", createdById: null, definitionSha256: contentSha256(DEFAULT_POLICY_WORKFLOW) });

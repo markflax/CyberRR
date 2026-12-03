@@ -317,9 +317,9 @@ describe("Statement of Applicability navigation", () => {
   const blade = NAVIGATION.find((g) => g.label === "Policy and Control Mapping")?.items[0] as NavItem & { children: NavItem[] };
   const child = (href: string) => blade.children.find((c) => c.href === href);
 
-  it("enables the Statement of Applicability tab behind soa.view and leaves Control Assessments disabled", () => {
+  it("enables the Statement of Applicability tab behind soa.view, and Control Assessments behind assessment.view (G15)", () => {
     expect(child("/soa")).toMatchObject({ enabled: true, permission: "soa.view" });
-    expect(child("/controls/assessments")?.enabled).toBe(false);
+    expect(child("/controls/assessments")).toMatchObject({ enabled: true, permission: "assessment.view" });
     expect([blade.permission].flat()).toContain("soa.view");
   });
 });

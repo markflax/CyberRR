@@ -22,7 +22,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   const work = await getMyWork(ctx);
   const ws = work.risk;
   const today = isoDay(todayUtc(work.generatedAt));
-  const toDecideCount = (ws?.approvals.toDecide.total ?? 0) + work.approvals.exceptions.length + work.approvals.policies.filter((p) => !p.escalated).length + work.approvals.mappings.filter((m) => !m.escalated).length + work.approvals.soas.filter((m) => !m.escalated).length + work.approvals.templates.filter((m) => !m.escalated).length;
+  const toDecideCount = (ws?.approvals.toDecide.total ?? 0) + work.approvals.exceptions.length + work.approvals.policies.filter((p) => !p.escalated).length + work.approvals.mappings.filter((m) => !m.escalated).length + work.approvals.soas.filter((m) => !m.escalated).length + work.approvals.templates.filter((m) => !m.escalated).length + work.approvals.assessments.filter((m) => !m.escalated).length;
 
   return (
     <>
@@ -245,8 +245,97 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
                 </Table>
               </section>
             )}
+            {work.approvals.assessments.length > 0 && (
+              <section data-testid="assessment-step-approvals" aria-labelledby="assessment-approvals-h">
+                <h3 id="assessment-approvals-h" className="px-3 pb-1 text-xs font-semibold uppercase text-muted">
+                  Assessment review steps waiting for my decision or escalated to me
+                </h3>
+                <Table headers={["Assessment", "Step", "Submitted by", "Target", "Status"]}>
+                  {work.approvals.assessments.map((m) => (
+                    <tr key={m.stepId} data-assessment-approval={m.assessmentNumber} className="hover:bg-surface-2">
+                      <td className="td min-w-64">
+                        <Link className="link font-mono text-xs" href={`/assessments/${m.assessmentNumber}?tab=review`}>{m.assessmentNumber}</Link> {m.title}
+                      </td>
+                      <td className="td">
+                        {m.step} <span className="text-muted">({m.stage})</span>
+                      </td>
+                      <td className="td">{m.submittedBy}</td>
+                      <td className="td whitespace-nowrap">
+                        {m.slaDueAt ? fmtDate(m.slaDueAt) : <span className="text-muted">No target</span>}
+                        {m.overdue && <Badge className={`ml-1 ${RATING_CLASS.CRITICAL}`}>Overdue</Badge>}
+                      </td>
+                      <td className="td">
+                        {m.escalated ? <span className="text-muted">Escalated to you for follow-up{m.blocker ? `: ${m.blocker}` : ""}</span> : <span>For your decision</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </Table>
+              </section>
+            )}
           </div>
         </Panel>
+
+        {work.assessments && (
+          <Panel
+            title="Assessments to answer or review"
+            actions={
+              <span className="text-muted">
+                {work.assessments.toAnswer.length} to answer · {work.assessments.requests.length} evidence requests · {work.assessments.reviewing.length} to review
+              </span>
+            }
+          >
+            <div className="space-y-4 py-2" data-testid="my-assessments">
+              {work.assessments.toAnswer.length === 0 && work.assessments.requests.length === 0 && work.assessments.reviewing.length === 0 && (
+                <p className="px-3 text-muted">No assessment is waiting for you.</p>
+              )}
+              {work.assessments.toAnswer.length > 0 && (
+                <Table headers={["Assessment", "Questions I answer, unanswered", "Due", ""]}>
+                  {work.assessments.toAnswer.map((a) => (
+                    <tr key={a.assessmentNumber} data-my-assessment={a.assessmentNumber} className="hover:bg-surface-2">
+                      <td className="td min-w-64">
+                        <Link className="link font-mono text-xs" href={`/assessments/${a.assessmentNumber}?tab=questionnaire`}>{a.assessmentNumber}</Link> {a.title}
+                        {a.lead && <span className="ml-1 text-muted">(lead assessor)</span>}
+                      </td>
+                      <td className="td tabular-nums">{a.unanswered}</td>
+                      <td className="td whitespace-nowrap">
+                        {a.dueDate ? fmtDate(a.dueDate) : <span className="text-muted">No date</span>}
+                        {a.overdue && <Badge className={`ml-1 ${RATING_CLASS.CRITICAL}`}>Overdue</Badge>}
+                      </td>
+                      <td className="td">{a.canSubmit ? "Submit when complete" : <span className="text-muted">Answer</span>}</td>
+                    </tr>
+                  ))}
+                </Table>
+              )}
+              {work.assessments.requests.length > 0 && (
+                <Table headers={["Evidence requested", "Assessment", "Question", "Due"]}>
+                  {work.assessments.requests.map((r) => (
+                    <tr key={r.id} className="hover:bg-surface-2">
+                      <td className="td min-w-64">{r.description}</td>
+                      <td className="td">
+                        <Link className="link font-mono text-xs" href={`/assessments/${r.assessmentNumber}?tab=evidence`}>{r.assessmentNumber}</Link>
+                      </td>
+                      <td className="td font-mono text-xs">{r.questionKey ?? "Whole assessment"}</td>
+                      <td className="td whitespace-nowrap">{r.dueOn ? fmtDate(r.dueOn) : <span className="text-muted">No date</span>}</td>
+                    </tr>
+                  ))}
+                </Table>
+              )}
+              {work.assessments.reviewing.length > 0 && (
+                <Table headers={["In review, I am a named reviewer", "Status", "Submitted"]}>
+                  {work.assessments.reviewing.map((r) => (
+                    <tr key={r.id} className="hover:bg-surface-2">
+                      <td className="td min-w-64">
+                        <Link className="link font-mono text-xs" href={`/assessments/${r.assessmentNumber}?tab=review`}>{r.assessmentNumber}</Link> {r.title}
+                      </td>
+                      <td className="td">{label(r.status)}</td>
+                      <td className="td">{r.submittedAt ? fmtDate(r.submittedAt) : "—"}</td>
+                    </tr>
+                  ))}
+                </Table>
+              )}
+            </div>
+          </Panel>
+        )}
 
         <Panel title="Policy acknowledgements" actions={<span className="text-muted">{work.acknowledgements.length} requested</span>}>
           <div id="acknowledgements" data-testid="my-acknowledgements">

@@ -10,7 +10,7 @@ import type { SearchQuery } from "@/server/platform/search/query";
  * later approvals, notifications, search and My Work) can point at is a `RecordType`, and each type
  * has exactly one adapter supplied by the domain that owns the table.
  */
-export const RECORD_TYPES = ["RISK", "EXCEPTION", "ASSET", "BUSINESS_PROCESS", "CONTROL", "ASSESSMENT_CONTROL", "POLICY_DOCUMENT", "POLICY_VERSION", "EVIDENCE"] as const;
+export const RECORD_TYPES = ["RISK", "EXCEPTION", "ASSET", "BUSINESS_PROCESS", "CONTROL", "ASSESSMENT_CONTROL", "POLICY_DOCUMENT", "POLICY_VERSION", "EVIDENCE", "ASSESSMENT"] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];
 
 export interface RecordRef {
@@ -51,7 +51,7 @@ export interface RecordHandle extends RecordSummary {
 }
 
 /** The comment arc column for a record type: exactly one is set on each comment. */
-export type CommentArc = Pick<Prisma.CommentUncheckedCreateInput, "exceptionId" | "riskId" | "assetId" | "businessProcessId">;
+export type CommentArc = Pick<Prisma.CommentUncheckedCreateInput, "exceptionId" | "riskId" | "assetId" | "businessProcessId" | "assessmentId">;
 
 /** The Prisma filter type of each record type's own table. A record type without one is a type error. */
 export interface RecordWhere {
@@ -64,6 +64,7 @@ export interface RecordWhere {
   POLICY_DOCUMENT: Prisma.PolicyDocumentWhereInput;
   POLICY_VERSION: Prisma.PolicyVersionWhereInput;
   EVIDENCE: Prisma.EvidenceWhereInput;
+  ASSESSMENT: Prisma.AssessmentWhereInput;
 }
 
 /**

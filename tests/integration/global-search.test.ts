@@ -235,6 +235,7 @@ describe("the search vectors in the database", () => {
         expect(found.rows).toEqual([{ id: r.id }]);
         const indexes = await client.query(`SELECT indexname FROM pg_indexes WHERE indexname LIKE '%_searchVector_idx' ORDER BY indexname`);
         expect(indexes.rows.map((i) => i.indexname)).toEqual([
+          "Assessment_searchVector_idx",
           "Asset_searchVector_idx",
           "BusinessProcess_searchVector_idx",
           "Control_searchVector_idx",

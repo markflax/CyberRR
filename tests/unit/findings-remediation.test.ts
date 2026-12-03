@@ -49,7 +49,7 @@ const facts = (overrides: Partial<RemediationActionFacts> = {}): RemediationActi
 });
 
 describe("findings permissions", () => {
-  it("adds six permissions, 68 in total then 76 since G12 and G13 added four permissions each and 79 since G14 added three", () => {
+  it("adds six permissions, 68 in total then 76 since G12 and G13 added four permissions each 79 since G14 added three and 84 since G15 added five", () => {
     expect(PERMISSIONS.filter((p) => p.startsWith("finding.") || p.startsWith("remediation."))).toEqual([
       "finding.view",
       "finding.create",
@@ -58,7 +58,7 @@ describe("findings permissions", () => {
       "remediation.manage",
       "remediation.validate",
     ]);
-    expect(PERMISSIONS).toHaveLength(79);
+    expect(PERMISSIONS).toHaveLength(84);
   });
 
   it("gives management and validation to the remediation leads only", () => {

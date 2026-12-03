@@ -537,6 +537,78 @@ export function findingVisibilityWhere(ctx: RequestContext): Prisma.FindingWhere
   };
 }
 
+// ───────────────────────────── Assessment records ─────────────────────────────
+
+/** The fields of an assessment that authorization decisions depend on. */
+export interface AssessmentAccessFields extends ScopeDimensions {
+  organizationId: string;
+  classification: Classification;
+  ownerId: string;
+  assessorId: string | null;
+  createdById: string;
+  reviewers: readonly { userId: string }[];
+  assignments: readonly { assigneeId: string }[];
+}
+
+export const ASSESSMENT_ACCESS_SELECT = {
+  ...SCOPE_SELECT,
+  organizationId: true,
+  classification: true,
+  ownerId: true,
+  assessorId: true,
+  createdById: true,
+  reviewers: { select: { userId: true } },
+  assignments: { select: { assigneeId: true } },
+} as const;
+
+/** The owner, lead assessor, creator, reviewers and everyone ever assigned to an assessment are its parties. */
+export function isAssessmentParty(ctx: Pick<RequestContext, "userId">, a: Pick<AssessmentAccessFields, "ownerId" | "assessorId" | "createdById" | "reviewers" | "assignments">): boolean {
+  return (
+    a.ownerId === ctx.userId ||
+    a.assessorId === ctx.userId ||
+    a.createdById === ctx.userId ||
+    a.reviewers.some((r) => r.userId === ctx.userId) ||
+    a.assignments.some((x) => x.assigneeId === ctx.userId)
+  );
+}
+
+/** Same rule as risks: organization, `assessment.view`, then named party or clearance and scope. */
+export function canViewAssessment(ctx: RequestContext, a: AssessmentAccessFields): boolean {
+  if (a.organizationId !== ctx.organizationId) return false;
+  if (!can(ctx, "assessment.view")) return false;
+  if (isAssessmentParty(ctx, a)) return true;
+  return visibleClassifications(ctx.roles).includes(a.classification) && recordInScope(ctx.scope, a);
+}
+
+export function canOnAssessment(ctx: RequestContext, permission: Permission, a: AssessmentAccessFields): boolean {
+  if (!canViewAssessment(ctx, a)) return false;
+  const scope = grantScope(ctx.roles, permission);
+  return scope === "any" || (scope === "party" && isAssessmentParty(ctx, a));
+}
+
+/** An assessment the caller cannot see is reported as not found. */
+export function requireOnAssessment<T extends AssessmentAccessFields>(ctx: RequestContext, permission: Permission, a: T | null): asserts a is T {
+  if (!a || !canViewAssessment(ctx, a)) throw notFound("Assessment");
+  if (!canOnAssessment(ctx, permission, a)) throw forbidden();
+}
+
+/** Prisma filter equivalent of canViewAssessment. */
+export function assessmentVisibilityWhere(ctx: RequestContext): Prisma.AssessmentWhereInput {
+  if (!can(ctx, "assessment.view")) return { id: "__none__" };
+  const cleared: Prisma.AssessmentWhereInput = { classification: { in: visibleClassifications(ctx.roles) } };
+  return {
+    organizationId: ctx.organizationId,
+    OR: [
+      ctx.scope ? { AND: [cleared, scopeWhere(ctx.scope)] } : cleared,
+      { ownerId: ctx.userId },
+      { assessorId: ctx.userId },
+      { createdById: ctx.userId },
+      { reviewers: { some: { userId: ctx.userId } } },
+      { assignments: { some: { assigneeId: ctx.userId } } },
+    ],
+  };
+}
+
 // ───────────────────────────── Remediation actions ─────────────────────────────
 
 /**

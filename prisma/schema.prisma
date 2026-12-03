@@ -281,6 +281,7 @@ enum CounterKind {
   REMEDIATION
   CONTROL_TEST
   TEMPLATE
+  ASSESSMENT
 }
 
 /// What kind of thing an inventory asset is. Applications are assets of kind APPLICATION.
@@ -427,6 +428,14 @@ model Organization {
   findingRules             FindingRule[]
   questionControlMappings  QuestionControlMapping[]
   questionLibraryItems     QuestionLibraryItem[]
+  assessmentRecords        Assessment[]
+  assessmentReviewers      AssessmentReviewer[]
+  assessmentAssets         AssessmentAsset[]
+  assessmentProcesses      AssessmentProcess[]
+  assessmentFrameworks     AssessmentFramework[]
+  assessmentAssignments    AssessmentAssignment[]
+  assessmentResponses      AssessmentResponse[]
+  assessmentEvidenceRequests AssessmentEvidenceRequest[]
 }
 
 model LegalEntity {
@@ -444,6 +453,8 @@ model LegalEntity {
   businessProcesses BusinessProcess[]
   controlScopes     ControlApplicability[]
   findings          Finding[]
+
+  assessmentRecords Assessment[]
 
   @@unique([organizationId, name])
 }
@@ -463,6 +474,8 @@ model Region {
   policyVersions    PolicyVersionRegion[]
   controlScopes     ControlApplicability[]
   findings          Finding[]
+
+  assessmentRecords Assessment[]
 
   @@unique([organizationId, name])
 }
@@ -485,6 +498,8 @@ model BusinessUnit {
   policyVersions    PolicyVersionBusinessUnit[]
   controlScopes     ControlApplicability[]
   findings          Finding[]
+
+  assessmentRecords Assessment[]
 
   @@unique([organizationId, name])
 }
@@ -647,6 +662,22 @@ model User {
   templateVersionsPublished   TemplateVersion[]               @relation("TemplateVersionPublishedBy")
   libraryItemsCreated         QuestionLibraryItem[]           @relation("LibraryItemCreatedBy")
   libraryItemsRetired         QuestionLibraryItem[]           @relation("LibraryItemRetiredBy")
+  assessmentsOwned            Assessment[]                    @relation("AssessmentRecordOwner")
+  assessmentsLed              Assessment[]                    @relation("AssessmentRecordAssessor")
+  assessmentsCreated          Assessment[]                    @relation("AssessmentRecordCreatedBy")
+  assessmentsLaunched         Assessment[]                    @relation("AssessmentRecordLaunchedBy")
+  assessmentsApproved         Assessment[]                    @relation("AssessmentRecordApprovedBy")
+  assessmentsRemediation      Assessment[]                    @relation("AssessmentRecordRemediationBy")
+  assessmentsClosed           Assessment[]                    @relation("AssessmentRecordClosedBy")
+  assessmentsCancelled        Assessment[]                    @relation("AssessmentRecordCancelledBy")
+  assessmentReviews           AssessmentReviewer[]            @relation("AssessmentReviewerUser")
+  assessmentAssignments       AssessmentAssignment[]          @relation("AssessmentAssignee")
+  assessmentAssignmentsMade   AssessmentAssignment[]          @relation("AssessmentAssignedBy")
+  assessmentAssignmentsEnded  AssessmentAssignment[]          @relation("AssessmentAssignmentEndedBy")
+  assessmentResponses         AssessmentResponse[]            @relation("AssessmentResponseAnsweredBy")
+  assessmentRequestsMade      AssessmentEvidenceRequest[]     @relation("AssessmentRequestRequestedBy")
+  assessmentRequestsProvided  AssessmentEvidenceRequest[]     @relation("AssessmentRequestProvidedBy")
+  assessmentRequestsCancelled AssessmentEvidenceRequest[]     @relation("AssessmentRequestCancelledBy")
 
   @@index([organizationId, isActive])
 }
@@ -753,6 +784,8 @@ model Asset {
   /// application. The default repeats the generation expression only so that schema diffs match.
   searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"assetNumber\", ''::text) || ' '::text) || COALESCE(name, ''::text)), COALESCE(description, ''::text))"))
 
+  assessmentLinks AssessmentAsset[]
+
   @@unique([organizationId, assetNumber])
   @@index([organizationId, status, kind])
   @@index([organizationId, businessUnitId])
@@ -814,6 +847,8 @@ model BusinessProcess {
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
   searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"processNumber\", ''::text) || ' '::text) || COALESCE(name, ''::text)), COALESCE(description, ''::text))"))
+
+  assessmentLinks AssessmentProcess[]
 
   @@unique([organizationId, processNumber])
   @@index([organizationId, status, criticality])
@@ -954,6 +989,8 @@ model ScoringModelVersion {
   assessments          RiskAssessment[]
   exceptionAssessments ExceptionRiskAssessment[]
   riskAcceptances      RiskAcceptanceRecord[]
+
+  assessmentRecords Assessment[]
 
   @@unique([scoringModelId, version])
   @@index([organizationId, isActive])
@@ -2074,6 +2111,7 @@ enum EvidenceSubjectType {
   CONTROL
   ASSESSMENT_CONTROL
   POLICY_VERSION
+  ASSESSMENT
 }
 
 /// What an evidence item is. Catalog field; null on documents recorded before it existed.
@@ -2208,6 +2246,8 @@ model Evidence {
   /// application. The default repeats the generation expression only so that schema diffs match.
   searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"evidenceNumber\", ''::text) || ' '::text) || COALESCE(title, ''::text)), ((COALESCE(description, ''::text) || ' '::text) || COALESCE(\"sourceSystem\", ''::text)))"))
 
+  assessmentRequests AssessmentEvidenceRequest[]
+
   @@unique([organizationId, evidenceNumber])
   @@index([organizationId])
   @@index([searchVector], type: Gin)
@@ -2282,6 +2322,8 @@ model EvidenceLink {
   assessmentControl   AssessmentControl?  @relation(fields: [assessmentControlId], references: [id], onDelete: Restrict)
   policyVersionId     String?
   policyVersion       PolicyVersion?      @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
+  assessmentId        String?
+  assessment          Assessment?         @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
   role                String
   required            Boolean             @default(false)
   /// The version number of the record when the document was linked, where the record is versioned.
@@ -2294,15 +2336,17 @@ model EvidenceLink {
   @@unique([evidenceId, controlId])
   @@unique([evidenceId, assessmentControlId])
   @@unique([evidenceId, policyVersionId])
+  @@unique([evidenceId, assessmentId])
   @@index([exceptionId])
   @@index([controlId])
   @@index([assessmentControlId])
   @@index([policyVersionId])
+  @@index([assessmentId])
   @@index([organizationId])
 }
 
 /// Append-only discussion shared by every kind of record. The subject is an exclusive arc: exactly
-/// one of the subject columns (exceptionId, riskId, assetId, businessProcessId) is set. A
+/// one of the subject columns (exceptionId, riskId, assetId, businessProcessId, assessmentId) is set. A
 /// correction is a new comment that points at the one it corrects, which must belong to the same record.
 model Comment {
   id                String           @id @default(cuid())
@@ -2316,6 +2360,8 @@ model Comment {
   asset             Asset?           @relation(fields: [assetId], references: [id])
   businessProcessId String?
   businessProcess   BusinessProcess? @relation(fields: [businessProcessId], references: [id])
+  assessmentId      String?
+  assessment        Assessment?      @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
   correctsId        String?
   corrects          Comment?         @relation("CommentCorrections", fields: [correctsId], references: [id])
   corrections       Comment[]        @relation("CommentCorrections")
@@ -2328,6 +2374,7 @@ model Comment {
   @@index([riskId, createdAt])
   @@index([assetId, createdAt])
   @@index([businessProcessId, createdAt])
+  @@index([assessmentId, createdAt])
 }
 
 /// Traceability between an exception and the risk scenarios it relates to. Exceptions never
@@ -2616,6 +2663,7 @@ enum WorkflowRecordType {
   CONTROL_MAPPING
   STATEMENT_OF_APPLICABILITY
   TEMPLATE_VERSION
+  ASSESSMENT
 }
 
 enum WorkflowInstanceStatus {
@@ -2686,6 +2734,8 @@ model RecordVersion {
   soa             StatementOfApplicability?  @relation("SoaRecordVersions", fields: [soaId], references: [id], onDelete: Restrict)
   templateVersionId String?
   templateVersion   TemplateVersion?         @relation("TemplateRecordVersions", fields: [templateVersionId], references: [id], onDelete: Restrict)
+  assessmentId      String?
+  assessment        Assessment?              @relation("AssessmentRecordVersions", fields: [assessmentId], references: [id], onDelete: Restrict)
   version         Int
   /// SUBMISSION or RESUBMISSION.
   reason          String
@@ -2699,6 +2749,7 @@ model RecordVersion {
   approvedForMapping ControlRequirementMapping? @relation("MappingApprovedRecordVersion")
   soaPublication     SoaPublication?
   publishedTemplate  TemplateVersion?           @relation("TemplatePublishedRecordVersion")
+  approvedAssessment Assessment?                @relation("AssessmentApprovedRecordVersion")
   instances          WorkflowInstance[]
   steps              ApprovalStep[]
   decisions          ApprovalDecision[]
@@ -2707,6 +2758,7 @@ model RecordVersion {
   @@unique([mappingId, version])
   @@unique([soaId, version])
   @@unique([templateVersionId, version])
+  @@unique([assessmentId, version])
   @@index([organizationId])
 }
 
@@ -2724,6 +2776,8 @@ model WorkflowInstance {
   soa                 StatementOfApplicability?  @relation(fields: [soaId], references: [id], onDelete: Restrict)
   templateVersionId   String?
   templateVersion     TemplateVersion?           @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  assessmentId        String?
+  assessment          Assessment?                @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
   definitionVersionId String
   definitionVersion   WorkflowDefinitionVersion  @relation(fields: [definitionVersionId], references: [id])
   recordVersionId     String
@@ -2748,6 +2802,7 @@ model WorkflowInstance {
   @@index([mappingId])
   @@index([soaId])
   @@index([templateVersionId])
+  @@index([assessmentId])
 }
 
 /// One approval required by one run. Steps of the same stage run in parallel; a stage starts when the previous one is approved.
@@ -3229,6 +3284,8 @@ model Framework {
 
   versions      FrameworkVersion[]
   applicability FrameworkApplicability?
+
+  assessmentLinks AssessmentFramework[]
 
   @@unique([organizationId, key])
 }
@@ -4129,6 +4186,7 @@ model TemplateVersion {
   clones          AssessmentTemplate[]  @relation("TemplateClonedFrom")
   recordVersions  RecordVersion[]       @relation("TemplateRecordVersions")
   instances       WorkflowInstance[]
+  assessments     Assessment[]
 
   @@unique([templateId, version])
   @@index([organizationId, status])
@@ -4300,4 +4358,265 @@ model QuestionLibraryItem {
   questions Question[]
 
   @@index([organizationId, category])
+}
+
+// ─────────────────────────── Assessment records (G15, ADR-036) ───────────────────────────
+
+/// An assessment's lifecycle. Reassessment due is not stored: it is derived from the reassessment
+/// date of a closed assessment, as every overdue state is (ADR-036).
+enum AssessmentRecordStatus {
+  DRAFT
+  ASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REMEDIATION_REQUIRED
+  CLOSED
+  CANCELLED
+}
+
+/// An assignment is replaced, never edited: delegating or reassigning ends it and starts another.
+enum AssessmentAssignmentStatus {
+  ACTIVE
+  DELEGATED
+  REVOKED
+}
+
+enum AssessmentEvidenceRequestStatus {
+  OPEN
+  PROVIDED
+  CANCELLED
+}
+
+/// An assessment (`ASM-`) run on one published template version and scored under the scoring model
+/// version active when it was created. Its scope, people and answers change only before submission;
+/// approval binds it to one record version, after which only its outcome is recorded.
+model Assessment {
+  id                       String                 @id @default(cuid())
+  organizationId           String
+  organization             Organization           @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier, never reused. Example: ASM-2026-0001.
+  assessmentNumber         String
+  title                    String
+  /// Copied from the template, so registers and presets filter without reading template content.
+  assessmentType           AssessmentType
+  templateVersionId        String
+  templateVersion          TemplateVersion        @relation(fields: [templateVersionId], references: [id])
+  scoringModelVersionId    String
+  scoringModelVersion      ScoringModelVersion    @relation(fields: [scoringModelVersionId], references: [id])
+  scope                    String
+  assumptions              String?
+  executiveSummary         String?
+  businessUnitId           String?
+  businessUnit             BusinessUnit?          @relation(fields: [businessUnitId], references: [id])
+  legalEntityId            String?
+  legalEntity              LegalEntity?           @relation(fields: [legalEntityId], references: [id])
+  regionId                 String?
+  region                   Region?                @relation(fields: [regionId], references: [id])
+  /// The named business owner of what is assessed. Never defaulted to the CISO.
+  ownerId                  String
+  owner                    User                   @relation("AssessmentRecordOwner", fields: [ownerId], references: [id])
+  /// The lead assessor: answers every question no one else is assigned, and submits.
+  assessorId               String?
+  assessor                 User?                  @relation("AssessmentRecordAssessor", fields: [assessorId], references: [id])
+  /// The highest classification of the data in scope. Also the record's confidentiality.
+  classification           Classification         @default(INTERNAL)
+  crownJewel               Boolean                @default(false)
+  startDate                DateTime?              @db.Date
+  dueDate                  DateTime?              @db.Date
+  reassessmentDueOn        DateTime?              @db.Date
+  status                   AssessmentRecordStatus @default(DRAFT)
+  launchedAt               DateTime?              @db.Timestamptz(6)
+  launchedById             String?
+  launchedBy               User?                  @relation("AssessmentRecordLaunchedBy", fields: [launchedById], references: [id])
+  submittedAt              DateTime?              @db.Timestamptz(6)
+  approvedRecordVersionId  String?                @unique
+  approvedRecordVersion    RecordVersion?         @relation("AssessmentApprovedRecordVersion", fields: [approvedRecordVersionId], references: [id])
+  contentSha256            String?                @db.Char(64)
+  approvedAt               DateTime?              @db.Timestamptz(6)
+  approvedById             String?
+  approvedBy               User?                  @relation("AssessmentRecordApprovedBy", fields: [approvedById], references: [id])
+  /// The approved score (0-100, one decimal) and the rule that produced it; null when nothing scored was answered.
+  score                    Decimal?               @db.Decimal(5, 1)
+  scoreRule                String?
+  remediationNote          String?
+  remediationRecordedAt    DateTime?              @db.Timestamptz(6)
+  remediationRecordedById  String?
+  remediationRecordedBy    User?                  @relation("AssessmentRecordRemediationBy", fields: [remediationRecordedById], references: [id])
+  closureNote              String?
+  closedAt                 DateTime?              @db.Timestamptz(6)
+  closedById               String?
+  closedBy                 User?                  @relation("AssessmentRecordClosedBy", fields: [closedById], references: [id])
+  cancelReason             String?
+  cancelledAt              DateTime?              @db.Timestamptz(6)
+  cancelledById            String?
+  cancelledBy              User?                  @relation("AssessmentRecordCancelledBy", fields: [cancelledById], references: [id])
+  /// The closed assessment this one reassesses.
+  previousAssessmentId     String?
+  previousAssessment       Assessment?            @relation("AssessmentReassessments", fields: [previousAssessmentId], references: [id])
+  createdById              String
+  createdBy                User                   @relation("AssessmentRecordCreatedBy", fields: [createdById], references: [id])
+  createdAt                DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt                DateTime               @updatedAt @db.Timestamptz(6)
+  rowVersion               Int                    @default(1)
+
+  reassessments    Assessment[]                @relation("AssessmentReassessments")
+  reviewers        AssessmentReviewer[]
+  assets           AssessmentAsset[]
+  processes        AssessmentProcess[]
+  frameworks       AssessmentFramework[]
+  assignments      AssessmentAssignment[]
+  responses        AssessmentResponse[]
+  evidenceRequests AssessmentEvidenceRequest[]
+  evidenceLinks    EvidenceLink[]
+  comments         Comment[]
+  recordVersions   RecordVersion[]             @relation("AssessmentRecordVersions")
+  instances        WorkflowInstance[]
+  /// Generated by PostgreSQL for global search; never written by the application.
+  searchVector     Unsupported("tsvector")?    @default(dbgenerated("search_document(((COALESCE(\"assessmentNumber\", ''::text) || ' '::text) || COALESCE(title, ''::text)), ((COALESCE(scope, ''::text) || ' '::text) || COALESCE(\"executiveSummary\", ''::text)))"))
+
+  @@unique([organizationId, assessmentNumber])
+  @@index([organizationId, status])
+  @@index([organizationId, assessmentType])
+  @@index([templateVersionId])
+  @@index([previousAssessmentId])
+  @@index([searchVector], type: Gin)
+}
+
+/// A person named to review an assessment. A reviewer is never its lead assessor (service and trigger).
+model AssessmentReviewer {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  assessmentId   String
+  assessment     Assessment   @relation(fields: [assessmentId], references: [id])
+  userId         String
+  user           User         @relation("AssessmentReviewerUser", fields: [userId], references: [id])
+
+  @@unique([assessmentId, userId])
+  @@index([organizationId, userId])
+}
+
+model AssessmentAsset {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  assessmentId   String
+  assessment     Assessment   @relation(fields: [assessmentId], references: [id])
+  assetId        String
+  asset          Asset        @relation(fields: [assetId], references: [id])
+
+  @@unique([assessmentId, assetId])
+  @@index([assetId])
+}
+
+model AssessmentProcess {
+  id                String          @id @default(cuid())
+  organizationId    String
+  organization      Organization    @relation(fields: [organizationId], references: [id])
+  assessmentId      String
+  assessment        Assessment      @relation(fields: [assessmentId], references: [id])
+  businessProcessId String
+  businessProcess   BusinessProcess @relation(fields: [businessProcessId], references: [id])
+
+  @@unique([assessmentId, businessProcessId])
+  @@index([businessProcessId])
+}
+
+/// A framework the organization recorded as applicable (G10) that the assessment is relevant to.
+model AssessmentFramework {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  assessmentId   String
+  assessment     Assessment   @relation(fields: [assessmentId], references: [id])
+  frameworkId    String
+  framework      Framework    @relation(fields: [frameworkId], references: [id])
+
+  @@unique([assessmentId, frameworkId])
+  @@index([frameworkId])
+}
+
+/// Who answers a section or a question (exactly one of the keys is set). A question's own
+/// assignment wins over its section's; with neither, the lead assessor answers. Delegation ends the
+/// assignment and starts one for the delegate that points back at it.
+model AssessmentAssignment {
+  id              String                     @id @default(cuid())
+  organizationId  String
+  organization    Organization               @relation(fields: [organizationId], references: [id])
+  assessmentId    String
+  assessment      Assessment                 @relation(fields: [assessmentId], references: [id])
+  sectionKey      String?
+  questionKey     String?
+  assigneeId      String
+  assignee        User                       @relation("AssessmentAssignee", fields: [assigneeId], references: [id])
+  status          AssessmentAssignmentStatus @default(ACTIVE)
+  assignedById    String
+  assignedBy      User                       @relation("AssessmentAssignedBy", fields: [assignedById], references: [id])
+  assignedAt      DateTime                   @db.Timestamptz(6)
+  delegatedFromId String?
+  delegatedFrom   AssessmentAssignment?      @relation("AssessmentDelegations", fields: [delegatedFromId], references: [id])
+  delegations     AssessmentAssignment[]     @relation("AssessmentDelegations")
+  reason          String?
+  endedAt         DateTime?                  @db.Timestamptz(6)
+  endedById       String?
+  endedBy         User?                      @relation("AssessmentAssignmentEndedBy", fields: [endedById], references: [id])
+
+  @@index([assessmentId, status])
+  @@index([organizationId, assigneeId, status])
+}
+
+/// One answer to one question of the assessment's template version. Saved as it is typed; each save
+/// names the row version it changes and a stale save is refused.
+model AssessmentResponse {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  assessmentId   String
+  assessment     Assessment   @relation(fields: [assessmentId], references: [id])
+  questionKey    String
+  /// The answer in the template logic's shape; null when it was cleared.
+  value          Json?
+  note           String?
+  answeredById   String
+  answeredBy     User         @relation("AssessmentResponseAnsweredBy", fields: [answeredById], references: [id])
+  answeredAt     DateTime     @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  rowVersion     Int          @default(1)
+
+  @@unique([assessmentId, questionKey])
+  @@index([organizationId])
+}
+
+/// A request for evidence on an assessment, or on one of its questions, made by the lead assessor, a
+/// manager or a reviewer ("request more evidence"). Submission waits until every request is answered.
+model AssessmentEvidenceRequest {
+  id             String                          @id @default(cuid())
+  organizationId String
+  organization   Organization                    @relation(fields: [organizationId], references: [id])
+  assessmentId   String
+  assessment     Assessment                      @relation(fields: [assessmentId], references: [id])
+  questionKey    String?
+  description    String
+  dueOn          DateTime?                       @db.Date
+  status         AssessmentEvidenceRequestStatus @default(OPEN)
+  requestedById  String
+  requestedBy    User                            @relation("AssessmentRequestRequestedBy", fields: [requestedById], references: [id])
+  requestedAt    DateTime                        @db.Timestamptz(6)
+  /// The record version a reviewer was looking at when they asked; null for requests made while answering.
+  recordVersion  Int?
+  responseNote   String?
+  evidenceId     String?
+  evidence       Evidence?                       @relation(fields: [evidenceId], references: [id])
+  providedAt     DateTime?                       @db.Timestamptz(6)
+  providedById   String?
+  providedBy     User?                           @relation("AssessmentRequestProvidedBy", fields: [providedById], references: [id])
+  cancelReason   String?
+  cancelledAt    DateTime?                       @db.Timestamptz(6)
+  cancelledById  String?
+  cancelledBy    User?                           @relation("AssessmentRequestCancelledBy", fields: [cancelledById], references: [id])
+
+  @@index([assessmentId, status])
+  @@index([organizationId, status])
 }

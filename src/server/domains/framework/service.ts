@@ -67,6 +67,19 @@ async function findFramework(db: Db | Tx, ctx: RequestContext, key: string) {
   return framework;
 }
 
+/**
+ * Frameworks the organization recorded as applicable (G10), for other domains to name: an
+ * assessment's regulatory applicability (G15). The caller authorizes its own record; framework
+ * names and applicability are not restricted information within the organization.
+ */
+export async function listApplicableFrameworks(db: Db | Tx, organizationId: string) {
+  return db.framework.findMany({
+    where: { organizationId, applicability: { status: "APPLICABLE" } },
+    orderBy: { name: "asc" },
+    select: { id: true, key: true, name: true },
+  });
+}
+
 // ───────────────────────────── Library ─────────────────────────────
 
 /** Every framework of the organization with its versions and applicability, and the shipped catalogs not yet added. */

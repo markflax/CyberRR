@@ -18,8 +18,8 @@ const confirm = process.argv.includes("--confirm");
 
 /**
  * Row triggers that refuse these deletions to the application, suspended inside the transaction
- * only: the audit history, a published policy version's business units and regions, and the
- * content of published template versions.
+ * only: the audit history, a published policy version's business units and regions, the
+ * content of published template versions, and the people and scope of submitted assessments.
  */
 const SUSPENDED_TRIGGERS: [table: string, trigger: string][] = [
   ["AuditEvent", "audit_event_no_update_delete"],
@@ -32,6 +32,10 @@ const SUSPENDED_TRIGGERS: [table: string, trigger: string][] = [
   ["ScoringRule", "scoring_rule_content"],
   ["FindingRule", "finding_rule_content"],
   ["QuestionControlMapping", "question_control_mapping_content"],
+  ["AssessmentReviewer", "assessment_reviewer_link"],
+  ["AssessmentAsset", "assessment_asset_link"],
+  ["AssessmentProcess", "assessment_process_link"],
+  ["AssessmentFramework", "assessment_framework_link"],
 ];
 
 /** Deletion order respects foreign keys. Each statement is scoped to the demo organization ids. */
@@ -66,6 +70,13 @@ const STEPS: [label: string, sql: string][] = [
   ["template questions", `DELETE FROM "Question" WHERE "organizationId" = ANY($1)`],
   ["template sections", `DELETE FROM "TemplateSection" WHERE "organizationId" = ANY($1)`],
   ["question library", `DELETE FROM "QuestionLibraryItem" WHERE "organizationId" = ANY($1)`],
+  ["assessment evidence requests", `DELETE FROM "AssessmentEvidenceRequest" WHERE "organizationId" = ANY($1)`],
+  ["assessment answers", `DELETE FROM "AssessmentResponse" WHERE "organizationId" = ANY($1)`],
+  ["assessment assignments", `DELETE FROM "AssessmentAssignment" WHERE "organizationId" = ANY($1)`],
+  ["assessment reviewers", `DELETE FROM "AssessmentReviewer" WHERE "organizationId" = ANY($1)`],
+  ["assessment assets", `DELETE FROM "AssessmentAsset" WHERE "organizationId" = ANY($1)`],
+  ["assessment processes", `DELETE FROM "AssessmentProcess" WHERE "organizationId" = ANY($1)`],
+  ["assessment frameworks", `DELETE FROM "AssessmentFramework" WHERE "organizationId" = ANY($1)`],
   ["evidence links", `DELETE FROM "EvidenceLink" WHERE "organizationId" = ANY($1)`],
   ["evidence reviews", `DELETE FROM "EvidenceReview" WHERE "organizationId" = ANY($1)`],
   ["assessed control evidence", `UPDATE "AssessmentControl" SET "evidenceId" = NULL WHERE "evidenceId" IN (SELECT "id" FROM "Evidence" WHERE "organizationId" = ANY($1))`],
@@ -101,15 +112,16 @@ const STEPS: [label: string, sql: string][] = [
   ["policy control links", `DELETE FROM "PolicyControl" WHERE "organizationId" = ANY($1)`],
   ["obligation deadlines", `DELETE FROM "ObligationDeadline" WHERE "organizationId" = ANY($1)`],
   ["obligation details", `DELETE FROM "ObligationDetail" WHERE "organizationId" = ANY($1)`],
-  // Policy versions, control mappings and template versions reference their record versions and
-  // are referenced by them (and template versions by the templates cloned from them), so they go in
-  // one statement.
+  // Policy versions, control mappings, template versions and assessments reference their record
+  // versions and are referenced by them (template versions also by the templates cloned from them
+  // and by assessments), so they go in one statement.
   [
-    "record versions (with their policy versions, control mappings, template versions and templates)",
+    "record versions (with their policy versions, control mappings, template versions, templates and assessments)",
     `WITH removed_policies AS (DELETE FROM "PolicyVersion" WHERE "organizationId" = ANY($1) RETURNING "id"),
           removed_mappings AS (DELETE FROM "ControlRequirementMapping" WHERE "organizationId" = ANY($1) RETURNING "id"),
           removed_template_versions AS (DELETE FROM "TemplateVersion" WHERE "organizationId" = ANY($1) RETURNING "id"),
-          removed_templates AS (DELETE FROM "AssessmentTemplate" WHERE "organizationId" = ANY($1) RETURNING "id")
+          removed_templates AS (DELETE FROM "AssessmentTemplate" WHERE "organizationId" = ANY($1) RETURNING "id"),
+          removed_assessments AS (DELETE FROM "Assessment" WHERE "organizationId" = ANY($1) RETURNING "id")
      DELETE FROM "RecordVersion" WHERE "organizationId" = ANY($1)`,
   ],
   ["statements of applicability", `DELETE FROM "StatementOfApplicability" WHERE "organizationId" = ANY($1)`],

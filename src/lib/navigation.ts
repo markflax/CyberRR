@@ -82,25 +82,24 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
-    // Blade 1 (G14). Only the template tabs work so far; the parent opens the template register
-    // until the overview is built (G18).
+    // Blade 1 (G14, G15). The parent opens All Assessments until the overview is built (G18).
     label: "Automated Risk Assessments",
     items: [
       {
         label: "Automated Risk Assessments",
-        href: "/assessments/templates",
+        href: "/assessments/all",
         enabled: true,
-        permission: "template.view",
+        permission: ["assessment.view", "template.view"],
         children: [
           { label: "Overview", href: "/assessments", enabled: false },
-          { label: "All Assessments", href: "/assessments/all", enabled: false },
+          { label: "All Assessments", href: "/assessments/all", enabled: true, permission: "assessment.view" },
           { label: "Assessment Templates", href: "/assessments/templates", enabled: true, permission: "template.view" },
           { label: "Assessment Campaigns", href: "/assessments/campaigns", enabled: false },
           { label: "Assessment Builder", href: "/assessments/builder", enabled: true, permission: "template.manage" },
           { label: "Quantitative Analysis", href: "/assessments/quantitative", enabled: false },
           { label: "Scheduled Assessments", href: "/assessments/scheduled", enabled: false },
           { label: "Assessment Findings", href: "/assessments/findings", enabled: false },
-          { label: "Assessment History", href: "/assessments/history", enabled: false },
+          { label: "Assessment History", href: "/assessments/history", enabled: true, permission: "assessment.view" },
           { label: "Configuration", href: "/assessments/configuration", enabled: false },
         ],
       },
@@ -114,7 +113,7 @@ export const NAVIGATION: NavGroup[] = [
         label: "Policy and Control Mapping",
         href: "/controls",
         enabled: true,
-        permission: ["control.view", "policy.view", "evidence.view", "framework.view", "soa.view"],
+        permission: ["control.view", "policy.view", "evidence.view", "framework.view", "soa.view", "assessment.view"],
         children: [
           { label: "Overview", href: "/controls/overview", enabled: true, permission: "control.view" },
           { label: "Policy Library", href: "/policies", enabled: true, permission: "policy.view" },
@@ -122,7 +121,7 @@ export const NAVIGATION: NavGroup[] = [
           { label: "Framework Library", href: "/frameworks", enabled: true, permission: "framework.view" },
           { label: "Framework Mapping", href: "/frameworks/mapping", enabled: true, permission: "framework.view" },
           { label: "Statement of Applicability", href: "/soa", enabled: true, permission: "soa.view" },
-          { label: "Control Assessments", href: "/controls/assessments", enabled: false },
+          { label: "Control Assessments", href: "/controls/assessments", enabled: true, permission: "assessment.view" },
           { label: "Control Testing", href: "/controls/tests", enabled: true, permission: "control.view" },
           { label: "Evidence Library", href: "/evidence", enabled: true, permission: "evidence.view" },
           { label: "Control Deficiencies", href: "/controls/deficiencies", enabled: true, permission: "finding.view" },

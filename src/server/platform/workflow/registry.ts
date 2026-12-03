@@ -1,4 +1,5 @@
 import type { WorkflowRecordType } from "@/generated/prisma/enums";
+import { ASSESSMENT_WORKFLOW, DEFAULT_ASSESSMENT_WORKFLOW } from "@/server/domains/assessmentrecord/workflow";
 import { DEFAULT_TEMPLATE_WORKFLOW, TEMPLATE_WORKFLOW } from "@/server/domains/assessmenttemplate/workflow";
 import { DEFAULT_MAPPING_WORKFLOW, MAPPING_WORKFLOW } from "@/server/domains/framework/workflow";
 import { DEFAULT_POLICY_WORKFLOW, POLICY_WORKFLOW } from "@/server/domains/policy/workflow";
@@ -29,5 +30,10 @@ export const WORKFLOW_RECORD_TYPES: Record<
     descriptor: TEMPLATE_WORKFLOW,
     defaultDefinition: DEFAULT_TEMPLATE_WORKFLOW,
     changeSummary: "Default template publication: one approval by a CISO or cyber risk manager who did not submit or edit the version.",
+  },
+  ASSESSMENT: {
+    descriptor: ASSESSMENT_WORKFLOW,
+    defaultDefinition: DEFAULT_ASSESSMENT_WORKFLOW,
+    changeSummary: "Default assessment approval: a review by a cyber risk manager or compliance manager, then a risk approver or the CISO (the CISO alone for a crown jewel), none of whom submitted it, answered it or owns it.",
   },
 };

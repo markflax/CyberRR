@@ -59,10 +59,12 @@ describe("role matrix", () => {
     }
   });
 
-  it("gives the four new internal roles view access only, at a clearance below Restricted, except that a control tester maintains and reviews evidence and performs control tests", () => {
-    const viewOnly = ["dashboard.view", "risk.view", "exception.view", "inventory.view", "evidence.view", "policy.view", "control.view", "framework.view", "soa.view", "finding.view", "template.view"];
+  it("gives the four new internal roles view access, plus answering assessment questions assigned to them, at a clearance below Restricted, except that a control tester maintains and reviews evidence and performs control tests", () => {
+    // G15 (ADR-036): these roles answer the assessment questions they are assigned, and nothing else.
+    const viewOnly = ["dashboard.view", "risk.view", "exception.view", "inventory.view", "evidence.view", "policy.view", "control.view", "framework.view", "soa.view", "finding.view", "template.view", "assessment.view", "assessment.respond"];
     for (const role of ["VENDOR_MANAGER", "PROCUREMENT", "PRIVACY_OFFICER"] as RoleKey[]) {
       expect(Object.keys(ROLE_GRANTS[role]).sort(), role).toEqual(viewOnly.sort());
+      expect(grantScope([role], "assessment.respond"), role).toBe("party");
     }
     expect(Object.keys(ROLE_GRANTS.CONTROL_TESTER).sort()).toEqual([...viewOnly, "evidence.manage", "evidence.review", "control.test"].sort());
     expect(grantScope(["CONTROL_TESTER"], "evidence.manage")).toBe("party");
@@ -87,14 +89,18 @@ describe("role matrix", () => {
     expect(can(admin, "user.manage")).toBe(true);
   });
 
-  it("gives read-only roles no change permissions, apart from internal audit's control testing (G12)", () => {
-    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "finding.view", "finding.export", "template.view"];
+  it("gives read-only roles no change permissions, apart from internal audit's control testing (G12) and reviewers answering assessment questions assigned to them (G15)", () => {
+    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "finding.view", "finding.export", "template.view", "assessment.view", "assessment.export"];
     const changes = PERMISSIONS.filter((p) => !reads.includes(p));
     const AUDIT_TESTING = ["control.planTests", "control.test", "control.reviewTest", "control.classifyDeficiency"];
     for (const role of ["READ_ONLY_USER", "BOARD_VIEWER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {
       // An executive may be named a policy's approval authority (ADR-026); internal audit plans,
       // performs and reviews control tests and finalizes deficiency classifications (ADR-033).
-      const allowed = (p: string) => (role === "EXECUTIVE" && p === "policy.approve") || (role === "INTERNAL_AUDITOR" && AUDIT_TESTING.includes(p));
+      // Legal and finance reviewers answer the assessment questions assigned to them (ADR-036).
+      const allowed = (p: string) =>
+        (role === "EXECUTIVE" && p === "policy.approve") ||
+        (role === "INTERNAL_AUDITOR" && AUDIT_TESTING.includes(p)) ||
+        ((role === "LEGAL_REVIEWER" || role === "FINANCE_REVIEWER") && p === "assessment.respond");
       for (const p of changes) expect(can(ctx([role]), p), `${role} ${p}`).toBe(allowed(p));
     }
   });

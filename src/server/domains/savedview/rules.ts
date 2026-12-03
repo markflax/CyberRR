@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { canonicalColumns, type RegisterColumn } from "@/lib/register";
+import { ASSESSMENT_COLUMNS, ASSESSMENT_SORT_FIELDS, assessmentFilterSchema } from "@/server/domains/assessmentrecord/schemas";
 import { CONTROL_COLUMNS, CONTROL_SORT_FIELDS, controlFilterSchema } from "@/server/domains/control/schemas";
 import { DEFICIENCY_COLUMNS, DEFICIENCY_SORT_FIELDS, deficiencyFilterSchema, TEST_COLUMNS, TEST_SORT_FIELDS, testFilterSchema } from "@/server/domains/controltest/schemas";
 import { EVIDENCE_COLUMNS, EVIDENCE_SORT_FIELDS, evidenceFilterSchema } from "@/server/domains/evidence/schemas";
@@ -111,6 +112,13 @@ const MODULES = {
     defaultDir: "desc",
     columns: DEFICIENCY_COLUMNS,
     path: "/controls/deficiencies",
+  },
+  assessments: {
+    shape: assessmentFilterSchema.extend(sortAndDir(ASSESSMENT_SORT_FIELDS)),
+    defaultSort: "assessmentNumber",
+    defaultDir: "desc",
+    columns: ASSESSMENT_COLUMNS,
+    path: "/assessments/all",
   },
 } as const satisfies Record<string, ModuleRules>;
 

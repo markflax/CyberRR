@@ -1,4 +1,5 @@
 import type { Classification, RoleKey } from "@/generated/prisma/enums";
+import { ASSESSMENT_GRANTS } from "./grants/assessment";
 import { CONTROL_GRANTS } from "./grants/control";
 import { EVIDENCE_GRANTS } from "./grants/evidence";
 import { EXCEPTION_GRANTS } from "./grants/exception";
@@ -66,6 +67,11 @@ export const PERMISSIONS = [
   "template.view",
   "template.manage",
   "template.approve",
+  "assessment.view",
+  "assessment.manage",
+  "assessment.respond",
+  "assessment.approve",
+  "assessment.export",
   "finding.view",
   "finding.create",
   "finding.manage",
@@ -154,7 +160,7 @@ export const ROLE_CLEARANCE: Record<RoleKey, Classification> = {
  */
 export const EXTERNAL_ROLES: readonly RoleKey[] = ["EXTERNAL_AUDITOR", "VENDOR_RESPONDENT"];
 
-const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, INVENTORY_GRANTS, EVIDENCE_GRANTS, POLICY_GRANTS, CONTROL_GRANTS, FRAMEWORK_GRANTS, SOA_GRANTS, TEMPLATE_GRANTS, FINDING_GRANTS, PLATFORM_GRANTS] as const;
+const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, INVENTORY_GRANTS, EVIDENCE_GRANTS, POLICY_GRANTS, CONTROL_GRANTS, FRAMEWORK_GRANTS, SOA_GRANTS, TEMPLATE_GRANTS, ASSESSMENT_GRANTS, FINDING_GRANTS, PLATFORM_GRANTS] as const;
 
 export const ROLE_GRANTS: Record<RoleKey, Partial<Record<Permission, Scope>>> = Object.fromEntries(
   (Object.keys(ROLE_CLEARANCE) as RoleKey[]).map((role) => [role, Object.assign({}, ...DOMAIN_GRANTS.map((domain) => domain[role] ?? {}))]),

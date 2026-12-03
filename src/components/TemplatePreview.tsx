@@ -91,7 +91,7 @@ export function TemplatePreview({ logic, sections, introduction }: { logic: Logi
         </div>
         <div className="panel space-y-1 p-3">
           <p className="label">Findings these answers would raise</p>
-          <p className="hint">Shown for review. Findings are created from submitted assessments, which are not built yet.</p>
+          <p className="hint">Shown for review. Submitted assessments list the findings their answers would raise; findings are not yet created from them automatically.</p>
           {findings.length === 0 ? (
             <p className="text-muted" data-testid="preview-findings">None.</p>
           ) : (

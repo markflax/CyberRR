@@ -128,7 +128,7 @@ describe("creating a view", () => {
 
 describe("registers that keep views", () => {
   it("knows the risk, exception, inventory, evidence, policy, control, findings, remediation, control test and deficiency registers and where they are", () => {
-    expect(VIEW_MODULES).toEqual(["risks", "exceptions", "assets", "processes", "evidence", "policies", "controls", "findings", "remediation", "controltests", "deficiencies"]);
+    expect(VIEW_MODULES).toEqual(["risks", "exceptions", "assets", "processes", "evidence", "policies", "controls", "findings", "remediation", "controltests", "deficiencies", "assessments"]);
     expect(viewPath("controltests")).toBe("/controls/tests");
     expect(viewPath("deficiencies")).toBe("/controls/deficiencies");
     expect(viewPath("findings")).toBe("/findings");

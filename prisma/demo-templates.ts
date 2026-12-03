@@ -77,5 +77,5 @@ export async function seedDemoTemplates(db: Db, as: (key: string) => RequestCont
     scoring: { kind: "bands", bands: [{ min: 0, max: 24, score: 100 }, { min: 25, max: 72, score: 50 }, { min: 73, max: 720, score: 0 }] },
   });
 
-  return { templates: 2, published: 1, drafts: 1, libraryItems: 2, ransomwareTemplate: ransomware.templateNumber };
+  return { templates: 2, published: 1, drafts: 1, libraryItems: 2, ransomwareTemplate: ransomware.templateNumber, enterpriseVersionId: enterprise.versionId };
 }

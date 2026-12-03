@@ -23,6 +23,7 @@ export const SEARCH_GROUPS: readonly { type: RecordType; heading: string }[] = [
   { type: "EVIDENCE", heading: "Evidence" },
   { type: "ASSET", heading: "Assets" },
   { type: "BUSINESS_PROCESS", heading: "Business processes" },
+  { type: "ASSESSMENT", heading: "Assessments" },
 ];
 
 export const RESULTS_PER_GROUP = 5;
