@@ -664,6 +664,7 @@ model Risk {
   treatments     RiskTreatment[]
   approvals      ApprovalRequest[]
   exceptionLinks ExceptionRiskLink[]
+  comments       Comment[]
 
   @@unique([organizationId, riskNumber])
   @@index([organizationId, isArchived, lifecycleStatus])
@@ -898,9 +899,13 @@ model SavedView {
   organization   Organization @relation(fields: [organizationId], references: [id])
   userId         String
   user           User         @relation(fields: [userId], references: [id])
+  /// The register the view belongs to (`risks`, `exceptions`). Its filters are validated by that register's rules.
+  module         String       @default("risks")
   name           String
   /// Canonical register query as URL parameter strings (filters, sort, dir). Validated when saved and again when read.
   query          Json
+  /// Visible columns in display order. Empty means the register's default columns.
+  columns        String[]     @default([])
   createdAt      DateTime     @default(now()) @db.Timestamptz(6)
 
   @@index([organizationId, userId])
@@ -1614,14 +1619,16 @@ model EvidenceLink {
 }
 
 /// Append-only discussion shared by every kind of record. The subject is an exclusive arc: exactly
-/// one of the subject columns is set (only exceptionId for now). A correction is a new comment
-/// that points at the one it corrects, which must belong to the same record.
+/// one of the subject columns (exceptionId, riskId) is set. A correction is a new comment that
+/// points at the one it corrects, which must belong to the same record.
 model Comment {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id])
   exceptionId    String?
   exception      Exception?   @relation(fields: [exceptionId], references: [id])
+  riskId         String?
+  risk           Risk?        @relation(fields: [riskId], references: [id])
   correctsId     String?
   corrects       Comment?     @relation("CommentCorrections", fields: [correctsId], references: [id])
   corrections    Comment[]    @relation("CommentCorrections")
@@ -1631,6 +1638,7 @@ model Comment {
   createdAt      DateTime     @default(now()) @db.Timestamptz(6)
 
   @@index([exceptionId, createdAt])
+  @@index([riskId, createdAt])
 }
 
 /// Traceability between an exception and the risk scenarios it relates to. Exceptions never

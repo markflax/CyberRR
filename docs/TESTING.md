@@ -192,6 +192,32 @@ renewal, and is revoked when the cyber risk manager rejects its retrospective re
 - `tests/e2e/scope.spec.ts`: an administrator limits a new user to a region; that user sees fewer
   risks, an export that matches, and a 404 for a risk outside the region.
 
+## Shared record kit (platform phase G2)
+
+- `tests/unit/record-kit.test.ts`: the `risk.comment` grants (who, at what scope, nobody read-only,
+  board or external, and the risk's visibility applied), the standard record tabs and their checks
+  for the risk and exception pages, and the register column helpers (reading the parameter,
+  canonical selection, visible columns, the identifier column always present).
+- `tests/unit/saved-view.test.ts`: views per register (each register's filters, default sort and
+  columns; unknown registers and columns refused; canonical column selection).
+- `tests/integration/record-kit.test.ts`: the registry (find and canView for every type; not found
+  for another organization, a lower clearance or an unknown type; search under each type's own
+  visibility; related records with restricted ones counted, never named), risk comments (named
+  owner and manager allowed, audited without the text, merged timeline; refused for read-only,
+  board, a non-party owner, another organization and a hidden risk; empty, oversized and
+  cross-record corrections refused), saved views per register (separate names, permissions,
+  limits, columns and audit; a view grants nothing; a damaged stored view is shown as not usable),
+  the database rules (exactly one subject, same organization, same-record corrections, view
+  module and columns checks, runtime role cannot change or delete a risk comment), and the
+  migration's rollback and re-apply inside a rolled-back transaction, keeping exception comments
+  and risk views.
+- `tests/integration/evidence.test.ts`: exception comments now go through the shared service.
+- `tests/e2e/record-kit.spec.ts`: a risk manager comments on a risk (empty comment refused, audit
+  entry shown) and a read-only user sees it without a comment form; the column chooser hides
+  columns, survives sorting, and a saved exception view restores its sort and columns on the
+  exception register only. The existing register and detail specs run unchanged against the
+  refactored pages.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
@@ -221,12 +247,12 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 398 passed, 0 failed, 21 files |
-| Vitest, integration | 225 passed, 0 failed, 11 files |
-| Playwright with installed Chrome | 20 passed, 0 failed |
+| Vitest, unit | 448 passed, 0 failed, 23 files |
+| Vitest, integration | 265 passed, 0 failed, 13 files |
+| Playwright with installed Chrome | 23 passed, 0 failed |
 | `next build` | succeeded |
 
-Counts are from platform phase G0 (CI, documentation, ADR-021; it adds `docs-consistency.test.ts` with 6 tests and no application code). The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
+Counts are from platform phase G2 (shared record kit, ADR-023), which added `tests/unit/record-kit.test.ts`, `tests/integration/record-kit.test.ts` and `tests/e2e/record-kit.spec.ts` and extended `saved-view.test.ts`. Platform phase G0 added `docs-consistency.test.ts` with 6 tests and no application code. The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
 unit tests for the file policy, scanner protocol, Markdown renderer, cross-site check and
 evidence rules (and evidence cases in `exception-authz.test.ts` and `db-protections.test.ts`),
 the integration file `evidence.test.ts` (files, refused files, scanner stubs, hash tamper

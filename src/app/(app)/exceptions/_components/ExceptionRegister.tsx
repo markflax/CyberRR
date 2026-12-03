@@ -1,18 +1,24 @@
 import Link from "next/link";
 import { FilterSelect } from "@/components/FilterSelect";
+import { ColumnChooser } from "@/components/register/ColumnChooser";
+import { ExportButton } from "@/components/register/ExportButton";
+import { FilterPanel, type FilterChip } from "@/components/register/RegisterFilters";
+import { RegisterTable } from "@/components/register/RegisterTable";
+import { SavedViews } from "@/components/register/SavedViews";
 import { Alert, AppetiteBadge, EmptyState, ExceptionStatusBadge, PageHeader, RatingBadge, ValidityBadge } from "@/components/ui";
 import { fmtDate, label, qs } from "@/lib/format";
+import { canonicalColumns, columnsFromParam, columnsParam, COLUMNS_PARAM, flatParams, visibleColumns, type SearchParams } from "@/lib/register";
 import { getContext } from "@/server/auth/session";
 import { can } from "@/server/authz/authorize";
 import { AppError } from "@/server/errors";
 import { daysRemaining, TERMINAL } from "@/server/domains/exception/lifecycle";
-import { EXCEPTION_SORT_FIELDS } from "@/server/domains/exception/schemas";
+import { EXCEPTION_COLUMNS } from "@/server/domains/exception/schemas";
 import { getExceptionFormOptions, listExceptions } from "@/server/domains/exception/service";
+import { currentViewQuery, sameColumns, sameQuery } from "@/server/domains/savedview/rules";
+import { listSavedViews } from "@/server/domains/savedview/service";
 import { todayUtc } from "@/server/validation";
 
-export type SearchParams = Record<string, string | string[] | undefined>;
-
-const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+export type { SearchParams };
 
 export const STATUS_ORDER = [
   "DRAFT",
@@ -32,19 +38,6 @@ export const STATUS_ORDER = [
   "WITHDRAWN",
 ] as const;
 
-const COLUMNS: { key: (typeof EXCEPTION_SORT_FIELDS)[number] | null; label: string }[] = [
-  { key: "exceptionNumber", label: "Exception ID" },
-  { key: "title", label: "Title" },
-  { key: null, label: "Category" },
-  { key: null, label: "Exception owner" },
-  { key: "residualScore", label: "Residual" },
-  { key: null, label: "Appetite" },
-  { key: "status", label: "Status" },
-  { key: null, label: "Authorization" },
-  { key: "currentExpirationDate", label: "Expires" },
-  { key: null, label: "Risks" },
-];
-
 /** Filters that have no form control (they arrive from links) and are shown as removable chips. */
 const CHIP_LABELS: Record<string, (v: string) => string> = {
   riskNumber: (v) => `Linked to ${v}`,
@@ -55,9 +48,68 @@ const CHIP_LABELS: Record<string, (v: string) => string> = {
   reassessment: () => "Linked risk needs reassessment",
 };
 
+type ExceptionRow = Awaited<ReturnType<typeof listExceptions>>["rows"][number];
+
+function cells(today: Date): Record<(typeof EXCEPTION_COLUMNS)[number]["key"], (r: ExceptionRow) => React.ReactNode> {
+  return {
+    exceptionNumber: (r) => (
+      <td className="td whitespace-nowrap font-mono text-xs">
+        <Link className="link" href={`/exceptions/${r.exceptionNumber}`}>
+          {r.exceptionNumber}
+        </Link>
+      </td>
+    ),
+    title: (r) => (
+      <td className="td min-w-64">
+        <Link className="hover:underline" href={`/exceptions/${r.exceptionNumber}`}>
+          {r.title}
+        </Link>
+        {r.classification === "RESTRICTED" && <span className="ml-1 text-[10px] font-semibold uppercase text-critical">Restricted</span>}
+        {r.emergency && <span className="ml-1 text-[10px] font-semibold uppercase text-high">Emergency</span>}
+      </td>
+    ),
+    category: (r) => <td className="td">{r.category.name}</td>,
+    owner: (r) => <td className="td whitespace-nowrap">{r.exceptionOwner?.name ?? <span className="font-medium text-moderate">No owner</span>}</td>,
+    residual: (r) => (
+      <td className="td">
+        <RatingBadge rating={r.assessment?.residualRating} score={r.assessment?.residualScore} />
+      </td>
+    ),
+    appetite: (r) => (
+      <td className="td">
+        <AppetiteBadge status={r.assessment?.appetiteStatus ?? "NOT_EVALUATED"} />
+      </td>
+    ),
+    status: (r) => (
+      <td className="td">
+        <ExceptionStatusBadge status={r.effectiveStatus} />
+      </td>
+    ),
+    authorization: (r) => (
+      <td className="td">
+        <ValidityBadge valid={r.valid} />
+      </td>
+    ),
+    expires: (r) => {
+      const remaining = r.valid ? daysRemaining(r.currentExpirationDate, today) : null;
+      return (
+        <td className="td whitespace-nowrap">
+          {r.currentExpirationDate ? fmtDate(r.currentExpirationDate) : TERMINAL.includes(r.status) ? "—" : fmtDate(r.requestedExpirationDate)}
+          {!r.currentExpirationDate && r.requestedExpirationDate && !TERMINAL.includes(r.status) && <span className="ml-1 text-xs text-muted">(requested)</span>}
+          {remaining != null && <span className="ml-1 text-xs text-muted">({remaining} d)</span>}
+          {r.reviewOverdue && <div className="text-xs font-medium text-high">Review overdue</div>}
+        </td>
+      );
+    },
+    risks: (r) => <td className="td text-right tabular-nums">{r._count.riskLinks}</td>,
+  };
+}
+
 /**
  * The exception register and its preset views (mine, expiring, overdue). A preset fixes some
  * filters; the service applies them like any other filter, so presets never widen visibility.
+ * Saved views are offered on the full register only: a view of a preset would silently drop the
+ * preset's fixed filters when applied.
  */
 export async function ExceptionRegister({
   basePath,
@@ -65,6 +117,7 @@ export async function ExceptionRegister({
   description,
   preset = {},
   defaults = {},
+  savedViews: offerViews = false,
   searchParams,
 }: {
   basePath: string;
@@ -73,16 +126,17 @@ export async function ExceptionRegister({
   preset?: Record<string, string>;
   /** Applied when the address does not set them, e.g. a default sort. */
   defaults?: Record<string, string>;
+  /** Show the caller's saved views of the exception register. */
+  savedViews?: boolean;
   searchParams: Promise<SearchParams>;
 }) {
   const ctx = await getContext();
   const raw = await searchParams;
-  const params: Record<string, string> = {};
-  for (const [k, v] of Object.entries(raw)) {
-    const value = first(v);
-    if (value && !(k in preset)) params[k] = value;
-  }
+  const params = flatParams(raw, Object.keys(preset));
   const effective = { ...defaults, ...params, ...preset };
+  const columns = visibleColumns(EXCEPTION_COLUMNS, columnsFromParam(raw[COLUMNS_PARAM]));
+  const currentColumns = canonicalColumns(EXCEPTION_COLUMNS, columns.map((c) => c.key)) ?? [];
+  const columnsValue = columnsParam(currentColumns);
 
   let result: Awaited<ReturnType<typeof listExceptions>> | null = null;
   let error: string | null = null;
@@ -92,20 +146,30 @@ export async function ExceptionRegister({
     if (e instanceof AppError && e.code === "VALIDATION") error = "One of the filters in the address is not valid. Showing no results; clear the filters to continue.";
     else throw e;
   }
-  const options = await getExceptionFormOptions(ctx);
+  const [options, views] = await Promise.all([getExceptionFormOptions(ctx), offerViews ? listSavedViews(ctx, "exceptions") : null]);
   const today = todayUtc();
 
   const { page: _p, pageSize: _ps, sort: _s, dir: _d, ...filterParams } = params;
-  const href = (overrides: Record<string, string | number | undefined>) => `${basePath}${qs({ ...params, ...overrides })}`;
-  const chips: { text: string; remove: string }[] = [];
+  const href = (overrides: Record<string, string | number | undefined>) => `${basePath}${qs({ ...params, columns: columnsValue, ...overrides })}`;
+  const chips: FilterChip[] = [];
   for (const [key, make] of Object.entries(CHIP_LABELS)) {
     if (!params[key]) continue;
     const text = key === "regionId" ? `Region: ${options.regions.find((r) => r.id === params[key])?.name ?? "unknown"}` : make(params[key]);
     const { [key]: _removed, page: _pg, ...rest } = params;
-    chips.push({ text, remove: `${basePath}${qs(rest)}` });
+    chips.push({ text, remove: `${basePath}${qs({ ...rest, columns: columnsValue })}` });
   }
   const totalPages = result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1;
   const control = (key: string) => !(key in preset);
+  const cell = cells(today);
+
+  const { page: _vp, pageSize: _vps, ...viewParams } = params;
+  const current = currentViewQuery(viewParams, "exceptions");
+  const viewItems = (views ?? []).map((v) => ({
+    id: v.id,
+    name: v.name,
+    href: v.query ? `${basePath}${qs({ ...v.query, columns: columnsParam(v.columns) })}` : null,
+    active: !!(v.query && current && sameQuery(v.query, current) && sameColumns(v.columns, currentColumns)),
+  }));
 
   return (
     <>
@@ -114,11 +178,7 @@ export async function ExceptionRegister({
         description={description}
         actions={
           <>
-            {can(ctx, "exception.export") && (
-              <a className="btn" href={`/api/v1/exceptions/export${qs({ ...filterParams, ...preset })}`}>
-                Export CSV
-              </a>
-            )}
+            {can(ctx, "exception.export") && <ExportButton href="/api/v1/exceptions/export" params={{ ...filterParams, ...preset }} />}
             {can(ctx, "exception.create") && (
               <Link className="btn btn-primary" href="/exceptions/new">
                 New exception
@@ -128,13 +188,15 @@ export async function ExceptionRegister({
         }
       />
 
-      <form method="get" action={basePath} className="panel mb-3 grid grid-cols-2 gap-2 p-3 md:grid-cols-4 xl:grid-cols-8" aria-label="Filter exceptions">
-        <div className="col-span-2">
-          <label className="label" htmlFor="q">
-            Search
-          </label>
-          <input id="q" name="q" type="search" defaultValue={params.q ?? ""} placeholder="ID, title, policy or requirement" className="input" />
-        </div>
+      {views && <SavedViews module="exceptions" views={viewItems} currentQuery={viewParams} currentColumns={currentColumns} canSave={!error} />}
+
+      <FilterPanel
+        action={basePath}
+        label="Filter exceptions"
+        search={{ value: params.q, placeholder: "ID, title, policy or requirement" }}
+        hidden={Object.fromEntries(["sort", "dir", ...Object.keys(CHIP_LABELS)].map((k) => [k, params[k]]).concat([[COLUMNS_PARAM, columnsValue]]))}
+        chips={chips}
+      >
         {control("status") && <FilterSelect name="status" labelText="Status" value={params.status} options={STATUS_ORDER.map((s) => [s, s === "APPROVED" ? "Approved, not yet effective" : label(s)])} />}
         <FilterSelect
           name="validity"
@@ -162,35 +224,26 @@ export async function ExceptionRegister({
         <FilterSelect name="businessUnitId" labelText="Business unit" value={params.businessUnitId} options={options.businessUnits.map((b) => [b.id, b.name])} />
         <FilterSelect name="emergency" labelText="Emergency" value={params.emergency} options={[["true", "Emergency only"]]} />
         <FilterSelect name="reviewOverdue" labelText="Periodic review" value={params.reviewOverdue} options={[["true", "Review overdue"]]} />
-        {["sort", "dir", ...Object.keys(CHIP_LABELS)].map((k) => (params[k] ? <input key={k} type="hidden" name={k} value={params[k]} /> : null))}
-        <div className="col-span-2 flex flex-wrap items-end gap-2 md:col-span-4 xl:col-span-8">
-          <button type="submit" className="btn btn-primary">
-            Apply filters
-          </button>
-          <Link href={basePath} className="btn">
-            Clear all
-          </Link>
-          {chips.map((chip) => (
-            <Link key={chip.text} href={chip.remove} className="btn h-7 border-accent text-accent" aria-label={`Remove filter: ${chip.text}`}>
-              {chip.text} ×
-            </Link>
-          ))}
-        </div>
-      </form>
+      </FilterPanel>
+
+      <ColumnChooser action={basePath} columns={EXCEPTION_COLUMNS} visible={columns.map((c) => c.key)} params={params} />
 
       {error && <Alert tone="error">{error}</Alert>}
 
       {result && (
-        <div className="panel">
-          <div className="flex items-center justify-between border-b border-line px-3 py-1.5 text-muted">
-            <span data-testid="result-count">
-              {result.total} {result.total === 1 ? "exception" : "exceptions"}
-            </span>
-            <span>
-              Page {result.page} of {totalPages}
-            </span>
-          </div>
-          {result.total === 0 ? (
+        <RegisterTable
+          noun={["exception", "exceptions"]}
+          total={result.total}
+          page={result.page}
+          totalPages={totalPages}
+          columns={columns}
+          sort={result.sort}
+          dir={result.dir}
+          hrefFor={href}
+          rows={result.rows}
+          rowKey={(r) => r.id}
+          cell={(r, key) => cell[key as keyof typeof cell](r)}
+          empty={
             <EmptyState title="No exceptions match these filters">
               {Object.keys(filterParams).length > 0 ? (
                 <Link className="link" href={basePath}>
@@ -204,100 +257,8 @@ export async function ExceptionRegister({
                 "There are no exceptions in this view."
               )}
             </EmptyState>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr>
-                    {COLUMNS.map((c) => {
-                      const active = c.key && result.sort === c.key;
-                      const nextDir = active && result.dir === "desc" ? "asc" : "desc";
-                      return (
-                        <th key={c.label} scope="col" className="th" aria-sort={active ? (result.dir === "asc" ? "ascending" : "descending") : undefined}>
-                          {c.key ? (
-                            <Link
-                              href={href({ sort: c.key, dir: active ? nextDir : c.key === "title" || c.key === "currentExpirationDate" ? "asc" : "desc", page: undefined })}
-                              className="hover:text-fg"
-                            >
-                              {c.label}
-                              {active && <span aria-hidden> {result.dir === "asc" ? "▲" : "▼"}</span>}
-                            </Link>
-                          ) : (
-                            c.label
-                          )}
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.rows.map((r) => {
-                    const remaining = r.valid ? daysRemaining(r.currentExpirationDate, today) : null;
-                    return (
-                      <tr key={r.id} className="hover:bg-surface-2">
-                        <td className="td whitespace-nowrap font-mono text-xs">
-                          <Link className="link" href={`/exceptions/${r.exceptionNumber}`}>
-                            {r.exceptionNumber}
-                          </Link>
-                        </td>
-                        <td className="td min-w-64">
-                          <Link className="hover:underline" href={`/exceptions/${r.exceptionNumber}`}>
-                            {r.title}
-                          </Link>
-                          {r.classification === "RESTRICTED" && <span className="ml-1 text-[10px] font-semibold uppercase text-critical">Restricted</span>}
-                          {r.emergency && <span className="ml-1 text-[10px] font-semibold uppercase text-high">Emergency</span>}
-                        </td>
-                        <td className="td">{r.category.name}</td>
-                        <td className="td whitespace-nowrap">{r.exceptionOwner?.name ?? <span className="font-medium text-moderate">No owner</span>}</td>
-                        <td className="td">
-                          <RatingBadge rating={r.assessment?.residualRating} score={r.assessment?.residualScore} />
-                        </td>
-                        <td className="td">
-                          <AppetiteBadge status={r.assessment?.appetiteStatus ?? "NOT_EVALUATED"} />
-                        </td>
-                        <td className="td">
-                          <ExceptionStatusBadge status={r.effectiveStatus} />
-                        </td>
-                        <td className="td">
-                          <ValidityBadge valid={r.valid} />
-                        </td>
-                        <td className="td whitespace-nowrap">
-                          {r.currentExpirationDate ? fmtDate(r.currentExpirationDate) : TERMINAL.includes(r.status) ? "—" : fmtDate(r.requestedExpirationDate)}
-                          {!r.currentExpirationDate && r.requestedExpirationDate && !TERMINAL.includes(r.status) && <span className="ml-1 text-xs text-muted">(requested)</span>}
-                          {remaining != null && <span className="ml-1 text-xs text-muted">({remaining} d)</span>}
-                          {r.reviewOverdue && <div className="text-xs font-medium text-high">Review overdue</div>}
-                        </td>
-                        <td className="td text-right tabular-nums">{r._count.riskLinks}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {totalPages > 1 && (
-            <nav aria-label="Pagination" className="flex items-center justify-end gap-2 px-3 py-2">
-              {result.page > 1 ? (
-                <Link className="btn h-7" href={href({ page: result.page - 1 })}>
-                  Previous
-                </Link>
-              ) : (
-                <span className="btn h-7 opacity-50" aria-disabled>
-                  Previous
-                </span>
-              )}
-              {result.page < totalPages ? (
-                <Link className="btn h-7" href={href({ page: result.page + 1 })}>
-                  Next
-                </Link>
-              ) : (
-                <span className="btn h-7 opacity-50" aria-disabled>
-                  Next
-                </span>
-              )}
-            </nav>
-          )}
-        </div>
+          }
+        />
       )}
     </>
   );

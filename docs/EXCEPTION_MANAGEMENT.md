@@ -288,7 +288,9 @@ clearing are audited on both records.
 - **Request exception** on a risk's Exceptions tab starts a request linked to that risk.
 - An exception can be linked to further risks (affects, or introduces) with a rationale, and
   unlinked, from its Related Records tab. Linking requires being able to see the risk; a risk the
-  person cannot see is reported as not found. Link and unlink are audited.
+  person cannot see is reported as not found. Link and unlink are audited. The Related Records
+  tab lists only the linked risks the person can see and says how many more are linked (G2,
+  ADR-023).
 - A risk's **Exceptions** tab lists the linked exceptions the person can see, with status,
   validity, residual rating and expiry, and says how many linked exceptions are not visible to
   them.
@@ -383,7 +385,8 @@ described in ADR-020. Phase 1 text references stay on the tab as "Supporting ref
 - **Frozen:** rejected, withdrawn, revoked and closed exceptions accept no new documents or
   versions. Legal hold and retention can still be changed.
 - **Comments:** the Activity tab merges audit events and comments. Comments are append-only; a
-  comment can reference the one it corrects.
+  comment can reference the one it corrects. Since G2 they go through the shared comment service
+  and the record registry (ADR-023), which risks use as well.
 - **API:** `GET` and `POST /api/v1/exceptions/{number}/evidence`, `POST
   /api/v1/exceptions/{number}/evidence/{id}/versions` and `GET
   /api/v1/exceptions/{number}/evidence/{id}/versions/{version}` for downloads (see
@@ -413,7 +416,8 @@ Control testing; remediation plans and tasks; creating a draft risk
 from an exception; the overview dashboard and charts; notifications, reminders and scheduled
 processing (statuses are derived when read); policy and category administration (the policy
 versions are fixed); framework mapping; integrations; AI
-assistance; PDF and Excel export; saved views for the exception register.
+assistance; PDF and Excel export. Saved views and a column choice for the exception register
+came with the shared record kit (G2, ADR-023).
 
 These are no longer scheduled as exception phases E4 to E9. They are built as shared platform
 phases, and the exception module is their first consumer (see
@@ -423,7 +427,7 @@ phases, and the exception module is their first consumer (see
 |---|---|
 | E4 control testing, remediation plans | G11 (findings and remediation actions), G12 (control testing) |
 | E5 business-unit and regional scoping | G1 (delivered, ADR-022) |
-| E6 overview, saved views, snapshots and as-of validity, reports, My Workspace widget | G2, G6, G8, G27, G32 |
+| E6 overview, saved views, snapshots and as-of validity, reports, My Workspace widget | G2 (saved views, delivered), G6, G8, G27, G32 |
 | E7 notifications, reminders, scheduled sweep | G6 |
 | E8 policy and category administration | after G5 and G10 |
 | E9 integrations, AI, audit hash chain, hardening | G20, G36 to G38, G41 |

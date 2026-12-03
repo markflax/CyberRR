@@ -753,3 +753,76 @@ and unit now (deferred; refused instead of leaking).
 the plan's G2 record registry carries the scope dimensions. Controls and evidence are not scoped
 yet. `RequestContext` has a required `scope` field, so a context built anywhere else fails to
 compile.
+
+## ADR-023: Shared record kit: one record registry, shared comments, record and register components, saved views per register (platform phase G2)
+
+**Status:** accepted
+
+**Context.** Cross-cutting features (evidence, comments, search, My Work, approvals,
+notifications, AI retrieval) all need to ask "can this person see this record" for record types
+they do not own. Exception phase E3 answered it for evidence with subject adapters in
+`domains/evidence/subjects.ts`; the plan (section 5.1) asks for one registry, not two. The risk and
+exception pages each carried their own copy of the header, tab bar, activity table, filter form,
+sort headers and paging, and saved views existed for the risk register only.
+
+**Decisions.**
+
+1. **One registry.** `src/server/platform/records/registry.ts` maps each `RecordType` (`RISK`,
+   `EXCEPTION`) to the adapter of the domain that owns it (`domains/risk/record.ts`,
+   `domains/exception/record.ts`). An adapter answers `find` (a handle with label, title, href,
+   classification, audit naming and `can`/`require` for record actions), `canView`,
+   `visibilityWhere`, `search`, `listRelated`, `activity` and `commentArc`, always through the
+   owning domain's own visibility functions, so scope, clearance and party access apply unchanged.
+   A reference with an unknown type is refused by validation; a record the caller cannot see is not
+   found.
+2. **Evidence subjects are absorbed, not wrapped.** The evidence subject adapter is part of the
+   record adapter (`evidence`), and `subjects.ts` keeps its exported functions but dispatches
+   through the registry. A type map ties every `EvidenceSubjectType` value to a record type whose
+   adapter must have an `evidence` part, so an evidence subject without an access rule is a type
+   error.
+3. **Comments are a shared service.** `platform/comments/service.ts` adds and lists comments on
+   any registered record and merges them with the record's audit events. Who may comment is the
+   adapter's answer: `exception.comment` as before, and a new permission **`risk.comment`** (any
+   for the CISO, cyber risk manager and risk approver; named parties for the risk analyst, business
+   risk owner and risk assessor; nobody else). Comments stay append-only and audited
+   (`risk.comment_added`, `exception.comment_added`); the audit entry records the length, not the
+   text. A correction must point at a comment on the same record (service, and the extended
+   `comment_corrects_same_subject` trigger), and a new trigger refuses a subject in another
+   organization. `domains/exception/comments.ts` is removed; its callers use the shared service.
+4. **Standard detail tabs as a checked contract.** `src/lib/record-tabs.ts` names the six
+   standard headings (Overview, Relationships, Evidence, Workflow, Remediation, History).
+   `defineRecordTabs` refuses a tab list that does not open on the Overview, end with the History,
+   or repeats a key. Existing tab labels and addresses (`?tab=`) are unchanged; each tab declares
+   the standard heading it belongs to. A heading that does not apply yet (evidence on risks) is
+   left out rather than shown empty (ADR-011).
+5. **Shared components.** `src/components/record/` (header with summary, tab bar, related-records
+   panel, activity with comments, comment form) and `src/components/register/` (filter panel and
+   chips, results table with sort headers and paging, column chooser, export button, saved views)
+   replace the copies in the risk and exception pages. The pages keep their filters, labels,
+   default sort orders and test ids.
+6. **Related records never disclose.** A related-records panel lists only records the caller may
+   see and counts the rest as restricted. The exception's Related Records tab previously listed
+   every linked risk; it now filters with `canViewRisk`, the same rule the risk's Exceptions tab
+   already used.
+7. **Saved views per register.** `SavedView.module` (`risks` or `exceptions`; existing views
+   become `risks`) and `SavedView.columns`. Each register validates its views with its own filter
+   schema, default sort and column list; names are unique per user and register; the limit of 25
+   is per register; the permission is the register's view permission. A view still stores no
+   record identifiers and grants nothing. Exception views are offered on the full exception
+   register only: a view saved on a preset page (mine, expiring, overdue) would silently lose the
+   preset's fixed filters when applied.
+8. **Columns live in the address.** The column selection is the `columns` URL parameter, kept by
+   sorting, paging and filtering, and stored canonically (identifier column always included,
+   register order, empty for the default set). Hiding a column filters nothing; the CSV export
+   keeps every column.
+
+**Alternatives not taken.** Wrapping `subjects.ts` beside a new registry (two seams to keep in
+step). A polymorphic `subjectType, subjectId` pair on `Comment` (no foreign key, no cascade
+protection; the exclusive arc keeps both). Storing columns in a per-user preference table (the
+address would no longer be the whole register state). A bulk-action bar: no bulk action is safe
+yet (reassign and remind need My Work and notifications), so it is not built (ADR-011).
+
+**Consequence.** A new record type (assets, controls, vendors and the rest) becomes visible to
+comments, evidence, search and related-record panels by adding one adapter; the registry's type
+fails to compile until it does. Registry search and `listRelated` have no screen of their own yet:
+the global search (G7) and My Work (G6) are their first consumers.

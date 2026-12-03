@@ -1,4 +1,4 @@
-/** One entry of an exception's activity: an audit event or a comment, newest first. */
+/** One entry of a record's activity: an audit event or a comment, newest first. */
 export type ActivityEntry<E, C> = { kind: "event"; at: Date; id: string; event: E } | { kind: "comment"; at: Date; id: string; comment: C };
 
 /** Merges audit events and comments into one timeline, newest first, with a stable order for equal times. */

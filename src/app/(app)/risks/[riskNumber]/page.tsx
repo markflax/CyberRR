@@ -3,11 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
-import { ChangeSummary } from "@/components/ChangeSummary";
+import { ActivityPanel } from "@/components/record/ActivityPanel";
+import { RecordHeader, RecordTabs, SummaryItem as Summary } from "@/components/record/RecordHeader";
+import { RelatedRecordsPanel } from "@/components/record/RelatedRecordsPanel";
 import { RiskActions } from "@/components/RiskActions";
 import { Alert, AppetiteBadge, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, RatingBadge, StatusBadge, ValidityBadge } from "@/components/ui";
 import { fmtDate, fmtDateTime, label } from "@/lib/format";
-import { listRiskActivity } from "@/server/audit/query";
+import { currentTab } from "@/lib/record-tabs";
 import { getContext } from "@/server/auth/session";
 import { TreatmentActions } from "@/components/TreatmentActions";
 import { can as hasPermission, canOnRisk, type RequestContext } from "@/server/authz/authorize";
@@ -21,18 +23,10 @@ import { getRiskByNumber, getRiskFormOptions, type RiskDetail } from "@/server/d
 import { scoreIfComplete } from "@/server/domains/scoring/engine";
 import { loadScoringDefinition } from "@/server/domains/scoring/repository";
 import { ASSESSABLE_STATES } from "@/server/domains/workflow/lifecycle";
+import { listRecordTimeline } from "@/server/platform/comments/service";
+import { RISK_TABS } from "./tabs";
 
 type Props = { params: Promise<{ riskNumber: string }>; searchParams: Promise<{ tab?: string; submitted?: string }> };
-
-const TABS = [
-  { key: "overview", label: "Overview" },
-  { key: "assessment", label: "Assessment" },
-  { key: "controls", label: "Controls" },
-  { key: "treatment", label: "Treatment" },
-  { key: "approvals", label: "Acceptance and Approvals" },
-  { key: "exceptions", label: "Exceptions" },
-  { key: "activity", label: "Activity History" },
-] as const;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: (await params).riskNumber };
@@ -52,7 +46,7 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
   const { riskNumber } = await params;
   const { tab: tabParam, submitted } = await searchParams;
   const { ctx, risk } = await load(riskNumber);
-  const tab = TABS.find((t) => t.key === tabParam)?.key ?? "overview";
+  const tab = currentTab(RISK_TABS, tabParam);
 
   const openAssessment = risk.assessments.find((a) => a.status === "DRAFT" || a.status === "SUBMITTED");
   const current = risk.assessments.find((a) => a.id === risk.currentAssessmentId) ?? null;
@@ -96,32 +90,30 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
         </div>
       )}
 
-      <header className="panel mb-3 p-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs text-muted">{risk.riskNumber}</span>
-              <StatusBadge value={risk.lifecycleStatus} />
-              <AppetiteBadge status={risk.appetiteStatus} />
-              {risk.classification !== "INTERNAL" && <StatusBadge value={risk.classification} />}
-            </div>
-            <h1 className="mt-1 text-lg font-semibold leading-tight">{risk.title}</h1>
-            <p className="mt-1 max-w-4xl text-muted">{risk.riskStatement}</p>
-          </div>
-        </div>
-
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-3 md:grid-cols-4 xl:grid-cols-6">
-          <Summary name="Residual rating">
-            <RatingBadge rating={risk.residualRating} score={risk.residualScore} />
-          </Summary>
-          <Summary name="Accountable owner">{risk.owner?.name ?? <span className="font-medium text-moderate">Not assigned</span>}</Summary>
-          <Summary name="Assessment">{label(risk.assessmentState)}</Summary>
-          <Summary name="Last assessed">{fmtDate(risk.lastAssessedAt)}</Summary>
-          <Summary name="Next review">{fmtDate(risk.nextReviewDate)}</Summary>
-          <Summary name="Open treatments">{openTreatments.length}</Summary>
-        </dl>
-
-        <div className="mt-3 border-t border-line pt-3">
+      <RecordHeader
+        identifier={risk.riskNumber}
+        badges={
+          <>
+            <StatusBadge value={risk.lifecycleStatus} />
+            <AppetiteBadge status={risk.appetiteStatus} />
+            {risk.classification !== "INTERNAL" && <StatusBadge value={risk.classification} />}
+          </>
+        }
+        title={risk.title}
+        subtitle={risk.riskStatement}
+        summary={
+          <>
+            <Summary name="Residual rating">
+              <RatingBadge rating={risk.residualRating} score={risk.residualScore} />
+            </Summary>
+            <Summary name="Accountable owner">{risk.owner?.name ?? <span className="font-medium text-moderate">Not assigned</span>}</Summary>
+            <Summary name="Assessment">{label(risk.assessmentState)}</Summary>
+            <Summary name="Last assessed">{fmtDate(risk.lastAssessedAt)}</Summary>
+            <Summary name="Next review">{fmtDate(risk.nextReviewDate)}</Summary>
+            <Summary name="Open treatments">{openTreatments.length}</Summary>
+          </>
+        }
+        actions={
           <RiskActions
             riskId={risk.id}
             riskNumber={risk.riskNumber}
@@ -136,8 +128,8 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
               blockedReason,
             }}
           />
-        </div>
-      </header>
+        }
+      />
 
       <section aria-label="Risk position" className="mb-3 grid gap-2 md:grid-cols-3">
         <StageCard title="Inherent" note="Before controls · approved" l={risk.inherentLikelihood} i={risk.inherentImpact} score={risk.inherentScore} rating={risk.inherentRating} />
@@ -145,18 +137,7 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
         <StageCard title="Target" note="After planned treatment · estimate" l={risk.targetLikelihood} i={risk.targetImpact} score={risk.targetScore} rating={risk.targetRating} />
       </section>
 
-      <nav aria-label="Risk sections" className="mb-3 flex flex-wrap gap-1 border-b border-line">
-        {TABS.map((t) => (
-          <Link
-            key={t.key}
-            href={`/risks/${risk.riskNumber}?tab=${t.key}`}
-            aria-current={tab === t.key ? "page" : undefined}
-            className={clsx("-mb-px border-b-2 px-3 py-1.5", tab === t.key ? "border-accent font-semibold text-fg" : "border-transparent text-muted hover:text-fg")}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <RecordTabs label="Risk sections" tabs={RISK_TABS} current={tab} basePath={`/risks/${risk.riskNumber}`} />
 
       {tab === "overview" && <OverviewTab risk={risk} appetiteExplanation={appetite.explanation} />}
       {tab === "assessment" && <AssessmentTab risk={risk} current={current} organizationId={ctx.organizationId} />}
@@ -166,15 +147,6 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
       {tab === "exceptions" && <ExceptionsTab risk={risk} ctx={ctx} />}
       {tab === "activity" && <ActivityTab riskId={risk.id} />}
     </>
-  );
-}
-
-function Summary({ name, children }: { name: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-[11px] uppercase tracking-wide text-muted">{name}</dt>
-      <dd className="mt-0.5 font-medium">{children}</dd>
-    </div>
   );
 }
 
@@ -529,75 +501,45 @@ async function ExceptionsTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestCont
   if (!hasPermission(ctx, "exception.view")) return <Alert tone="info">Your role does not include viewing exceptions.</Alert>;
   const { rows, hidden } = await listExceptionsForRisk(ctx, risk.id);
   return (
-    <Panel
+    <RelatedRecordsPanel
       title="Linked exceptions"
       actions={
         hasPermission(ctx, "exception.create") && risk.lifecycleStatus !== "CLOSED" ? (
           <Link className="link" href={`/exceptions/new?risk=${risk.riskNumber}`}>Request exception</Link>
         ) : undefined
       }
+      note={<>Exceptions authorize a deviation from policy for a limited period. They do not change this risk&apos;s approved rating; an accepted exception still counts against appetite.</>}
+      count={rows.length}
+      hidden={hidden}
+      noun="exception"
+      empty="No exceptions are linked to this risk"
+      hiddenTestId="hidden-exceptions"
     >
-      <p className="border-b border-line px-3 py-1.5 text-muted">
-        Exceptions authorize a deviation from policy for a limited period. They do not change this risk&apos;s approved rating; an accepted exception still counts against appetite.
-      </p>
-      {rows.length === 0 ? (
-        <EmptyState title="No exceptions are linked to this risk" />
-      ) : (
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>{["Exception", "Title", "Relationship", "Residual", "Status", "Authorization", "Expires", "Reassessment"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {rows.map(({ exception: e, relationship, reassessmentRequired, reassessmentReason }) => (
-              <tr key={e.id}>
-                <td className="td font-mono text-xs"><Link className="link" href={`/exceptions/${e.exceptionNumber}`}>{e.exceptionNumber}</Link></td>
-                <td className="td">{e.title}</td>
-                <td className="td">{label(relationship)}</td>
-                <td className="td"><RatingBadge rating={e.assessment?.residualRating} score={e.assessment?.residualScore} /></td>
-                <td className="td"><ExceptionStatusBadge status={e.effectiveStatus} /></td>
-                <td className="td"><ValidityBadge valid={e.valid} /></td>
-                <td className="td whitespace-nowrap">{fmtDate(e.currentExpirationDate ?? e.requestedExpirationDate)}</td>
-                <td className="td text-xs">{reassessmentRequired ? reassessmentReason : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {hidden > 0 && (
-        <p className="border-t border-line px-3 py-1.5 text-muted" data-testid="hidden-exceptions">
-          {hidden} further linked {hidden === 1 ? "exception is" : "exceptions are"} restricted and not shown to you.
-        </p>
-      )}
-    </Panel>
+      <table className="w-full border-collapse">
+        <thead>
+          <tr>{["Exception", "Title", "Relationship", "Residual", "Status", "Authorization", "Expires", "Reassessment"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map(({ exception: e, relationship, reassessmentRequired, reassessmentReason }) => (
+            <tr key={e.id}>
+              <td className="td font-mono text-xs"><Link className="link" href={`/exceptions/${e.exceptionNumber}`}>{e.exceptionNumber}</Link></td>
+              <td className="td">{e.title}</td>
+              <td className="td">{label(relationship)}</td>
+              <td className="td"><RatingBadge rating={e.assessment?.residualRating} score={e.assessment?.residualScore} /></td>
+              <td className="td"><ExceptionStatusBadge status={e.effectiveStatus} /></td>
+              <td className="td"><ValidityBadge valid={e.valid} /></td>
+              <td className="td whitespace-nowrap">{fmtDate(e.currentExpirationDate ?? e.requestedExpirationDate)}</td>
+              <td className="td text-xs">{reassessmentRequired ? reassessmentReason : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </RelatedRecordsPanel>
   );
 }
 
 async function ActivityTab({ riskId }: { riskId: string }) {
   const ctx = await getContext();
-  const events = await listRiskActivity(ctx, riskId);
-  return (
-    <Panel title="Activity history" actions="Append-only audit record">
-      <table className="w-full border-collapse">
-        <thead>
-          <tr>
-            {["When", "Who", "Action", "Record", "Change", "Rationale"].map((h) => (
-              <th key={h} scope="col" className="th">{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {events.map((e) => (
-            <tr key={e.id}>
-              <td className="td whitespace-nowrap">{fmtDateTime(e.occurredAt)}</td>
-              <td className="td whitespace-nowrap">{e.actorLabel.replace(/ <.*>$/, "")}</td>
-              <td className="td whitespace-nowrap font-mono text-xs">{e.action}</td>
-              <td className="td whitespace-nowrap">{e.recordLabel ?? e.recordType}</td>
-              <td className="td"><ChangeSummary previous={e.previousValues} next={e.newValues} /></td>
-              <td className="td">{e.rationale ?? "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Panel>
-  );
+  const record = { type: "RISK", id: riskId } as const;
+  return <ActivityPanel record={record} timeline={await listRecordTimeline(ctx, record)} title="Activity history" showRecord />;
 }

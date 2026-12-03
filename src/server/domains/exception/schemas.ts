@@ -15,6 +15,7 @@ import {
   ImpactDimension,
   RiskRating,
 } from "@/generated/prisma/enums";
+import type { RegisterColumn } from "@/lib/register";
 import { isoDate, optionalId, optionalText, patchDate, patchId, patchText, text } from "@/server/validation";
 
 const enumValues = <T extends Record<string, string>>(e: T) => Object.values(e) as [T[keyof T], ...T[keyof T][]];
@@ -256,6 +257,20 @@ export const riskUnlinkSchema = z.object({
 export const EFFECTIVE_STATUSES = enumValues(ExceptionStatus);
 const flag = z.preprocess((v) => (v === "1" || v === "true" || v === true ? true : undefined), z.literal(true).optional());
 export const EXCEPTION_SORT_FIELDS = ["exceptionNumber", "title", "status", "residualScore", "currentExpirationDate", "createdAt"] as const;
+
+/** The register's columns in display order. The exception ID is always shown; the rest can be chosen per view. */
+export const EXCEPTION_COLUMNS = [
+  { key: "exceptionNumber", label: "Exception ID", sort: "exceptionNumber", required: true },
+  { key: "title", label: "Title", sort: "title", firstDir: "asc" },
+  { key: "category", label: "Category" },
+  { key: "owner", label: "Exception owner" },
+  { key: "residual", label: "Residual", sort: "residualScore" },
+  { key: "appetite", label: "Appetite" },
+  { key: "status", label: "Status", sort: "status" },
+  { key: "authorization", label: "Authorization" },
+  { key: "expires", label: "Expires", sort: "currentExpirationDate", firstDir: "asc" },
+  { key: "risks", label: "Risks" },
+] as const satisfies readonly RegisterColumn<(typeof EXCEPTION_SORT_FIELDS)[number]>[];
 
 /** Register filters. Shared by the list, the CSV export, the API and the preset pages. */
 export const exceptionFilterSchema = z.object({

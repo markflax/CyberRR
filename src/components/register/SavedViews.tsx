@@ -15,10 +15,23 @@ export interface SavedViewItem {
 }
 
 /**
- * The caller's own saved register views and a form to save the filters now in the address.
- * Everything is checked again on the server: the name, the filters, the limit and ownership.
+ * The caller's own saved views of one register and a form to save the filters, sort order and
+ * columns now in the address. Everything is checked again on the server: the register, the name,
+ * the filters, the columns, the limit and ownership.
  */
-export function SavedViews({ views, currentQuery, canSave }: { views: SavedViewItem[]; currentQuery: Record<string, string>; canSave: boolean }) {
+export function SavedViews({
+  module,
+  views,
+  currentQuery,
+  currentColumns,
+  canSave,
+}: {
+  module: string;
+  views: SavedViewItem[];
+  currentQuery: Record<string, string>;
+  currentColumns: string[];
+  canSave: boolean;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [problem, setProblem] = useState<{ message: string; issues: string[] } | null>(null);
@@ -32,7 +45,7 @@ export function SavedViews({ views, currentQuery, canSave }: { views: SavedViewI
     startTransition(async () => {
       setProblem(null);
       setDone(null);
-      const result = await createSavedViewAction({ name, query: currentQuery });
+      const result = await createSavedViewAction({ module, name, query: currentQuery, columns: currentColumns });
       if (!result.ok) {
         setProblem({ message: result.message, issues: result.issues.map((i) => i.message) });
         return;

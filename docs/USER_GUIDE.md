@@ -26,13 +26,21 @@ Search, filter, sort and page through risks. The address bar holds the current v
 can be shared. **Export CSV** downloads the current filter (if your role allows) and is recorded
 in audit history.
 
+**Columns** (above the table) chooses which columns to show; the risk ID is always shown. Tick
+the columns you want and choose **Show columns**, or **Default columns** to go back. The choice
+stays in the address while you sort, filter and page, and is saved with a view. Hiding a column
+does not filter anything, and the CSV export always has every column. The exception register has
+the same control.
+
 ### Saved views
 
-Above the filters, **Your saved views** lists the views you have saved. Set the filters and sort
-order you want, type a name, and choose **Save view**. Choosing a saved view later restores those
-filters and that sort order, and the register shows what matches now. Views are yours alone;
-nobody else can see, use or delete them, and you can keep up to 25. Names must be unique to you,
-ignoring capitals. To remove a view, choose its **×** and confirm. To change one, save the new
+Above the filters, **Your saved views** lists the views you have saved. Set the filters, sort
+order and columns you want, type a name, and choose **Save view**. Choosing a saved view later
+restores them, and the register shows what matches now. Views are yours alone; nobody else can
+see, use or delete them, and you can keep up to 25 on each register. Names must be unique to you on
+that register, ignoring capitals. The Exception Register has its own saved views, kept apart from
+the risk register's; the preset exception lists (My Exceptions, Expiring, Overdue) do not offer
+them. To remove a view, choose its **×** and confirm. To change one, save the new
 filters under a new name and delete the old one. A view never widens what you can see: the
 register applies your own access every time. Saving and deleting a view are recorded in audit
 history, including the filters and any search text.
@@ -121,7 +129,10 @@ history, and a treatment record is created unless the strategy is Accept.
 ## Risk detail
 
 Tabs: Overview, Assessment, Controls, Treatment, Approvals, Exceptions and Activity. Activity is
-the audit history for that risk. Exceptions lists the policy exceptions linked to the risk that
+the audit history for that risk, with comments in the same timeline. If your role allows (the
+CISO, Cyber Risk Managers and Risk Approvers on any risk you can see; risk analysts, business
+risk owners and risk assessors on risks they are named on), **Comments** lets you add a note.
+Comments are part of the record: they cannot be edited or removed; to correct one, add another. Exceptions lists the policy exceptions linked to the risk that
 you can see, and how many more are linked but not visible to you; **Request exception** starts
 an exception request linked to the risk.
 
@@ -169,7 +180,10 @@ validates the closure or returns it. A Cyber Risk Manager or the CISO can **Susp
 72 hours and then reviewed retrospectively; it cannot be renewed. The **Renewals and Reviews**
 tab shows the authorization periods, renewals and reviews.
 
-**Lists.** Exception Register (search, filters, CSV export), My Exceptions, My Approvals (steps
+**Related Records** lists the linked risks you can see and says how many more are linked but
+not visible to you. **Activity** is the exception's audit history with its comments.
+
+**Lists.** Exception Register (search, filters, columns, saved views, CSV export), My Exceptions, My Approvals (steps
 waiting for you; the menu shows how many), Expiring Exceptions (next 30 days), Overdue Exceptions
 (expired, or with a review overdue), Renewal Requests, Risk Acceptance Records, and Audit History
 for oversight roles. A risk whose linked exception carries more risk than the risk's own
@@ -271,7 +285,7 @@ System Administrators add people, change their roles and access scope and deacti
 
 ## Not available yet
 
-Importing risks from Excel or JSON, updating existing risks by import, shared saved views, notifications, adding a
+Importing risks from Excel or JSON, updating existing risks by import, shared saved views (views are personal), notifications, adding a
 treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
 reports. For exceptions: creating a risk from an exception, remediation plans,
 reminders and the overview dashboard. See

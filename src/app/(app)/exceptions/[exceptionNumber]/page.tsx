@@ -3,21 +3,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
-import { ChangeSummary } from "@/components/ChangeSummary";
-import { EvidenceAddForm, EvidenceDocumentActions, ExceptionCommentForm } from "@/components/EvidenceForms";
+import { EvidenceAddForm, EvidenceDocumentActions } from "@/components/EvidenceForms";
 import { ExceptionActions, type ExceptionActionGrants } from "@/components/ExceptionActions";
 import { Markdown } from "@/components/Markdown";
+import { ActivityPanel } from "@/components/record/ActivityPanel";
+import { RecordHeader, RecordTabs, SummaryItem as Summary } from "@/components/record/RecordHeader";
+import { RelatedRecordsPanel } from "@/components/record/RelatedRecordsPanel";
 import { ExceptionRiskLinkForm, ExceptionRiskUnlink } from "@/components/ExceptionRiskLinks";
 import { ExceptionStepDecision } from "@/components/ExceptionStepDecision";
 import { Alert, AppetiteBadge, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, RatingBadge, StatusBadge, ValidityBadge } from "@/components/ui";
 import { APPETITE_LABEL, fmtBytes, fmtDate, fmtDateTime, label, type RatingKey } from "@/lib/format";
+import { currentTab } from "@/lib/record-tabs";
 import { Classification, ExceptionDocumentKind } from "@/generated/prisma/enums";
 import { getContext } from "@/server/auth/session";
-import { canOnException, type RequestContext } from "@/server/authz/authorize";
+import { canOnException, canViewRisk, type RequestContext } from "@/server/authz/authorize";
 import { classificationAtLeast, supersedeBlocker } from "@/server/domains/evidence/rules";
 import { getExceptionEvidenceWorkspace, type EvidenceDocumentView } from "@/server/domains/evidence/service";
-import { listExceptionComments } from "@/server/domains/exception/comments";
-import { mergeActivity } from "@/server/domains/exception/activity";
 import { evidenceFrozen, FROZEN_MESSAGE } from "@/server/domains/exception/evidence-rules";
 import { AppError } from "@/server/errors";
 import {
@@ -41,29 +42,17 @@ import {
   contentEditable,
   getExceptionByNumber,
   getExceptionFormOptions,
-  listExceptionActivity,
   openRenewal,
   pendingStepsFor,
   previewAppetite,
   type ExceptionDetail,
 } from "@/server/domains/exception/service";
 import { requirementLabel } from "@/server/domains/exception/taxonomy";
+import { listRecordTimeline } from "@/server/platform/comments/service";
 import { isoDay, todayUtc } from "@/server/validation";
+import { EXCEPTION_TABS } from "./tabs";
 
 type Props = { params: Promise<{ exceptionNumber: string }>; searchParams: Promise<{ tab?: string; submitted?: string }> };
-
-const TABS = [
-  { key: "overview", label: "Overview" },
-  { key: "scope", label: "Scope" },
-  { key: "assessment", label: "Risk Assessment" },
-  { key: "controls", label: "Compensating Controls" },
-  { key: "remediation", label: "Remediation Plan" },
-  { key: "approvals", label: "Approvals and Risk Acceptance" },
-  { key: "lifecycle", label: "Renewals and Reviews" },
-  { key: "documents", label: "Documentation and Evidence" },
-  { key: "related", label: "Related Records" },
-  { key: "activity", label: "Activity" },
-] as const;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: (await params).exceptionNumber };
@@ -83,7 +72,7 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
   const { exceptionNumber } = await params;
   const { tab: tabParam, submitted } = await searchParams;
   const { ctx, ex } = await load(exceptionNumber);
-  const tab = TABS.find((t) => t.key === tabParam)?.key ?? "overview";
+  const tab = currentTab(EXCEPTION_TABS, tabParam);
   const today = todayUtc();
   const status = effectiveStatus(ex, today);
   const valid = isValidAuthorization(ex, today);
@@ -187,62 +176,54 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
         )}
       </div>
 
-      <header className="panel sticky top-0 z-10 mb-3 p-3" data-testid="exception-summary">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs text-muted">{ex.exceptionNumber}</span>
-              <ExceptionStatusBadge status={status} />
-              <ValidityBadge valid={valid} />
-              <AppetiteBadge status={appetite.status} />
-              {ex.emergency && <StatusBadge value="EMERGENCY" />}
-              {reviewOverdue && <StatusBadge value="REVIEW_OVERDUE" />}
-              {ex.classification !== "INTERNAL" && <StatusBadge value={ex.classification} />}
-            </div>
-            <h1 className="mt-1 text-lg font-semibold leading-tight">{ex.title}</h1>
-            <p className="mt-0.5 text-muted">
-              {ex.category.name}
-              {ex.subcategory && ` · ${ex.subcategory.name}`}
-              {ex.policyReference && ` · Deviates from ${ex.policyReference}${ex.clauseReference ? ` ${ex.clauseReference}` : ""}`}
-            </p>
-          </div>
-        </div>
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-3 md:grid-cols-4 xl:grid-cols-8">
-          <Summary name="Current residual">
-            <RatingBadge rating={a?.residualRating} score={a?.residualScore} />
-          </Summary>
-          <Summary name="Exception owner">{ex.exceptionOwner?.name ?? <span className="font-medium text-moderate">Not named</span>}</Summary>
-          <Summary name="Risk owner">{ex.riskOwner?.name ?? <span className="font-medium text-moderate">Not named</span>}</Summary>
-          <Summary name="Requested by">{ex.requester.name}</Summary>
-          <Summary name="Effective"><span className="whitespace-nowrap">{fmtDate(ex.approvedEffectiveDate ?? ex.requestedEffectiveDate)}</span>{!ex.approvedEffectiveDate && ex.requestedEffectiveDate && <span className="ml-1 text-xs font-normal text-muted">requested</span>}</Summary>
-          <Summary name="Expires">
-            <span className="whitespace-nowrap">{fmtDate(ex.currentExpirationDate ?? ex.requestedExpirationDate)}</span>
-            {!ex.currentExpirationDate && ex.requestedExpirationDate && <span className="ml-1 text-xs font-normal text-muted">requested</span>}
-            {remaining != null && <span className="ml-1 text-xs font-normal text-muted">{remaining} days left</span>}
-          </Summary>
-          <Summary name="Next review">{ex.nextReviewDate && REVIEWABLE.includes(status) ? <span className="whitespace-nowrap">{fmtDate(ex.nextReviewDate)}</span> : "—"}</Summary>
-          <Summary name="Version">
-            {ex.versions[0] ? `v${ex.versions[0].version}` : "Not submitted"}
-            {ex.renewalCount > 0 && <span className="ml-1 text-xs font-normal text-muted">{ex.renewalCount} renewal{ex.renewalCount === 1 ? "" : "s"}</span>}
-          </Summary>
-        </dl>
-        <div className="mt-3 border-t border-line pt-3 empty:hidden">
-          <ExceptionActions exceptionId={ex.id} exceptionNumber={ex.exceptionNumber} rowVersion={ex.rowVersion} can={can} editLabel={editLabel} review={reviewDates} />
-        </div>
-      </header>
+      <RecordHeader
+        identifier={ex.exceptionNumber}
+        sticky
+        testId="exception-summary"
+        badges={
+          <>
+            <ExceptionStatusBadge status={status} />
+            <ValidityBadge valid={valid} />
+            <AppetiteBadge status={appetite.status} />
+            {ex.emergency && <StatusBadge value="EMERGENCY" />}
+            {reviewOverdue && <StatusBadge value="REVIEW_OVERDUE" />}
+            {ex.classification !== "INTERNAL" && <StatusBadge value={ex.classification} />}
+          </>
+        }
+        title={ex.title}
+        subtitle={
+          <>
+            {ex.category.name}
+            {ex.subcategory && ` · ${ex.subcategory.name}`}
+            {ex.policyReference && ` · Deviates from ${ex.policyReference}${ex.clauseReference ? ` ${ex.clauseReference}` : ""}`}
+          </>
+        }
+        summaryColumns={8}
+        summary={
+          <>
+            <Summary name="Current residual">
+              <RatingBadge rating={a?.residualRating} score={a?.residualScore} />
+            </Summary>
+            <Summary name="Exception owner">{ex.exceptionOwner?.name ?? <span className="font-medium text-moderate">Not named</span>}</Summary>
+            <Summary name="Risk owner">{ex.riskOwner?.name ?? <span className="font-medium text-moderate">Not named</span>}</Summary>
+            <Summary name="Requested by">{ex.requester.name}</Summary>
+            <Summary name="Effective"><span className="whitespace-nowrap">{fmtDate(ex.approvedEffectiveDate ?? ex.requestedEffectiveDate)}</span>{!ex.approvedEffectiveDate && ex.requestedEffectiveDate && <span className="ml-1 text-xs font-normal text-muted">requested</span>}</Summary>
+            <Summary name="Expires">
+              <span className="whitespace-nowrap">{fmtDate(ex.currentExpirationDate ?? ex.requestedExpirationDate)}</span>
+              {!ex.currentExpirationDate && ex.requestedExpirationDate && <span className="ml-1 text-xs font-normal text-muted">requested</span>}
+              {remaining != null && <span className="ml-1 text-xs font-normal text-muted">{remaining} days left</span>}
+            </Summary>
+            <Summary name="Next review">{ex.nextReviewDate && REVIEWABLE.includes(status) ? <span className="whitespace-nowrap">{fmtDate(ex.nextReviewDate)}</span> : "—"}</Summary>
+            <Summary name="Version">
+              {ex.versions[0] ? `v${ex.versions[0].version}` : "Not submitted"}
+              {ex.renewalCount > 0 && <span className="ml-1 text-xs font-normal text-muted">{ex.renewalCount} renewal{ex.renewalCount === 1 ? "" : "s"}</span>}
+            </Summary>
+          </>
+        }
+        actions={<ExceptionActions exceptionId={ex.id} exceptionNumber={ex.exceptionNumber} rowVersion={ex.rowVersion} can={can} editLabel={editLabel} review={reviewDates} />}
+      />
 
-      <nav aria-label="Exception sections" className="mb-3 flex flex-wrap gap-1 border-b border-line">
-        {TABS.map((t) => (
-          <Link
-            key={t.key}
-            href={`/exceptions/${ex.exceptionNumber}?tab=${t.key}`}
-            aria-current={tab === t.key ? "page" : undefined}
-            className={clsx("-mb-px border-b-2 px-3 py-1.5", tab === t.key ? "border-accent font-semibold text-fg" : "border-transparent text-muted hover:text-fg")}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <RecordTabs label="Exception sections" tabs={EXCEPTION_TABS} current={tab} basePath={`/exceptions/${ex.exceptionNumber}`} />
 
       {tab === "overview" && <OverviewTab ex={ex} />}
       {tab === "scope" && <ScopeTab ex={ex} />}
@@ -252,18 +233,9 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
       {tab === "approvals" && <ApprovalsTab ex={ex} pending={pending} />}
       {tab === "lifecycle" && <LifecycleTab ex={ex} today={today} />}
       {tab === "documents" && <DocumentsTab ex={ex} ctx={ctx} />}
-      {tab === "related" && <RelatedTab ex={ex} canLink={canEdit && !["REVOKED", "REJECTED", "WITHDRAWN", "CLOSED"].includes(ex.status)} />}
-      {tab === "activity" && <ActivityTab exceptionId={ex.id} canComment={may("exception.comment")} />}
+      {tab === "related" && <RelatedTab ex={ex} ctx={ctx} canLink={canEdit && !["REVOKED", "REJECTED", "WITHDRAWN", "CLOSED"].includes(ex.status)} />}
+      {tab === "activity" && <ActivityTab exceptionId={ex.id} />}
     </>
-  );
-}
-
-function Summary({ name, children }: { name: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-[11px] uppercase tracking-wide text-muted">{name}</dt>
-      <dd className="mt-0.5 font-medium">{children}</dd>
-    </div>
   );
 }
 
@@ -798,46 +770,47 @@ async function DocumentsTab({ ex, ctx }: { ex: ExceptionDetail; ctx: RequestCont
   );
 }
 
-function RelatedTab({ ex, canLink }: { ex: ExceptionDetail; canLink: boolean }) {
+function RelatedTab({ ex, ctx, canLink }: { ex: ExceptionDetail; ctx: RequestContext; canLink: boolean }) {
+  const visible = ex.riskLinks.filter((l) => canViewRisk(ctx, l.risk));
   return (
-    <Panel title="Linked risks" actions="A link never changes the risk's approved rating">
-      {ex.riskLinks.length === 0 ? (
-        <EmptyState title="No risks linked" />
-      ) : (
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>{["Risk", "Title", "Residual", "Relationship", "Rationale", "Reassessment", ""].map((h, i) => <th key={i} scope="col" className="th">{h || <span className="sr-only">Actions</span>}</th>)}</tr>
-          </thead>
-          <tbody>
-            {ex.riskLinks.map((l) => (
-              <tr key={l.id}>
-                <td className="td font-mono text-xs"><Link className="link" href={`/risks/${l.risk.riskNumber}`}>{l.risk.riskNumber}</Link></td>
-                <td className="td">{l.risk.title}</td>
-                <td className="td"><RatingBadge rating={l.risk.residualRating} score={l.risk.residualScore} /></td>
-                <td className="td">{label(l.relationship)}</td>
-                <td className="td">{l.rationale ?? "—"}</td>
-                <td className="td">
-                  {l.reassessmentRequired ? (
-                    <>
-                      <StatusBadge value="REASSESSMENT_REQUIRED" />
-                      <div className="mt-1 text-xs text-muted">{l.reassessmentReason}</div>
-                    </>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td className="td">{canLink && <ExceptionRiskUnlink exceptionId={ex.id} riskId={l.riskId} riskNumber={l.risk.riskNumber} />}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {canLink && (
-        <div className="border-t border-line">
-          <ExceptionRiskLinkForm exceptionId={ex.id} />
-        </div>
-      )}
-    </Panel>
+    <RelatedRecordsPanel
+      title="Linked risks"
+      actions="A link never changes the risk's approved rating"
+      count={visible.length}
+      hidden={ex.riskLinks.length - visible.length}
+      noun="risk"
+      empty="No risks linked"
+      hiddenTestId="hidden-risks"
+      footer={canLink ? <ExceptionRiskLinkForm exceptionId={ex.id} /> : undefined}
+    >
+      <table className="w-full border-collapse">
+        <thead>
+          <tr>{["Risk", "Title", "Residual", "Relationship", "Rationale", "Reassessment", ""].map((h, i) => <th key={i} scope="col" className="th">{h || <span className="sr-only">Actions</span>}</th>)}</tr>
+        </thead>
+        <tbody>
+          {visible.map((l) => (
+            <tr key={l.id}>
+              <td className="td font-mono text-xs"><Link className="link" href={`/risks/${l.risk.riskNumber}`}>{l.risk.riskNumber}</Link></td>
+              <td className="td">{l.risk.title}</td>
+              <td className="td"><RatingBadge rating={l.risk.residualRating} score={l.risk.residualScore} /></td>
+              <td className="td">{label(l.relationship)}</td>
+              <td className="td">{l.rationale ?? "—"}</td>
+              <td className="td">
+                {l.reassessmentRequired ? (
+                  <>
+                    <StatusBadge value="REASSESSMENT_REQUIRED" />
+                    <div className="mt-1 text-xs text-muted">{l.reassessmentReason}</div>
+                  </>
+                ) : (
+                  "—"
+                )}
+              </td>
+              <td className="td">{canLink && <ExceptionRiskUnlink exceptionId={ex.id} riskId={l.riskId} riskNumber={l.risk.riskNumber} />}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </RelatedRecordsPanel>
   );
 }
 
@@ -943,44 +916,8 @@ function LifecycleTab({ ex, today }: { ex: ExceptionDetail; today: Date }) {
   );
 }
 
-async function ActivityTab({ exceptionId, canComment }: { exceptionId: string; canComment: boolean }) {
+async function ActivityTab({ exceptionId }: { exceptionId: string }) {
   const ctx = await getContext();
-  const [events, comments] = await Promise.all([listExceptionActivity(ctx, exceptionId), listExceptionComments(ctx, exceptionId)]);
-  const entries = mergeActivity(events, comments);
-  return (
-    <div className="space-y-4">
-      {canComment && (
-        <Panel title="Comments" actions="Part of the record; they cannot be edited or removed">
-          <ExceptionCommentForm exceptionId={exceptionId} />
-        </Panel>
-      )}
-      <Panel title="Activity" actions="Audit events and comments, newest first. The audit record is append-only.">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>{["When", "Who", "Action", "Change", "Rationale"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {entries.map((entry) =>
-              entry.kind === "event" ? (
-                <tr key={entry.id}>
-                  <td className="td whitespace-nowrap">{fmtDateTime(entry.event.occurredAt)}</td>
-                  <td className="td whitespace-nowrap">{entry.event.actorLabel.replace(/ <.*>$/, "")}</td>
-                  <td className="td whitespace-nowrap font-mono text-xs">{entry.event.action}</td>
-                  <td className="td"><ChangeSummary previous={entry.event.previousValues} next={entry.event.newValues} /></td>
-                  <td className="td">{entry.event.rationale ?? "—"}</td>
-                </tr>
-              ) : (
-                <tr key={entry.id}>
-                  <td className="td whitespace-nowrap">{fmtDateTime(entry.comment.createdAt)}</td>
-                  <td className="td whitespace-nowrap">{entry.comment.author.name}</td>
-                  <td className="td whitespace-nowrap text-xs">Comment</td>
-                  <td className="td whitespace-pre-wrap" colSpan={2}>{entry.comment.correctsId && <span className="text-xs text-muted">Correction of an earlier comment. </span>}{entry.comment.body}</td>
-                </tr>
-              ),
-            )}
-          </tbody>
-        </table>
-      </Panel>
-    </div>
-  );
+  const record = { type: "EXCEPTION", id: exceptionId } as const;
+  return <ActivityPanel record={record} timeline={await listRecordTimeline(ctx, record)} />;
 }

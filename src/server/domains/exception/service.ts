@@ -11,6 +11,7 @@ import {
   exceptionVisibilityWhere,
   requireOnException,
   requirePermission,
+  RISK_ACCESS_SELECT,
   type RequestContext,
 } from "@/server/authz/authorize";
 import { grantScope, ROLE_GRANTS } from "@/server/authz/permissions";
@@ -106,19 +107,13 @@ const DETAIL_INCLUDE = {
     include: {
       risk: {
         select: {
+          ...RISK_ACCESS_SELECT,
           id: true,
           riskNumber: true,
           title: true,
           residualScore: true,
           residualRating: true,
           lifecycleStatus: true,
-          organizationId: true,
-          classification: true,
-          ownerId: true,
-          executiveSponsorId: true,
-          securityRiskManagerId: true,
-          assessorId: true,
-          createdById: true,
         },
       },
       createdBy: PERSON,
@@ -154,6 +149,7 @@ async function load(db: Db | Tx, ctx: RequestContext, exceptionId: string): Prom
 const EVIDENCE_EXCEPTION_SELECT = {
   id: true,
   exceptionNumber: true,
+  title: true,
   status: true,
   currentVersionId: true,
   currentVersion: { select: { version: true } },

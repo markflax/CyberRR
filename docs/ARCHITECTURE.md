@@ -35,8 +35,8 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/app/(app)` | authenticated pages: dashboard, workspace, risks, exceptions, controls, approvals, snapshots, audit, admin (methodology, users) |
 | `src/app/(app)/actions.ts` | server actions; thin wrappers over domain services |
 | `src/app/api/v1` | `health`, `risks`, `risks/export`, `exceptions`, `exceptions/export`, and the exception evidence routes (list, add, new version, download) |
-| `src/components` | UI components; `shell/` for the application frame |
-| `src/lib` | navigation definition and formatting helpers |
+| `src/components` | UI components; `shell/` for the application frame; `record/` for the shared record detail kit (header, tabs, related records, activity with comments) and `register/` for the shared register kit (filter panel, results table, column chooser, export, saved views) |
+| `src/lib` | navigation definition, formatting helpers, register column helpers (`register.ts`) and the standard record tabs (`record-tabs.ts`); pure, usable on client and server |
 | `src/server/auth` | next-auth options, configuration checks, session to context |
 | `src/server/authz` | permission table (composed from `grants/`, one file per domain), record-level authorization, and `scope.ts` (business unit, legal entity and region scope; pure) |
 | `src/server/domains/user` | user, role and scope administration; `loadUserScope` builds the scope for each request context |
@@ -49,11 +49,13 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/server/domains/assessment` | submission rules (pure), assessment and approval service |
 | `src/server/domains/control` | controls library service |
 | `src/server/domains/dashboard` | metric definitions and dashboard queries |
-| `src/server/domains/savedview` | personal saved register views: query canonicalization (pure) and service |
+| `src/server/platform/records` | record registry and access dispatcher (ADR-023): one adapter per record type, supplied by the owning domain (`domains/<domain>/record.ts`); activity merging (pure) |
+| `src/server/platform/comments` | shared append-only comments on any registered record, and a record's merged timeline |
+| `src/server/domains/savedview` | personal saved register views per register (`risks`, `exceptions`): query and column canonicalization per register (pure) and service |
 | `src/server/domains/exception` | exception management: lifecycle and validity, submission rules, approval routing, policy document, register filters and default taxonomy (pure); service. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md) |
 | `src/server/domains/workspace` | My Workspace: due state, party roles and assessment grouping (pure); composes the `listMy*` functions of the risk, assessment and treatment services |
 | `src/server/files` | subject-agnostic file layer: store (PostgreSQL), malware scanner, content sniffing, size policy, upload (ADR-020) |
-| `src/server/domains/evidence` | evidence library: documents, versions, links to subjects through adapters (`subjects.ts`), completeness |
+| `src/server/domains/evidence` | evidence library: documents, versions, links to subjects through the evidence part of the record registry's adapters (`subjects.ts` dispatches through the registry), completeness |
 | `src/server/domains/snapshot` | on-demand position snapshots and comparison (ADR-016) |
 | `src/server/domains/methodology` | proposal and approval of scoring and appetite changes (ADR-015) |
 | `src/server/domains/treatment` | treatment progress, validation and due-date history rules and service |
@@ -99,9 +101,18 @@ API handlers map them to 401, 403, 404, 409 and 422.
   SQL date predicates in its filters, so nothing depends on a scheduled job (ADR-018).
 - **Shared file and evidence layer.** `src/server/files/` (file store, malware scanner, content
   sniffing, size policy, upload and download) knows nothing about subjects. `domains/evidence`
-  owns evidence records and links to subjects through adapters in `subjects.ts`; the exception
+  owns evidence records and links to subjects through the record registry; the exception
   domain supplies its adapter, rules and permissions. Other modules can attach by adding an
-  enum value, a nullable foreign key and an adapter (ADR-020).
+  enum value, a nullable foreign key and an adapter (ADR-020, ADR-023).
+- **One record registry.** Shared services (evidence, comments, related records, search) never
+  read another domain's table. They ask `platform/records/registry.ts`, which dispatches to the
+  owning domain's adapter, so "can this person see this record" has one answer per record type
+  and scope, clearance and party access apply everywhere. A record type without an adapter does
+  not compile (ADR-023).
+- **One record and register kit.** Detail pages use the shared header, tab bar (checked against
+  the standard tabs by `defineRecordTabs`), related-records panel and activity panel; registers use
+  the shared filter panel, results table, column chooser and saved views. Filters, sort, page and
+  column selection all live in the address.
 - **One API wrapper.** Every route handler uses `apiHandler(request, fn)`, which refuses
   cross-site mutating requests before resolving the session.
 - **Approval bound to content.** An exception's approval steps and decisions reference an

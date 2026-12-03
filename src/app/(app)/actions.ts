@@ -16,7 +16,6 @@ import {
 } from "@/server/domains/assessment/service";
 import { createControl } from "@/server/domains/control/service";
 import { addEvidenceVersion, createEvidence, supersedeEvidence, updateEvidenceControls } from "@/server/domains/evidence/service";
-import { addExceptionComment } from "@/server/domains/exception/comments";
 import {
   createExceptionDraft,
   decideExceptionStep,
@@ -45,12 +44,15 @@ import {
   proposeScoringChange,
 } from "@/server/domains/methodology/service";
 import { commitImport, dryRunImport } from "@/server/domains/risk/import";
+import { viewPath } from "@/server/domains/savedview/rules";
 import { createSavedView, deleteSavedView } from "@/server/domains/savedview/service";
 import { captureSnapshot } from "@/server/domains/snapshot/service";
 import { assignOwner, closeRisk, createRisk, identifyRisk, reopenRisk, updateRisk } from "@/server/domains/risk/service";
 import { progressTreatment } from "@/server/domains/treatment/service";
 import { createUser, setUserActive, setUserRoles, setUserScope } from "@/server/domains/user/service";
 import { AppError, type FieldIssue } from "@/server/errors";
+import { addComment } from "@/server/platform/comments/service";
+import type { RecordRef } from "@/server/platform/records/types";
 import { todayUtc } from "@/server/validation";
 
 /**
@@ -217,16 +219,16 @@ export async function captureSnapshotAction(input: { label: string }) {
   return result;
 }
 
-/** Saves the register's current filters and sort order as a view that only the caller can see. */
-export async function createSavedViewAction(input: { name: string; query: Record<string, string> }) {
+/** Saves a register's current filters, sort order and columns as a view that only the caller can see. */
+export async function createSavedViewAction(input: { module: string; name: string; query: Record<string, string>; columns: string[] }) {
   const result = await run((ctx) => createSavedView(ctx, input));
-  if (result.ok) revalidatePath("/risks");
+  if (result.ok) revalidatePath(viewPath(result.data.module));
   return result;
 }
 
 export async function deleteSavedViewAction(id: string) {
   const result = await run((ctx) => deleteSavedView(ctx, id));
-  if (result.ok) revalidatePath("/risks");
+  if (result.ok) revalidatePath(viewPath(result.data.module));
   return result.ok ? { ok: true as const, data: undefined } : result;
 }
 
@@ -416,8 +418,9 @@ export async function supersedeEvidenceAction(evidenceId: string, input: Record<
   return result;
 }
 
-export async function addExceptionCommentAction(exceptionId: string, input: Record<string, unknown>) {
-  const result = await run((ctx) => addExceptionComment(ctx, exceptionId, input));
-  if (result.ok) revalidatePath(`/exceptions/${result.data.exceptionNumber}`);
-  return result;
+/** Adds a comment to any registered record. The record's adapter decides whether the caller may see it and comment. */
+export async function addRecordCommentAction(ref: RecordRef, input: Record<string, unknown>) {
+  const result = await run((ctx) => addComment(ctx, ref, input));
+  if (result.ok) revalidatePath(result.data.href);
+  return result.ok ? { ok: true as const, data: { commentId: result.data.commentId } } : result;
 }

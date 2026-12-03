@@ -7,6 +7,7 @@ export default function ExceptionRegisterPage({ searchParams }: { searchParams: 
   return (
     <ExceptionRegister
       basePath="/exceptions/register"
+      savedViews
       title="Exception Register"
       description="Approved, time-limited deviations from security policy, standards and controls. Status and authorization are worked out from today's date, so an exception past its expiry shows as expired even before any job has run. An exception without an assessment is unassessed, not low."
       searchParams={searchParams}
