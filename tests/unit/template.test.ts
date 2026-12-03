@@ -78,7 +78,7 @@ describe("navigation", () => {
     const children = blade?.items[0]?.children ?? [];
     expect(children.find((c) => c.href === "/assessments/templates")?.enabled).toBe(true);
     expect(children.find((c) => c.href === "/assessments/builder")?.enabled).toBe(true);
-    expect(children.find((c) => c.href === "/assessments/all")?.enabled).toBe(false);
+    expect(children.find((c) => c.href === "/assessments/all")?.enabled).toBe(true);
   });
 });
 

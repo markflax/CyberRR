@@ -118,6 +118,9 @@ list read live from the module that owns it:
   Accept.
 - **My assessments**: drafts you are working on, assessments you submitted that await a
   decision, and assessments that were returned for rework.
+- **My assessment engagements**: template-based assessments (under **Automated Risk Assessments**)
+  where you are the assessor, owner, creator or an assignee, excluding approved and closed runs.
+  Open one from the list or from **All Assessments**.
 - **My treatments**: treatments you own that are not finished, marked overdue or due soon, and
   completed treatments waiting for you to validate (never your own, or ones you reported).
 - **My remediation actions**: remediation actions you own that are not finished (overdue first),

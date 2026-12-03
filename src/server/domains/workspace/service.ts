@@ -5,6 +5,7 @@ import { listMyEvidenceDeadlines } from "@/server/domains/evidence/service";
 import { listMyExceptionApprovalSteps, listMyExceptionDeadlines } from "@/server/domains/exception/service";
 import { listMyNotifications } from "@/server/domains/notification/service";
 import { listMyControlTests } from "@/server/domains/controltest/service";
+import { listMyEngagementAssessments } from "@/server/domains/engagement/service";
 import { listMyFindings } from "@/server/domains/finding/service";
 import { listMyMappingApprovals } from "@/server/domains/framework/mapping";
 import { listMySoaApprovals } from "@/server/domains/soa/service";
@@ -125,7 +126,7 @@ export type Workspace = Awaited<ReturnType<typeof getWorkspace>>;
  * Like the workspace it changes nothing.
  */
 export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
-  const [risk, exceptionApprovals, policyApprovals, mappingApprovals, soaApprovals, exceptions, evidence, policyReviews, acknowledgements, findings, remediation, controlTests, delegations, notifications] = await Promise.all([
+  const [risk, exceptionApprovals, policyApprovals, mappingApprovals, soaApprovals, exceptions, evidence, policyReviews, acknowledgements, findings, remediation, controlTests, engagementAssessments, delegations, notifications] = await Promise.all([
     can(ctx, "risk.view") ? getWorkspace(ctx, now) : Promise.resolve(null),
     listMyExceptionApprovalSteps(ctx),
     listMyPolicyApprovals(ctx, now),
@@ -138,6 +139,7 @@ export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
     listMyFindings(ctx, WORKSPACE_LIST_LIMIT),
     listMyRemediation(ctx, WORKSPACE_LIST_LIMIT, now),
     listMyControlTests(ctx, WORKSPACE_LIST_LIMIT),
+    can(ctx, "engagement.view") ? listMyEngagementAssessments(ctx, WORKSPACE_LIST_LIMIT) : Promise.resolve([]),
     listMyDelegations(ctx, now),
     listMyNotifications(ctx, { show: "unread" }),
   ]);
@@ -167,6 +169,7 @@ export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
     findings: can(ctx, "finding.view") ? findings : null,
     remediation: can(ctx, "finding.view") ? remediation : null,
     controlTests: can(ctx, "control.test") || can(ctx, "control.reviewTest") ? controlTests : null,
+    engagementAssessments: can(ctx, "engagement.view") ? engagementAssessments : null,
     delegations,
     notifications: { unread: notifications.unread, rows: notifications.rows.slice(0, 5) },
   };

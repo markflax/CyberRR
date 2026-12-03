@@ -17,16 +17,29 @@ DROP FUNCTION IF EXISTS engagement_assessment_assignment_integrity();
 DROP TRIGGER IF EXISTS engagement_assessment_integrity ON "EngagementAssessment";
 DROP FUNCTION IF EXISTS engagement_assessment_integrity();
 
+UPDATE "EngagementAssessment"
+SET "submittedRecordVersionId" = NULL, "approvedRecordVersionId" = NULL, "status" = 'IN_PROGRESS';
+
+DELETE FROM "ApprovalDecision" WHERE "instanceId" IN (SELECT "id" FROM "WorkflowInstance" WHERE "subjectType" = 'ENGAGEMENT_ASSESSMENT');
+DELETE FROM "ApprovalStep" WHERE "instanceId" IN (SELECT "id" FROM "WorkflowInstance" WHERE "subjectType" = 'ENGAGEMENT_ASSESSMENT');
+DELETE FROM "WorkflowInstance" WHERE "subjectType" = 'ENGAGEMENT_ASSESSMENT';
+DELETE FROM "RecordVersion" WHERE "subjectType" = 'ENGAGEMENT_ASSESSMENT' OR "engagementAssessmentId" IS NOT NULL;
+
+DELETE FROM "EngagementAssessmentProcess";
+DELETE FROM "EngagementAssessmentAsset";
+DELETE FROM "EngagementAssessmentReviewer";
+DELETE FROM "EngagementAssessmentResponse";
+DELETE FROM "EngagementAssessmentAssignment";
+DELETE FROM "Comment" WHERE "engagementAssessmentId" IS NOT NULL;
+DELETE FROM "EvidenceLink" WHERE "engagementAssessmentId" IS NOT NULL;
+DELETE FROM "EngagementAssessment";
+
 DROP TABLE IF EXISTS "EngagementAssessmentProcess";
 DROP TABLE IF EXISTS "EngagementAssessmentAsset";
 DROP TABLE IF EXISTS "EngagementAssessmentReviewer";
 DROP TABLE IF EXISTS "EngagementAssessmentResponse";
 DROP TABLE IF EXISTS "EngagementAssessmentAssignment";
 
-DELETE FROM "ApprovalDecision" WHERE "instanceId" IN (SELECT "id" FROM "WorkflowInstance" WHERE "subjectType" = 'ENGAGEMENT_ASSESSMENT');
-DELETE FROM "ApprovalStep" WHERE "instanceId" IN (SELECT "id" FROM "WorkflowInstance" WHERE "subjectType" = 'ENGAGEMENT_ASSESSMENT');
-DELETE FROM "WorkflowInstance" WHERE "subjectType" = 'ENGAGEMENT_ASSESSMENT';
-DELETE FROM "RecordVersion" WHERE "subjectType" = 'ENGAGEMENT_ASSESSMENT';
 DELETE FROM "WorkflowDefinitionVersion" WHERE "recordType" = 'ENGAGEMENT_ASSESSMENT';
 
 DROP INDEX IF EXISTS "Comment_engagementAssessmentId_createdAt_idx";
@@ -197,6 +210,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TABLE IF EXISTS "EngagementAssessment";
+DROP TABLE IF EXISTS "EngagementAssessment" CASCADE;
 
 COMMIT;

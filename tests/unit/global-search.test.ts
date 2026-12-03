@@ -70,12 +70,14 @@ describe("result ordering and grouping", () => {
   });
 
   it("searches every record type except those found through another record", () => {
-    expect(SEARCH_GROUPS.map((g) => g.type).sort()).toEqual(RECORD_TYPES.filter((t) => t !== "ASSESSMENT_CONTROL" && t !== "POLICY_VERSION").sort());
+    expect(SEARCH_GROUPS.map((g) => g.type).sort()).toEqual(
+      RECORD_TYPES.filter((t) => t !== "ASSESSMENT_CONTROL" && t !== "POLICY_VERSION" && t !== "ENGAGEMENT_ASSESSMENT").sort(),
+    );
   });
 
   it("adds no permission: what a search shows is decided by each record type's own view permission", () => {
     // 80 since G12, G13 and G14 added four permissions each; search added none.
-    expect(PERMISSIONS).toHaveLength(80);
+    expect(PERMISSIONS).toHaveLength(85);
     expect(PERMISSIONS.some((p) => p.startsWith("search."))).toBe(false);
   });
 });

@@ -81,6 +81,17 @@ const STEPS: [label: string, sql: string][] = [
   ["approval decisions", `DELETE FROM "ApprovalDecision" WHERE "organizationId" = ANY($1)`],
   ["approval steps", `DELETE FROM "ApprovalStep" WHERE "organizationId" = ANY($1)`],
   ["workflow runs", `DELETE FROM "WorkflowInstance" WHERE "organizationId" = ANY($1)`],
+  [
+    "engagement assessments",
+    `UPDATE "EngagementAssessment" SET "submittedRecordVersionId" = NULL, "approvedRecordVersionId" = NULL WHERE "organizationId" = ANY($1);
+     DELETE FROM "EngagementAssessmentResponse" WHERE "organizationId" = ANY($1);
+     DELETE FROM "EngagementAssessmentAssignment" WHERE "organizationId" = ANY($1);
+     DELETE FROM "EngagementAssessmentReviewer" WHERE "organizationId" = ANY($1);
+     DELETE FROM "EngagementAssessmentAsset" WHERE "organizationId" = ANY($1);
+     DELETE FROM "EngagementAssessmentProcess" WHERE "organizationId" = ANY($1);
+     DELETE FROM "EngagementAssessment" WHERE "organizationId" = ANY($1);
+     DELETE FROM "RecordVersion" WHERE "organizationId" = ANY($1) AND "subjectType" = 'ENGAGEMENT_ASSESSMENT'`,
+  ],
   ["approval delegations", `DELETE FROM "ApprovalDelegation" WHERE "organizationId" = ANY($1)`],
   ["policy business units", `DELETE FROM "PolicyVersionBusinessUnit" WHERE "organizationId" = ANY($1)`],
   ["policy regions", `DELETE FROM "PolicyVersionRegion" WHERE "organizationId" = ANY($1)`],

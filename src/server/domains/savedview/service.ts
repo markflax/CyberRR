@@ -39,6 +39,7 @@ const MODULE_PERMISSION: Record<ViewModule, Permission> = {
   remediation: "finding.view",
   controltests: "control.view",
   deficiencies: "finding.view",
+  engagements: "engagement.view",
 };
 
 export interface SavedViewSummary {
