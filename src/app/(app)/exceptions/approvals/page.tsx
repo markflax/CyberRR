@@ -47,7 +47,11 @@ export default async function MyExceptionApprovalsPage() {
                         <Link className="hover:underline" href={`/exceptions/${ex.exceptionNumber}?tab=approvals`}>{ex.title}</Link>
                         <div className="text-xs text-muted">{ex.category.name}</div>
                       </td>
-                      <td className="td">{STEP_LABEL[step.kind]}</td>
+                      <td className="td">
+                        {STEP_LABEL[step.kind]}
+                        {ex.status === "RENEWAL_PENDING" && <div className="text-xs text-muted">Renewal {ex.renewalCount + 1}, current expiry {fmtDate(ex.currentExpirationDate)}</div>}
+                        {ex.emergency && <div className="text-xs font-semibold uppercase text-high">Emergency</div>}
+                      </td>
                       <td className="td"><RatingBadge rating={ex.assessment?.residualRating} score={ex.assessment?.residualScore} /></td>
                       <td className="td"><AppetiteBadge status={ex.assessment?.appetiteStatus ?? "NOT_EVALUATED"} /></td>
                       <td className="td">{ex.requester.name}</td>

@@ -1,6 +1,6 @@
 import type { ExceptionStatus } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
-import { addDays } from "./lifecycle";
+import { addDays, EXPIRES_BY_DATE, REVIEWABLE } from "./lifecycle";
 import type { ExceptionFilters } from "./schemas";
 
 /**
@@ -12,14 +12,22 @@ import type { ExceptionFilters } from "./schemas";
  * the service adds exceptionVisibilityWhere.
  */
 
-const AUTHORIZED: ExceptionStatus[] = ["APPROVED", "ACTIVE", "RENEWAL_PENDING"];
-
 /** Authorized and inside the dated period on `today`. */
 export function validOnWhere(today: Date): Prisma.ExceptionWhereInput {
   return {
-    status: { in: ["ACTIVE", "APPROVED", "RENEWAL_PENDING"] },
+    OR: [{ status: { in: ["ACTIVE", "APPROVED", "RENEWAL_PENDING"] } }, { status: "PENDING_CLOSURE_VALIDATION", statusBeforeClosure: "ACTIVE" }],
     approvedEffectiveDate: { lte: today },
     currentExpirationDate: { gte: today },
+  };
+}
+
+/** Effective status in REVIEWABLE, with the next review date before `today`. */
+export function reviewOverdueWhere(today: Date): Prisma.ExceptionWhereInput {
+  const reviewable: ExceptionStatus[] = REVIEWABLE.filter((s) => s !== "ACTIVE");
+  return {
+    nextReviewDate: { lt: today },
+    currentExpirationDate: { gte: today },
+    OR: [{ status: { in: reviewable } }, { status: { in: ["ACTIVE", "APPROVED"] }, approvedEffectiveDate: { lte: today } }],
   };
 }
 
@@ -31,8 +39,10 @@ export function effectiveStatusWhere(status: ExceptionStatus, today: Date): Pris
       return { status: "APPROVED", approvedEffectiveDate: { gt: today }, currentExpirationDate: { gte: today } };
     case "RENEWAL_PENDING":
       return { status: "RENEWAL_PENDING", currentExpirationDate: { gte: today } };
+    case "SUSPENDED":
+      return { status: "SUSPENDED", currentExpirationDate: { gte: today } };
     case "EXPIRED":
-      return { OR: [{ status: "EXPIRED" }, { status: { in: AUTHORIZED }, currentExpirationDate: { lt: today } }] };
+      return { OR: [{ status: "EXPIRED" }, { status: { in: [...EXPIRES_BY_DATE] }, currentExpirationDate: { lt: today } }] };
     default:
       return { status };
   }
@@ -75,6 +85,10 @@ export function exceptionFilterWhere(f: ExceptionFilters, today: Date): Prisma.E
   if (f.expiringWithinDays !== undefined) {
     and.push({ ...validOnWhere(today), currentExpirationDate: { gte: today, lte: addDays(today, f.expiringWithinDays) } });
   }
+  if (f.emergency) and.push({ emergency: true });
+  if (f.reviewOverdue) and.push(reviewOverdueWhere(today));
+  if (f.overdue) and.push({ OR: [effectiveStatusWhere("EXPIRED", today), reviewOverdueWhere(today)] });
+  if (f.reassessment) and.push({ riskLinks: { some: { reassessmentRequired: true } } });
   return { AND: and };
 }
 

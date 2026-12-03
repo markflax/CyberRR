@@ -20,11 +20,19 @@ import {
   decideExceptionStep,
   exceptionDraftView,
   linkExceptionRisk,
+  recordExceptionReview,
+  reinstateException,
+  requestExceptionClosure,
   requestExceptionInformation,
+  revokeException,
   saveExceptionDraft,
+  startExceptionRenewal,
   submitException,
+  suspendException,
   unlinkExceptionRisk,
+  validateExceptionClosure,
   withdrawException,
+  withdrawExceptionRenewal,
   type ExceptionDraftView,
 } from "@/server/domains/exception/service";
 import {
@@ -332,5 +340,33 @@ export async function linkExceptionRiskAction(exceptionId: string, input: Record
 export async function unlinkExceptionRiskAction(exceptionId: string, input: Record<string, unknown>) {
   const result = await run((ctx) => unlinkExceptionRisk(ctx, exceptionId, input));
   if (result.ok) revalidatePath(`/exceptions/${result.data.exceptionNumber}`);
+  return result;
+}
+
+type ExceptionLifecycleService = (ctx: RequestContext, exceptionId: string, input: Record<string, unknown>) => Promise<{ exceptionNumber: string }>;
+
+const EXCEPTION_LIFECYCLE = {
+  startRenewal: startExceptionRenewal,
+  withdrawRenewal: withdrawExceptionRenewal,
+  suspend: suspendException,
+  reinstate: reinstateException,
+  revoke: revokeException,
+  requestClosure: requestExceptionClosure,
+  validateClosure: validateExceptionClosure,
+  review: recordExceptionReview,
+} satisfies Record<string, ExceptionLifecycleService>;
+export type ExceptionLifecycleAction = keyof typeof EXCEPTION_LIFECYCLE;
+
+/** Renewal, suspension, revocation, closure and periodic review. The service authorizes, validates and audits each. */
+export async function exceptionLifecycleAction(action: ExceptionLifecycleAction, exceptionId: string, input: Record<string, unknown>) {
+  if (!Object.hasOwn(EXCEPTION_LIFECYCLE, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const service: ExceptionLifecycleService = EXCEPTION_LIFECYCLE[action];
+  const result = await run((ctx) => service(ctx, exceptionId, input));
+  if (result.ok) {
+    revalidatePath(`/exceptions/${result.data.exceptionNumber}`);
+    revalidatePath("/exceptions/register");
+    revalidatePath("/exceptions/renewals");
+    revalidatePath("/exceptions/approvals");
+  }
   return result;
 }

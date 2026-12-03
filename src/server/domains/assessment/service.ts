@@ -10,6 +10,7 @@ import {
 import { getDb, type Db, type Tx } from "@/server/db";
 import { conflict, forbidden, notFound, validation, workflow } from "@/server/errors";
 import { evaluateAppetite, selectStatement, type AppetiteEvaluation } from "@/server/domains/appetite/evaluate";
+import { resolveReassessmentFlags } from "@/server/domains/exception/reassessment";
 import { allocateIdentifier } from "@/server/domains/ids";
 import { ScoringError, aggregateImpact, scoreIfComplete, type ScoringDefinition } from "@/server/domains/scoring/engine";
 import { getActiveScoringDefinition, loadScoringDefinition } from "@/server/domains/scoring/repository";
@@ -606,6 +607,7 @@ export async function decideApproval(ctx: RequestContext, approvalId: string, ra
       newValues: { ...change.next, lifecycleStatus: nextLifecycle, currentAssessmentId: assessment.id, workflowVersion: WORKFLOW_VERSION },
       approvalReference: approval.id,
     });
+    await resolveReassessmentFlags(tx, ctx, risk, assessment.id);
 
     if (strategy !== "ACCEPT") {
       const treatmentNumber = await allocateIdentifier(tx, ctx.organizationId, "TREATMENT");

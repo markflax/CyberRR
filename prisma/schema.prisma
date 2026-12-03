@@ -251,6 +251,9 @@ model Organization {
   exceptionDecisions      ExceptionApprovalDecision[]
   riskAcceptanceRecords   RiskAcceptanceRecord[]
   exceptionPeriods        ExceptionAuthorizationPeriod[]
+  exceptionRenewals       ExceptionRenewal[]
+  exceptionReviews        ExceptionReview[]
+  exceptionTerminations   ExceptionPeriodTermination[]
   auditEvents             AuditEvent[]
 }
 
@@ -311,48 +314,55 @@ model User {
 
   roles RoleAssignment[]
 
-  ownedRisks                Risk[]                      @relation("RiskOwner")
-  sponsoredRisks            Risk[]                      @relation("RiskSponsor")
-  managedRisks              Risk[]                      @relation("RiskManager")
-  assignedAssessments       Risk[]                      @relation("RiskAssessor")
-  identifiedRisks           Risk[]                      @relation("RiskIdentifiedBy")
-  createdRisks              Risk[]                      @relation("RiskCreatedBy")
-  assessments               RiskAssessment[]            @relation("AssessmentAssessor")
-  submittedAssessments      RiskAssessment[]            @relation("AssessmentSubmitter")
-  approvedAssessments       RiskAssessment[]            @relation("AssessmentApprover")
-  treatmentPlans            RiskAssessment[]            @relation("AssessmentTreatmentOwner")
-  ownedControls             Control[]
-  ownedTreatments           RiskTreatment[]
-  completedTreatments       RiskTreatment[]             @relation("TreatmentCompletedBy")
-  validatedTreatments       RiskTreatment[]             @relation("TreatmentValidatedBy")
-  treatmentDueDateChanges   TreatmentDueDateChange[]
-  importBatches             ImportBatch[]
-  positionSnapshotsCaptured PositionSnapshot[]          @relation("SnapshotCapturedBy")
-  savedViews                SavedView[]
-  exceptionsRequested       Exception[]                 @relation("ExceptionRequester")
-  exceptionsOwned           Exception[]                 @relation("ExceptionOwner")
-  exceptionsBusinessOwned   Exception[]                 @relation("ExceptionBusinessOwner")
-  exceptionsRiskOwned       Exception[]                 @relation("ExceptionRiskOwner")
-  exceptionsTechnicalOwned  Exception[]                 @relation("ExceptionTechnicalOwner")
-  exceptionsControlOwned    Exception[]                 @relation("ExceptionControlOwner")
-  exceptionsSubmitted       Exception[]                 @relation("ExceptionSubmitter")
-  exceptionsInfoRequested   Exception[]                 @relation("ExceptionInformationRequester")
-  exceptionAssessments      ExceptionRiskAssessment[]
-  exceptionVersionsCreated  ExceptionVersion[]
-  exceptionRiskLinks        ExceptionRiskLink[]
-  exceptionDocuments        ExceptionDocument[]
-  exceptionStepsNamed       ExceptionApprovalStep[]
-  exceptionDecisions        ExceptionApprovalDecision[] @relation("ExceptionDecider")
-  riskAcceptances           RiskAcceptanceRecord[]
-  approvalsRequested        ApprovalRequest[]           @relation("ApprovalRequester")
-  approvalsDecided          ApprovalRequest[]           @relation("ApprovalDecider")
-  auditEvents               AuditEvent[]
-  methodologyCreated        ScoringModelVersion[]       @relation("MethodologyCreated")
-  methodologyApproved       ScoringModelVersion[]       @relation("MethodologyApproved")
-  methodologyRejected       ScoringModelVersion[]       @relation("MethodologyRejected")
-  appetiteCreated           AppetiteStatement[]         @relation("AppetiteCreated")
-  appetiteApproved          AppetiteStatement[]         @relation("AppetiteApproved")
-  appetiteRejected          AppetiteStatement[]         @relation("AppetiteRejected")
+  ownedRisks                  Risk[]                       @relation("RiskOwner")
+  sponsoredRisks              Risk[]                       @relation("RiskSponsor")
+  managedRisks                Risk[]                       @relation("RiskManager")
+  assignedAssessments         Risk[]                       @relation("RiskAssessor")
+  identifiedRisks             Risk[]                       @relation("RiskIdentifiedBy")
+  createdRisks                Risk[]                       @relation("RiskCreatedBy")
+  assessments                 RiskAssessment[]             @relation("AssessmentAssessor")
+  submittedAssessments        RiskAssessment[]             @relation("AssessmentSubmitter")
+  approvedAssessments         RiskAssessment[]             @relation("AssessmentApprover")
+  treatmentPlans              RiskAssessment[]             @relation("AssessmentTreatmentOwner")
+  ownedControls               Control[]
+  ownedTreatments             RiskTreatment[]
+  completedTreatments         RiskTreatment[]              @relation("TreatmentCompletedBy")
+  validatedTreatments         RiskTreatment[]              @relation("TreatmentValidatedBy")
+  treatmentDueDateChanges     TreatmentDueDateChange[]
+  importBatches               ImportBatch[]
+  positionSnapshotsCaptured   PositionSnapshot[]           @relation("SnapshotCapturedBy")
+  savedViews                  SavedView[]
+  exceptionsRequested         Exception[]                  @relation("ExceptionRequester")
+  exceptionsOwned             Exception[]                  @relation("ExceptionOwner")
+  exceptionsBusinessOwned     Exception[]                  @relation("ExceptionBusinessOwner")
+  exceptionsRiskOwned         Exception[]                  @relation("ExceptionRiskOwner")
+  exceptionsTechnicalOwned    Exception[]                  @relation("ExceptionTechnicalOwner")
+  exceptionsControlOwned      Exception[]                  @relation("ExceptionControlOwner")
+  exceptionsSubmitted         Exception[]                  @relation("ExceptionSubmitter")
+  exceptionsInfoRequested     Exception[]                  @relation("ExceptionInformationRequester")
+  exceptionAssessments        ExceptionRiskAssessment[]
+  exceptionVersionsCreated    ExceptionVersion[]
+  exceptionRiskLinks          ExceptionRiskLink[]
+  exceptionDocuments          ExceptionDocument[]
+  exceptionStepsNamed         ExceptionApprovalStep[]
+  exceptionDecisions          ExceptionApprovalDecision[]  @relation("ExceptionDecider")
+  riskAcceptances             RiskAcceptanceRecord[]
+  exceptionsSuspended         Exception[]                  @relation("ExceptionSuspender")
+  exceptionsRevoked           Exception[]                  @relation("ExceptionRevoker")
+  exceptionsClosureRequested  Exception[]                  @relation("ExceptionClosureRequester")
+  exceptionsClosureValidated  Exception[]                  @relation("ExceptionClosureValidator")
+  exceptionRenewals           ExceptionRenewal[]
+  exceptionReviews            ExceptionReview[]
+  exceptionPeriodTerminations ExceptionPeriodTermination[]
+  approvalsRequested          ApprovalRequest[]            @relation("ApprovalRequester")
+  approvalsDecided            ApprovalRequest[]            @relation("ApprovalDecider")
+  auditEvents                 AuditEvent[]
+  methodologyCreated          ScoringModelVersion[]        @relation("MethodologyCreated")
+  methodologyApproved         ScoringModelVersion[]        @relation("MethodologyApproved")
+  methodologyRejected         ScoringModelVersion[]        @relation("MethodologyRejected")
+  appetiteCreated             AppetiteStatement[]          @relation("AppetiteCreated")
+  appetiteApproved            AppetiteStatement[]          @relation("AppetiteApproved")
+  appetiteRejected            AppetiteStatement[]          @relation("AppetiteRejected")
 
   @@index([organizationId, isActive])
 }
@@ -1017,6 +1027,34 @@ enum ExceptionApprovalStepKind {
   RISK_ACCEPTANCE
   /// Additional acceptance required by the residual rating or appetite status.
   TIER_APPROVAL
+  /// Emergency authorization by the emergency approver roles (CISO by default), in place of the normal steps.
+  EMERGENCY_APPROVAL
+  /// Mandatory review of an emergency exception after it was authorized. Rejection revokes it.
+  RETROSPECTIVE_REVIEW
+}
+
+enum ExceptionRenewalStatus {
+  /// Being prepared. The authorization is unchanged.
+  DRAFT
+  /// Submitted and in approval. The authorization still ends at the current expiration date.
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  /// Ended without a decision because the exception was revoked or closed.
+  CANCELLED
+}
+
+enum ExceptionReviewOutcome {
+  CONTINUE
+  ACTION_REQUIRED
+  RECOMMEND_CLOSURE
+  RECOMMEND_REVOCATION
+}
+
+enum ExceptionTerminationReason {
+  REVOKED
+  CLOSED
 }
 
 enum ExceptionStepStatus {
@@ -1177,6 +1215,32 @@ model Exception {
   firstAuthorizedAt       DateTime? @db.Timestamptz(6)
   closedAt                DateTime? @db.Timestamptz(6)
   renewalCount            Int       @default(0)
+  /// Emergency path: emergency approval in place of the normal steps, at most the policy's
+  /// emergency hours, a mandatory retrospective review, and never renewed.
+  emergency               Boolean   @default(false)
+
+  // Suspension: the authorization is not valid while suspended. Cleared on reinstatement.
+  suspendedAt      DateTime? @db.Timestamptz(6)
+  suspendedById    String?
+  suspendedBy      User?     @relation("ExceptionSuspender", fields: [suspendedById], references: [id])
+  suspensionReason String?
+  revokedAt        DateTime? @db.Timestamptz(6)
+  revokedById      String?
+  revokedBy        User?     @relation("ExceptionRevoker", fields: [revokedById], references: [id])
+  revocationReason String?
+
+  // Closure: the owner requests it with evidence; an independent validator closes it.
+  closureRequestedAt    DateTime?        @db.Timestamptz(6)
+  closureRequestedById  String?
+  closureRequestedBy    User?            @relation("ExceptionClosureRequester", fields: [closureRequestedById], references: [id])
+  closureSummary        String?
+  closureEvidence       String?
+  /// Status to return to when the validator sends the closure request back.
+  statusBeforeClosure   ExceptionStatus?
+  closureValidatedAt    DateTime?        @db.Timestamptz(6)
+  closureValidatedById  String?
+  closureValidatedBy    User?            @relation("ExceptionClosureValidator", fields: [closureValidatedById], references: [id])
+  closureValidationNote String?
 
   // Open request for information from a reviewer
   informationRequest       String?
@@ -1199,16 +1263,19 @@ model Exception {
   createdAt  DateTime @default(now()) @db.Timestamptz(6)
   updatedAt  DateTime @updatedAt @db.Timestamptz(6)
 
-  assessment  ExceptionRiskAssessment?
-  scopeItems  ExceptionScopeItem[]
-  controls    ExceptionControl[]
-  documents   ExceptionDocument[]
-  riskLinks   ExceptionRiskLink[]
-  versions    ExceptionVersion[]             @relation("ExceptionVersions")
-  steps       ExceptionApprovalStep[]
-  decisions   ExceptionApprovalDecision[]
-  acceptances RiskAcceptanceRecord[]
-  periods     ExceptionAuthorizationPeriod[]
+  assessment   ExceptionRiskAssessment?
+  scopeItems   ExceptionScopeItem[]
+  controls     ExceptionControl[]
+  documents    ExceptionDocument[]
+  riskLinks    ExceptionRiskLink[]
+  versions     ExceptionVersion[]             @relation("ExceptionVersions")
+  steps        ExceptionApprovalStep[]
+  decisions    ExceptionApprovalDecision[]
+  acceptances  RiskAcceptanceRecord[]
+  periods      ExceptionAuthorizationPeriod[]
+  renewals     ExceptionRenewal[]
+  reviews      ExceptionReview[]
+  terminations ExceptionPeriodTermination[]
 
   @@unique([organizationId, exceptionNumber])
   @@index([organizationId, status])
@@ -1340,18 +1407,24 @@ model ExceptionDocument {
 /// Traceability between an exception and the risk scenarios it relates to. Exceptions never
 /// change a risk's scores or status.
 model ExceptionRiskLink {
-  id             String                    @id @default(cuid())
-  organizationId String
-  organization   Organization              @relation(fields: [organizationId], references: [id])
-  exceptionId    String
-  exception      Exception                 @relation(fields: [exceptionId], references: [id])
-  riskId         String
-  risk           Risk                      @relation(fields: [riskId], references: [id])
-  relationship   ExceptionRiskRelationship @default(AFFECTS)
-  rationale      String?
-  createdById    String
-  createdBy      User                      @relation(fields: [createdById], references: [id])
-  createdAt      DateTime                  @default(now()) @db.Timestamptz(6)
+  id                    String                    @id @default(cuid())
+  organizationId        String
+  organization          Organization              @relation(fields: [organizationId], references: [id])
+  exceptionId           String
+  exception             Exception                 @relation(fields: [exceptionId], references: [id])
+  riskId                String
+  risk                  Risk                      @relation(fields: [riskId], references: [id])
+  relationship          ExceptionRiskRelationship @default(AFFECTS)
+  rationale             String?
+  createdById           String
+  createdBy             User                      @relation(fields: [createdById], references: [id])
+  createdAt             DateTime                  @default(now()) @db.Timestamptz(6)
+  /// Set when the exception is authorized with a current residual above the risk's approved
+  /// residual, or the risk has no approved assessment. Cleared when a new assessment of the risk is
+  /// approved. Never changes the risk's scores.
+  reassessmentRequired  Boolean                   @default(false)
+  reassessmentReason    String?
+  reassessmentFlaggedAt DateTime?                 @db.Timestamptz(6)
 
   @@unique([exceptionId, riskId])
   @@index([organizationId, riskId])
@@ -1366,7 +1439,7 @@ model ExceptionVersion {
   exceptionId    String
   exception      Exception    @relation("ExceptionVersions", fields: [exceptionId], references: [id])
   version        Int
-  /// SUBMISSION or RESUBMISSION in Phase 1.
+  /// SUBMISSION, RESUBMISSION or RENEWAL.
   reason         String
   content        Json
   contentSha256  String       @db.Char(64)
@@ -1380,6 +1453,7 @@ model ExceptionVersion {
   decisions   ExceptionApprovalDecision[]
   acceptances RiskAcceptanceRecord[]
   periods     ExceptionAuthorizationPeriod[]
+  renewals    ExceptionRenewal[]
 
   @@unique([exceptionId, version])
 }
@@ -1490,8 +1564,84 @@ model ExceptionAuthorizationPeriod {
   expiresOn          DateTime         @db.Date
   grantedAt          DateTime         @db.Timestamptz(6)
 
+  termination ExceptionPeriodTermination?
+  renewal     ExceptionRenewal?
+
   @@index([organizationId, effectiveFrom, expiresOn])
   @@index([exceptionId])
+}
+
+/// Early end of an authorization period by revocation or closure. Periods themselves are
+/// append-only, so the end is recorded here. The period is not valid from terminatedOn.
+/// Append-only for the runtime role.
+model ExceptionPeriodTermination {
+  id             String                       @id @default(cuid())
+  organizationId String
+  organization   Organization                 @relation(fields: [organizationId], references: [id])
+  exceptionId    String
+  exception      Exception                    @relation(fields: [exceptionId], references: [id])
+  periodId       String                       @unique
+  period         ExceptionAuthorizationPeriod @relation(fields: [periodId], references: [id])
+  reason         ExceptionTerminationReason
+  /// First day on which the period no longer authorizes the exception.
+  terminatedOn   DateTime                     @db.Date
+  terminatedAt   DateTime                     @db.Timestamptz(6)
+  terminatedById String
+  terminatedBy   User                         @relation(fields: [terminatedById], references: [id])
+  note           String
+
+  @@index([exceptionId])
+}
+
+/// A request to extend an authorized exception. The renewal is submitted as a new exception
+/// version and approved through the same steps; until approved the authorization is unchanged.
+/// At most one renewal is open (DRAFT or PENDING) per exception.
+model ExceptionRenewal {
+  id                     String                        @id @default(cuid())
+  organizationId         String
+  organization           Organization                  @relation(fields: [organizationId], references: [id])
+  exceptionId            String
+  exception              Exception                     @relation(fields: [exceptionId], references: [id])
+  /// 1 for the first renewal request of the exception, counting rejected and withdrawn requests.
+  sequence               Int
+  status                 ExceptionRenewalStatus        @default(DRAFT)
+  justification          String
+  progressSummary        String
+  /// Authorization end when the renewal was requested. The renewal period starts the day after, or on approval if later.
+  previousExpirationDate DateTime                      @db.Date
+  requestedById          String
+  requestedBy            User                          @relation(fields: [requestedById], references: [id])
+  requestedAt            DateTime                      @db.Timestamptz(6)
+  submittedAt            DateTime?                     @db.Timestamptz(6)
+  versionId              String?
+  version                ExceptionVersion?             @relation(fields: [versionId], references: [id])
+  decidedAt              DateTime?                     @db.Timestamptz(6)
+  outcomeNote            String?
+  periodId               String?                       @unique
+  period                 ExceptionAuthorizationPeriod? @relation(fields: [periodId], references: [id])
+
+  @@unique([exceptionId, sequence])
+  @@index([organizationId, status])
+}
+
+/// A periodic review of an authorized exception. Append-only for the runtime role.
+model ExceptionReview {
+  id             String                 @id @default(cuid())
+  organizationId String
+  organization   Organization           @relation(fields: [organizationId], references: [id])
+  exceptionId    String
+  exception      Exception              @relation(fields: [exceptionId], references: [id])
+  reviewedById   String
+  reviewedBy     User                   @relation(fields: [reviewedById], references: [id])
+  reviewedAt     DateTime               @db.Timestamptz(6)
+  outcome        ExceptionReviewOutcome
+  notes          String
+  /// Review date that was due when this review was recorded.
+  dueDate        DateTime?              @db.Date
+  nextReviewDate DateTime?              @db.Date
+
+  @@index([exceptionId])
+  @@index([organizationId, reviewedAt])
 }
 
 // ───────────────────────────── Audit ─────────────────────────────

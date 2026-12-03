@@ -37,6 +37,7 @@ export default async function NewExceptionPage({ searchParams }: { searchParams:
         <ExceptionCreateForm
           categories={options.categories.map((c) => ({ id: c.id, name: c.name, description: c.description }))}
           risk={risk ? { riskNumber: risk.riskNumber, title: risk.title } : null}
+          emergencyMaxHours={options.policy.emergencyMaxHours}
         />
       </Panel>
     </>

@@ -11,9 +11,11 @@ const SOURCES = ["BUSINESS_REQUEST", "AUDIT_FINDING", "VULNERABILITY_MANAGEMENT"
 export function ExceptionCreateForm({
   categories,
   risk,
+  emergencyMaxHours,
 }: {
   categories: { id: string; name: string; description: string | null }[];
   risk: { riskNumber: string; title: string } | null;
+  emergencyMaxHours: number;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createExceptionAction, null);
   const issue = (path: string) => state?.issues.find((i) => i.path === path)?.message;
@@ -49,6 +51,17 @@ export function ExceptionCreateForm({
         <select id="requestSource" name="requestSource" className="input" defaultValue={risk ? "RISK_ASSESSMENT" : "BUSINESS_REQUEST"}>
           {SOURCES.map((s) => <option key={s} value={s}>{label(s)}</option>)}
         </select>
+      </div>
+      <div className="md:col-span-2">
+        <label className="flex items-start gap-2">
+          <input type="checkbox" name="emergency" className="mt-1" />
+          <span>
+            <span className="font-medium">Emergency exception</span>
+            <span className="hint block">
+              Only for an urgent operational need that cannot wait for normal review. Approved by the CISO alone for at most {emergencyMaxHours} hours, followed by a mandatory retrospective review, and never renewed.
+            </span>
+          </span>
+        </label>
       </div>
       <div className="flex gap-2 md:col-span-2">
         <button type="submit" className="btn btn-primary" disabled={pending}>{pending ? "Creating…" : "Create draft and continue"}</button>

@@ -16,7 +16,7 @@ import { treatmentFacts } from "@/server/domains/treatment/service";
 import { getDb } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { evaluateAppetiteForRisk } from "@/server/domains/assessment/service";
-import { listExceptionsForRisk } from "@/server/domains/exception/service";
+import { countRiskReassessmentFlags, listExceptionsForRisk } from "@/server/domains/exception/service";
 import { getRiskByNumber, getRiskFormOptions, type RiskDetail } from "@/server/domains/risk/service";
 import { scoreIfComplete } from "@/server/domains/scoring/engine";
 import { loadScoringDefinition } from "@/server/domains/scoring/repository";
@@ -74,9 +74,10 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
         ? "An assessment is awaiting approval."
         : null;
 
-  const [options, appetite] = await Promise.all([
+  const [options, appetite, reassessmentFlags] = await Promise.all([
     can.assignOwner ? getRiskFormOptions(ctx) : null,
     evaluateAppetiteForRisk(getDb(), ctx.organizationId, risk.categoryId, risk.residualScore),
+    countRiskReassessmentFlags(ctx, risk.id),
   ]);
 
   const openTreatments = risk.treatments.filter((t) => t.status === "PLANNED" || t.status === "IN_PROGRESS");
@@ -86,6 +87,14 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
       <Breadcrumbs items={[{ label: "Cyber Risk Register", href: "/risks" }, { label: risk.riskNumber }]} />
 
       {submitted && <div className="mb-2"><Alert tone="success">Assessment submitted for approval. The official risk position will change only if it is approved.</Alert></div>}
+      {reassessmentFlags > 0 && (
+        <div className="mb-2" data-testid="reassessment-required">
+          <Alert tone="warning">
+            Reassessment required: {reassessmentFlags === 1 ? "a linked exception accepts" : `${reassessmentFlags} linked exceptions accept`} more residual risk than this risk&apos;s approved assessment, or the risk is unassessed. The rating is not changed
+            automatically; approving a new assessment clears this.
+          </Alert>
+        </div>
+      )}
 
       <header className="panel mb-3 p-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -536,10 +545,10 @@ async function ExceptionsTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestCont
       ) : (
         <table className="w-full border-collapse">
           <thead>
-            <tr>{["Exception", "Title", "Relationship", "Residual", "Status", "Authorization", "Expires"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+            <tr>{["Exception", "Title", "Relationship", "Residual", "Status", "Authorization", "Expires", "Reassessment"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
           </thead>
           <tbody>
-            {rows.map(({ exception: e, relationship }) => (
+            {rows.map(({ exception: e, relationship, reassessmentRequired, reassessmentReason }) => (
               <tr key={e.id}>
                 <td className="td font-mono text-xs"><Link className="link" href={`/exceptions/${e.exceptionNumber}`}>{e.exceptionNumber}</Link></td>
                 <td className="td">{e.title}</td>
@@ -548,6 +557,7 @@ async function ExceptionsTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestCont
                 <td className="td"><ExceptionStatusBadge status={e.effectiveStatus} /></td>
                 <td className="td"><ValidityBadge valid={e.valid} /></td>
                 <td className="td whitespace-nowrap">{fmtDate(e.currentExpirationDate ?? e.requestedExpirationDate)}</td>
+                <td className="td text-xs">{reassessmentRequired ? reassessmentReason : "—"}</td>
               </tr>
             ))}
           </tbody>

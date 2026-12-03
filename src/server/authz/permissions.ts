@@ -45,6 +45,10 @@ export const PERMISSIONS = [
   "exception.securityReview",
   "exception.accept",
   "exception.export",
+  "exception.suspend",
+  "exception.revoke",
+  "exception.validateClosure",
+  "exception.review",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -88,6 +92,10 @@ export const ROLE_GRANTS: Record<RoleKey, Grants> = {
     "exception.securityReview": "any",
     "exception.accept": "any",
     "exception.export": "any",
+    "exception.suspend": "any",
+    "exception.revoke": "any",
+    "exception.validateClosure": "any",
+    "exception.review": "any",
   },
   CYBER_RISK_MANAGER: {
     ...VIEW,
@@ -110,6 +118,9 @@ export const ROLE_GRANTS: Record<RoleKey, Grants> = {
     "exception.assess": "any",
     "exception.securityReview": "any",
     "exception.export": "any",
+    "exception.suspend": "any",
+    "exception.validateClosure": "any",
+    "exception.review": "any",
   },
   SECURITY_ANALYST: {
     ...VIEW,
@@ -121,6 +132,7 @@ export const ROLE_GRANTS: Record<RoleKey, Grants> = {
     "exception.edit": "party",
     "exception.assess": "party",
     "exception.export": "any",
+    "exception.review": "party",
   },
   BUSINESS_RISK_OWNER: {
     ...VIEW,
@@ -135,8 +147,9 @@ export const ROLE_GRANTS: Record<RoleKey, Grants> = {
     "exception.assess": "party",
     "exception.accept": "party",
     "exception.export": "any",
+    "exception.review": "party",
   },
-  CONTROL_OWNER: { ...VIEW, "control.manage": "any", "exception.create": "any", "exception.edit": "party" },
+  CONTROL_OWNER: { ...VIEW, "control.manage": "any", "exception.create": "any", "exception.edit": "party", "exception.review": "party" },
   TREATMENT_OWNER: { ...VIEW, "exception.create": "any", "exception.edit": "party" },
   RISK_ASSESSOR: {
     ...VIEW,

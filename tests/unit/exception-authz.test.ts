@@ -72,6 +72,31 @@ describe("exception permissions", () => {
     }
   });
 
+  it("limits suspension and closure validation to the cyber risk manager and CISO, and revocation to the CISO", () => {
+    const holders = (p: Parameters<typeof can>[1]) => ALL_ROLES.filter((r) => can(ctx([r]), p)).sort();
+    expect(holders("exception.suspend")).toEqual(["CISO", "CYBER_RISK_MANAGER"]);
+    expect(holders("exception.validateClosure")).toEqual(["CISO", "CYBER_RISK_MANAGER"]);
+    expect(holders("exception.revoke")).toEqual(["CISO"]);
+    for (const p of ["exception.suspend", "exception.revoke", "exception.validateClosure", "exception.review"] as const) {
+      expect(can(ctx(["SYSTEM_ADMINISTRATOR"]), p)).toBe(false);
+      expect(can(ctx(["INTERNAL_AUDITOR"]), p)).toBe(false);
+    }
+  });
+
+  it("lets owners record periodic reviews of their own exceptions and the cyber risk team review any", () => {
+    expect(ALL_ROLES.filter((r) => can(ctx([r]), "exception.review")).sort()).toEqual([
+      "BUSINESS_RISK_OWNER",
+      "CISO",
+      "CONTROL_OWNER",
+      "CYBER_RISK_MANAGER",
+      "SECURITY_ANALYST",
+    ]);
+    expect(grantScope(["CONTROL_OWNER"], "exception.review")).toBe("party");
+    expect(canOnException(ctx(["CONTROL_OWNER"], "someone"), "exception.review", exception())).toBe(false);
+    expect(canOnException(ctx(["CONTROL_OWNER"], "requester"), "exception.review", exception())).toBe(true);
+    expect(canOnException(ctx(["CYBER_RISK_MANAGER"], "someone"), "exception.review", exception())).toBe(true);
+  });
+
   it("grants export to exactly the roles that can export risks", () => {
     for (const role of ALL_ROLES) expect(can(ctx([role]), "exception.export")).toBe(can(ctx([role]), "risk.export"));
   });
@@ -130,6 +155,20 @@ describe("exception approval blocker", () => {
     expect(exceptionApprovalBlocker(ctx(["BUSINESS_RISK_OWNER"], "risk-owner"), acceptance)).toBeNull();
     expect(exceptionApprovalBlocker(ctx(["BUSINESS_RISK_OWNER"], "other-owner"), acceptance)).toMatch(/named accountable risk owner/);
     expect(exceptionApprovalBlocker(ctx(["CISO"], "ciso"), acceptance)).toMatch(/named accountable risk owner/);
+  });
+
+  it("gives emergency approval to holders of accept authority in the emergency roles only", () => {
+    const emergency = step({ kind: "EMERGENCY_APPROVAL", eligibleRoles: ["CISO"] });
+    expect(exceptionApprovalBlocker(ctx(["CISO"], "ciso"), emergency)).toBeNull();
+    expect(exceptionApprovalBlocker(ctx(["CYBER_RISK_MANAGER"], "crm"), emergency)).toMatch(/authority/);
+    expect(exceptionApprovalBlocker(ctx(["RISK_APPROVER"], "approver"), emergency)).toMatch(/requires: CISO/);
+  });
+
+  it("gives the retrospective review to security reviewers who did not approve the emergency", () => {
+    const review = step({ kind: "RETROSPECTIVE_REVIEW", eligibleRoles: ["CYBER_RISK_MANAGER", "CISO"] });
+    expect(exceptionApprovalBlocker(ctx(["CYBER_RISK_MANAGER"], "crm"), review)).toBeNull();
+    expect(exceptionApprovalBlocker(ctx(["RISK_APPROVER"], "approver"), review)).toMatch(/authority/);
+    expect(exceptionApprovalBlocker(ctx(["CISO"], "ciso"), { ...review, otherDeciderIds: ["ciso"] })).toMatch(/already decided another step/);
   });
 
   it("refuses steps that are not pending", () => {

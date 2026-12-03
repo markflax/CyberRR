@@ -62,7 +62,7 @@ export const NAVIGATION: NavGroup[] = [
           { label: "Overdue Exceptions", href: "/exceptions/overdue", enabled: true, permission: "exception.view" },
           { label: "Compensating Controls", href: "/exceptions/controls", enabled: false },
           { label: "Remediation Plans", href: "/exceptions/remediation", enabled: false },
-          { label: "Renewal Requests", href: "/exceptions/renewals", enabled: false },
+          { label: "Renewal Requests", href: "/exceptions/renewals", enabled: true, permission: "exception.view" },
           { label: "Risk Acceptance Records", href: "/exceptions/acceptances", enabled: true, permission: "exception.view" },
           { label: "Reports and Analytics", href: "/exceptions/reports", enabled: false },
           { label: "Audit History", href: "/exceptions/audit", enabled: true, permission: "audit.view" },

@@ -26,6 +26,7 @@ function complete(overrides: Partial<ExceptionFacts> = {}): ExceptionFacts {
     alternativesConsidered: "Replace now; rejected because units ship in Q3.",
     impactIfDenied: "Gates would close at three venues.",
     policyReference: "ESP-04 Endpoint Security Standard",
+    clauseReference: null,
     requirement: "All endpoints run the managed EDR agent.",
     expectedState: "EDR agent installed and reporting.",
     actualState: "Firmware cannot host the agent.",
@@ -66,6 +67,8 @@ function complete(overrides: Partial<ExceptionFacts> = {}): ExceptionFacts {
     requestedEffectiveDate: d("2026-06-20"),
     requestedExpirationDate: d("2026-10-01"),
     documentKinds: [],
+    emergency: false,
+    renewalOf: null,
     ...overrides,
   };
 }
@@ -89,7 +92,7 @@ describe("exception lifecycle", () => {
     expect(canTransitionException("DRAFT", "APPROVED")).toBe(false);
     expect(canTransitionException("UNDER_REVIEW", "ACTIVE")).toBe(false);
     expect(canTransitionException("REJECTED", "DRAFT")).toBe(false);
-    expect(canTransitionException("EXPIRED", "ACTIVE")).toBe(false);
+    expect(canTransitionException("EXPIRED", "SUSPENDED")).toBe(false);
   });
 });
 
@@ -132,7 +135,7 @@ describe("effective status and validity", () => {
 });
 
 describe("approval routing", () => {
-  const base = { appetiteStatus: "WITHIN_APPETITE" as const, riskOwnerId: "owner", requesterId: "req", submittedById: "req" };
+  const base = { appetiteStatus: "WITHIN_APPETITE" as const, riskOwnerId: "owner", requesterId: "req", submittedById: "req", renewalNumber: 0, emergency: false };
 
   it("always starts with security concurrence by the cyber risk manager or CISO", () => {
     const r = routeApprovals(policy, { ...base, residualRating: "LOW" });

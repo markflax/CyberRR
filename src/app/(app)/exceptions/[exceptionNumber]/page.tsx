@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { ChangeSummary } from "@/components/ChangeSummary";
-import { ExceptionActions } from "@/components/ExceptionActions";
+import { ExceptionActions, type ExceptionActionGrants } from "@/components/ExceptionActions";
 import { ExceptionRiskLinkForm, ExceptionRiskUnlink } from "@/components/ExceptionRiskLinks";
 import { ExceptionStepDecision } from "@/components/ExceptionStepDecision";
 import { Alert, AppetiteBadge, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, RatingBadge, StatusBadge, ValidityBadge } from "@/components/ui";
@@ -12,19 +12,35 @@ import { APPETITE_LABEL, fmtDate, fmtDateTime, label, type RatingKey } from "@/l
 import { getContext } from "@/server/auth/session";
 import { canOnException, type RequestContext } from "@/server/authz/authorize";
 import { AppError } from "@/server/errors";
-import { daysRemaining, EDITABLE, effectiveStatus, isValidAuthorization, WITHDRAWABLE } from "@/server/domains/exception/lifecycle";
-import { STEP_LABEL } from "@/server/domains/exception/routing";
-import { maxDurationDays } from "@/server/domains/exception/rules";
 import {
+  CLOSURE_REQUESTABLE,
+  daysRemaining,
+  effectiveStatus,
+  isReviewOverdue,
+  isValidAuthorization,
+  nextReviewDue,
+  periodCovers,
+  RENEWABLE,
+  REVIEWABLE,
+  REVOCABLE,
+  SUSPENDABLE,
+  WITHDRAWABLE,
+} from "@/server/domains/exception/lifecycle";
+import { STEP_LABEL } from "@/server/domains/exception/routing";
+import { durationLimitDays } from "@/server/domains/exception/rules";
+import {
+  closureValidationBlocker,
+  contentEditable,
   getExceptionByNumber,
   getExceptionFormOptions,
   listExceptionActivity,
+  openRenewal,
   pendingStepsFor,
   previewAppetite,
   type ExceptionDetail,
 } from "@/server/domains/exception/service";
 import { requirementLabel } from "@/server/domains/exception/taxonomy";
-import { todayUtc } from "@/server/validation";
+import { isoDay, todayUtc } from "@/server/validation";
 
 type Props = { params: Promise<{ exceptionNumber: string }>; searchParams: Promise<{ tab?: string; submitted?: string }> };
 
@@ -35,6 +51,7 @@ const TABS = [
   { key: "controls", label: "Compensating Controls" },
   { key: "remediation", label: "Remediation Plan" },
   { key: "approvals", label: "Approvals and Risk Acceptance" },
+  { key: "lifecycle", label: "Renewals and Reviews" },
   { key: "documents", label: "Documentation" },
   { key: "related", label: "Related Records" },
   { key: "activity", label: "Audit History" },
@@ -66,11 +83,31 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
   const pending = pendingStepsFor(ctx, ex);
   const appetite = ex.submittedAt && ex.assessment ? { status: ex.assessment.appetiteStatus, explanation: null } : await previewAppetite(ctx, ex).then((a) => ({ status: a.status, explanation: a.explanation }));
   const canEdit = canOnException(ctx, "exception.edit", ex);
-  const can = {
-    edit: canEdit && EDITABLE.includes(ex.status),
-    withdraw: WITHDRAWABLE.includes(ex.status) && (ex.requesterId === ctx.userId || ex.exceptionOwnerId === ctx.userId),
-    requestInformation: ["UNDER_REVIEW", "PENDING_APPROVAL"].includes(ex.status) && pending.some((p) => p.blocker === null),
+  const renewal = openRenewal(ex);
+  const party = ex.requesterId === ctx.userId || ex.exceptionOwnerId === ctx.userId;
+  const may = (p: Parameters<typeof canOnException>[1]) => canOnException(ctx, p, ex);
+  const can: ExceptionActionGrants = {
+    edit: canEdit && contentEditable(ex),
+    withdraw: WITHDRAWABLE.includes(ex.status) && party,
+    requestInformation: ["UNDER_REVIEW", "PENDING_APPROVAL"].includes(ex.status) && !renewal && pending.some((p) => p.blocker === null),
+    startRenewal: canEdit && RENEWABLE.includes(status) && !ex.emergency && !renewal,
+    withdrawRenewal: !!renewal && (party || renewal.requestedById === ctx.userId || may("exception.suspend")),
+    suspend: may("exception.suspend") && SUSPENDABLE.includes(status),
+    reinstate: may("exception.suspend") && status === "SUSPENDED",
+    revoke: may("exception.revoke") && REVOCABLE.includes(status),
+    requestClosure: canEdit && CLOSURE_REQUESTABLE.includes(status) && !renewal,
+    validateClosure: may("exception.validateClosure") && closureValidationBlocker(ctx, ex) === null,
+    review: may("exception.review") && REVIEWABLE.includes(status),
   };
+  const reviewDates = ex.currentExpirationDate
+    ? { suggested: isoDay(nextReviewDue(today, ex.category.reviewFrequencyDays, ex.currentExpirationDate)), latest: isoDay(ex.currentExpirationDate) }
+    : undefined;
+  const editLabel = renewal?.status === "DRAFT" ? "Continue renewal" : ex.status === "INFORMATION_REQUIRED" ? "Update and resubmit" : "Continue editing";
+  const closureBlocker = status === "PENDING_CLOSURE_VALIDATION" && may("exception.validateClosure") ? closureValidationBlocker(ctx, ex) : null;
+  const retrospectivePending = ex.steps.some((s) => s.kind === "RETROSPECTIVE_REVIEW" && s.status === "PENDING");
+  const reviewOverdue = isReviewOverdue(ex, today);
+  const showingWorkingCopy = !!ex.approvedVersionId && (renewal !== null || ex.currentVersionId !== ex.approvedVersionId);
+  const approvedVersion = ex.versions.find((v) => v.id === ex.approvedVersionId);
   const a = ex.assessment;
 
   return (
@@ -94,6 +131,49 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
           <Alert tone="error">This exception expired on {fmtDate(ex.currentExpirationDate)}. The deviation is no longer authorized.</Alert>
         </div>
       )}
+      <div className="mb-2 space-y-2 empty:hidden">
+        {renewal && (
+          <Alert tone={renewal.status === "DRAFT" ? "info" : "warning"}>
+            <span className="font-semibold">
+              Renewal {renewal.sequence} {renewal.status === "DRAFT" ? "is being prepared" : "is awaiting approval"}.
+            </span>{" "}
+            A renewal does not extend the authorization while it is {renewal.status === "DRAFT" ? "prepared" : "pending"}: it still ends on {fmtDate(ex.currentExpirationDate)}.
+            {renewal.status === "DRAFT" && " Update the request and submit it from the last step of the wizard."}
+          </Alert>
+        )}
+        {status === "SUSPENDED" && (
+          <Alert tone="warning">
+            <span className="font-semibold">Suspended{ex.suspendedAt ? ` on ${fmtDate(ex.suspendedAt)}` : ""}{ex.suspendedBy ? ` by ${ex.suspendedBy.name}` : ""}:</span> {ex.suspensionReason} The
+            exception is not a valid authorization while suspended, and it still expires on {fmtDate(ex.currentExpirationDate)}.
+          </Alert>
+        )}
+        {status === "PENDING_CLOSURE_VALIDATION" && (
+          <Alert tone="info">
+            <span className="font-semibold">Closure requested{ex.closureRequestedBy ? ` by ${ex.closureRequestedBy.name}` : ""} on {fmtDate(ex.closureRequestedAt)}:</span> {ex.closureSummary}{" "}
+            <span className="font-semibold">Evidence:</span> {ex.closureEvidence}. Awaiting validation by someone independent of the request.
+            {closureBlocker && <span className="block">{closureBlocker}</span>}
+          </Alert>
+        )}
+        {status === "REVOKED" && (
+          <Alert tone="error">
+            <span className="font-semibold">Revoked on {fmtDate(ex.revokedAt)}{ex.revokedBy ? ` by ${ex.revokedBy.name}` : ""}:</span> {ex.revocationReason}
+          </Alert>
+        )}
+        {status === "CLOSED" && (
+          <Alert tone="success">
+            <span className="font-semibold">Closed on {fmtDate(ex.closedAt)}{ex.closureValidatedBy ? `, validated by ${ex.closureValidatedBy.name}` : ""}:</span> {ex.closureValidationNote}
+          </Alert>
+        )}
+        {retrospectivePending && (
+          <Alert tone="warning">Emergency authorization: the mandatory retrospective review is pending. Rejecting it revokes the exception.</Alert>
+        )}
+        {reviewOverdue && <Alert tone="warning">The periodic review was due on {fmtDate(ex.nextReviewDate)} and is overdue.</Alert>}
+        {showingWorkingCopy && approvedVersion && (
+          <Alert tone="info">
+            The content below is the latest proposed version. The authorized content is version {approvedVersion.version}, kept unchanged in the Approvals tab.
+          </Alert>
+        )}
+      </div>
 
       <header className="panel sticky top-0 z-10 mb-3 p-3" data-testid="exception-summary">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -103,6 +183,8 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
               <ExceptionStatusBadge status={status} />
               <ValidityBadge valid={valid} />
               <AppetiteBadge status={appetite.status} />
+              {ex.emergency && <StatusBadge value="EMERGENCY" />}
+              {reviewOverdue && <StatusBadge value="REVIEW_OVERDUE" />}
               {ex.classification !== "INTERNAL" && <StatusBadge value={ex.classification} />}
             </div>
             <h1 className="mt-1 text-lg font-semibold leading-tight">{ex.title}</h1>
@@ -113,7 +195,7 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
             </p>
           </div>
         </div>
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-3 md:grid-cols-4 xl:grid-cols-7">
+        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-3 md:grid-cols-4 xl:grid-cols-8">
           <Summary name="Current residual">
             <RatingBadge rating={a?.residualRating} score={a?.residualScore} />
           </Summary>
@@ -126,10 +208,14 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
             {!ex.currentExpirationDate && ex.requestedExpirationDate && <span className="ml-1 text-xs font-normal text-muted">requested</span>}
             {remaining != null && <span className="ml-1 text-xs font-normal text-muted">{remaining} days left</span>}
           </Summary>
-          <Summary name="Version">{ex.versions[0] ? `v${ex.versions[0].version}` : "Not submitted"}</Summary>
+          <Summary name="Next review">{ex.nextReviewDate && REVIEWABLE.includes(status) ? <span className="whitespace-nowrap">{fmtDate(ex.nextReviewDate)}</span> : "—"}</Summary>
+          <Summary name="Version">
+            {ex.versions[0] ? `v${ex.versions[0].version}` : "Not submitted"}
+            {ex.renewalCount > 0 && <span className="ml-1 text-xs font-normal text-muted">{ex.renewalCount} renewal{ex.renewalCount === 1 ? "" : "s"}</span>}
+          </Summary>
         </dl>
         <div className="mt-3 border-t border-line pt-3 empty:hidden">
-          <ExceptionActions exceptionId={ex.id} exceptionNumber={ex.exceptionNumber} rowVersion={ex.rowVersion} can={can} editLabel={ex.status === "INFORMATION_REQUIRED" ? "Update and resubmit" : "Continue editing"} />
+          <ExceptionActions exceptionId={ex.id} exceptionNumber={ex.exceptionNumber} rowVersion={ex.rowVersion} can={can} editLabel={editLabel} review={reviewDates} />
         </div>
       </header>
 
@@ -152,6 +238,7 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
       {tab === "controls" && <ControlsTab ex={ex} />}
       {tab === "remediation" && <RemediationTab ex={ex} ctx={ctx} />}
       {tab === "approvals" && <ApprovalsTab ex={ex} pending={pending} />}
+      {tab === "lifecycle" && <LifecycleTab ex={ex} today={today} />}
       {tab === "documents" && <DocumentsTab ex={ex} />}
       {tab === "related" && <RelatedTab ex={ex} canLink={canEdit && !["REVOKED", "REJECTED", "WITHDRAWN", "CLOSED"].includes(ex.status)} />}
       {tab === "activity" && <ActivityTab exceptionId={ex.id} />}
@@ -383,7 +470,7 @@ function ControlsTab({ ex }: { ex: ExceptionDetail }) {
 
 async function RemediationTab({ ex, ctx }: { ex: ExceptionDetail; ctx: RequestContext }) {
   const { policy } = await getExceptionFormOptions(ctx);
-  const max = maxDurationDays(policy, ex.assessment?.residualRating ?? null, ex.category.maxDurationDays);
+  const max = durationLimitDays(policy, ex.assessment?.residualRating ?? null, ex.category.maxDurationDays, ex.emergency);
   return (
     <div className="grid gap-3 xl:grid-cols-2">
       <Panel title="Exit strategy">
@@ -397,8 +484,15 @@ async function RemediationTab({ ex, ctx }: { ex: ExceptionDetail; ctx: RequestCo
           <Field name="Requested">{fmtDate(ex.requestedEffectiveDate)} to {fmtDate(ex.requestedExpirationDate)}</Field>
           <Field name="Authorized">{ex.approvedEffectiveDate ? `${fmtDate(ex.approvedEffectiveDate)} to ${fmtDate(ex.currentExpirationDate)}` : "Not yet authorized"}</Field>
           <Field name="Original expiration">{fmtDate(ex.originalExpirationDate)}</Field>
-          <Field name="Maximum duration">{max != null ? `${max} days for the current residual rating` : "Set once the current residual risk is rated"}</Field>
-          <Field name="Renewals">{ex.renewalCount}</Field>
+          <Field name="Maximum duration">
+            {ex.emergency
+              ? `Emergency: at most ${policy.emergencyMaxHours} hours (the effective day and ${max} more)`
+              : max != null
+                ? `${max} days for the current residual rating`
+                : "Set once the current residual risk is rated"}
+          </Field>
+          <Field name="Renewals">{ex.emergency ? "Emergency exceptions cannot be renewed" : ex.renewalCount}</Field>
+          <Field name="First authorized">{fmtDate(ex.firstAuthorizedAt)}</Field>
         </dl>
       </Panel>
     </div>
@@ -556,7 +650,7 @@ function RelatedTab({ ex, canLink }: { ex: ExceptionDetail; canLink: boolean }) 
       ) : (
         <table className="w-full border-collapse">
           <thead>
-            <tr>{["Risk", "Title", "Residual", "Relationship", "Rationale", ""].map((h, i) => <th key={i} scope="col" className="th">{h || <span className="sr-only">Actions</span>}</th>)}</tr>
+            <tr>{["Risk", "Title", "Residual", "Relationship", "Rationale", "Reassessment", ""].map((h, i) => <th key={i} scope="col" className="th">{h || <span className="sr-only">Actions</span>}</th>)}</tr>
           </thead>
           <tbody>
             {ex.riskLinks.map((l) => (
@@ -566,6 +660,16 @@ function RelatedTab({ ex, canLink }: { ex: ExceptionDetail; canLink: boolean }) 
                 <td className="td"><RatingBadge rating={l.risk.residualRating} score={l.risk.residualScore} /></td>
                 <td className="td">{label(l.relationship)}</td>
                 <td className="td">{l.rationale ?? "—"}</td>
+                <td className="td">
+                  {l.reassessmentRequired ? (
+                    <>
+                      <StatusBadge value="REASSESSMENT_REQUIRED" />
+                      <div className="mt-1 text-xs text-muted">{l.reassessmentReason}</div>
+                    </>
+                  ) : (
+                    "—"
+                  )}
+                </td>
                 <td className="td">{canLink && <ExceptionRiskUnlink exceptionId={ex.id} riskId={l.riskId} riskNumber={l.risk.riskNumber} />}</td>
               </tr>
             ))}
@@ -578,6 +682,108 @@ function RelatedTab({ ex, canLink }: { ex: ExceptionDetail; canLink: boolean }) 
         </div>
       )}
     </Panel>
+  );
+}
+
+const OUTCOME_LABEL: Record<string, string> = {
+  CONTINUE: "Continue",
+  ACTION_REQUIRED: "Action required",
+  RECOMMEND_CLOSURE: "Recommend closure",
+  RECOMMEND_REVOCATION: "Recommend revocation",
+};
+
+function LifecycleTab({ ex, today }: { ex: ExceptionDetail; today: Date }) {
+  return (
+    <div className="space-y-3">
+      <Panel title="Authorization periods" actions="Append-only; an early end is recorded as a termination">
+        {ex.periods.length === 0 ? (
+          <EmptyState title="Not authorized yet">A period is recorded each time the exception or a renewal is approved.</EmptyState>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>{["From", "To", "Version", "Granted", "Ended early", "Covers today"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {ex.periods.map((p) => (
+                  <tr key={p.id}>
+                    <td className="td whitespace-nowrap">{fmtDate(p.effectiveFrom)}</td>
+                    <td className="td whitespace-nowrap">{fmtDate(p.expiresOn)}</td>
+                    <td className="td">v{p.exceptionVersion.version}</td>
+                    <td className="td whitespace-nowrap">{fmtDateTime(p.grantedAt)}</td>
+                    <td className="td">
+                      {p.termination ? (
+                        <>
+                          {label(p.termination.reason)} from {fmtDate(p.termination.terminatedOn)} by {p.termination.terminatedBy.name}
+                          <div className="text-xs text-muted">{p.termination.note}</div>
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="td">{periodCovers(p, today) && ex.status !== "SUSPENDED" ? "Yes" : "No"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Renewal requests" actions={ex.emergency ? "Emergency exceptions cannot be renewed" : "No automatic renewal; each renewal is a new approved request"}>
+        {ex.renewals.length === 0 ? (
+          <EmptyState title="No renewal requested" />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>{["Renewal", "Status", "Requested", "Extends from", "Version", "Justification and progress", "Outcome"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {ex.renewals.map((r) => (
+                  <tr key={r.id}>
+                    <td className="td">R{r.sequence}</td>
+                    <td className="td"><StatusBadge value={r.status} /></td>
+                    <td className="td whitespace-nowrap">{r.requestedBy.name}, {fmtDate(r.requestedAt)}</td>
+                    <td className="td whitespace-nowrap">{fmtDate(r.previousExpirationDate)}</td>
+                    <td className="td">{r.version ? `v${r.version.version}` : "—"}</td>
+                    <td className="td">
+                      <div className="whitespace-pre-wrap">{r.justification}</div>
+                      <div className="mt-1 text-xs text-muted"><span className="font-semibold">Progress:</span> {r.progressSummary}</div>
+                    </td>
+                    <td className="td">{r.decidedAt ? <>{fmtDate(r.decidedAt)}{r.outcomeNote && <div className="text-xs text-muted">{r.outcomeNote}</div>}</> : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Periodic reviews" actions={`Every ${ex.category.reviewFrequencyDays} days for this category, never after expiry`}>
+        {ex.reviews.length === 0 ? (
+          <EmptyState title="No periodic review recorded">{ex.nextReviewDate ? `The first review is due on ${fmtDate(ex.nextReviewDate)}.` : null}</EmptyState>
+        ) : (
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>{["Reviewed", "By", "Outcome", "Was due", "Next review", "Notes"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {ex.reviews.map((r) => (
+                <tr key={r.id}>
+                  <td className="td whitespace-nowrap">{fmtDate(r.reviewedAt)}</td>
+                  <td className="td">{r.reviewedBy.name}</td>
+                  <td className="td">{OUTCOME_LABEL[r.outcome] ?? label(r.outcome)}</td>
+                  <td className="td whitespace-nowrap">{fmtDate(r.dueDate)}</td>
+                  <td className="td whitespace-nowrap">{fmtDate(r.nextReviewDate)}</td>
+                  <td className="td whitespace-pre-wrap">{r.notes}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Panel>
+    </div>
   );
 }
 

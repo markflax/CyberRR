@@ -7,6 +7,7 @@ import {
   ExceptionControlStatus,
   ExceptionDocumentKind,
   ExceptionRequestSource,
+  ExceptionReviewOutcome,
   ExceptionRiskRelationship,
   ExceptionScopeKind,
   ExceptionStatus,
@@ -34,6 +35,8 @@ export const exceptionCreateSchema = z.object({
   requestSource: z.preprocess(blank, z.enum(enumValues(ExceptionRequestSource)).default("BUSINESS_REQUEST")),
   /** Risk the request starts from, linked as CREATED_FROM. */
   riskNumber: z.preprocess(blank, z.string().max(32).optional()),
+  /** Emergency path: emergency approval only, at most the policy's emergency hours, retrospective review. */
+  emergency: z.preprocess((v) => v === true || v === "on" || v === "true", z.boolean()).default(false),
 });
 
 /**
@@ -205,6 +208,38 @@ export const withdrawSchema = z.object({
   rationale: text(10, 2000),
 });
 
+const rowVersion = z.coerce.number().int().positive();
+
+export const renewalStartSchema = z.object({
+  rowVersion,
+  justification: text(20, 4000),
+  progressSummary: text(20, 4000),
+});
+
+/** Suspension, reinstatement, revocation and withdrawing a renewal: a reason the audit history keeps. */
+export const lifecycleReasonSchema = z.object({ rowVersion, reason: text(10, 2000) });
+
+export const closureRequestSchema = z.object({
+  rowVersion,
+  summary: text(10, 4000),
+  /** Where the evidence of remediation is: a reference, ticket or document identifier. Not verified. */
+  evidence: text(5, 2000),
+});
+
+export const closureValidationSchema = z.object({
+  rowVersion,
+  decision: z.enum(["CLOSE", "RETURN"]),
+  note: text(10, 2000),
+});
+
+export const reviewSchema = z.object({
+  rowVersion,
+  outcome: z.enum(enumValues(ExceptionReviewOutcome)),
+  notes: text(10, 4000),
+  /** Defaults to the category's review frequency, never after the expiration date. */
+  nextReviewDate: z.preprocess(blank, isoDate.optional()),
+});
+
 export const riskLinkSchema = z.object({
   riskNumber: z.string().trim().min(1, "Enter a risk number.").max(32),
   relationship: z.preprocess(blank, z.enum(enumValues(ExceptionRiskRelationship)).default("AFFECTS")),
@@ -219,6 +254,7 @@ export const riskUnlinkSchema = z.object({
 // ───────────────────────────── Register ─────────────────────────────
 
 export const EFFECTIVE_STATUSES = enumValues(ExceptionStatus);
+const flag = z.preprocess((v) => (v === "1" || v === "true" || v === true ? true : undefined), z.literal(true).optional());
 export const EXCEPTION_SORT_FIELDS = ["exceptionNumber", "title", "status", "residualScore", "currentExpirationDate", "createdAt"] as const;
 
 /** Register filters. Shared by the list, the CSV export, the API and the preset pages. */
@@ -237,7 +273,14 @@ export const exceptionFilterSchema = z.object({
   riskNumber: z.preprocess(blank, z.string().trim().max(32).optional()),
   expiringWithinDays: z.preprocess(blank, z.coerce.number().int().min(0).max(3650).optional()),
   /** The caller's own exceptions: requested, owned or assessed. Applied by the service from the session. */
-  mine: z.preprocess((v) => (v === "1" || v === "true" || v === true ? true : undefined), z.literal(true).optional()),
+  mine: flag,
+  emergency: flag,
+  /** Authorized, with the next periodic review date passed. */
+  reviewOverdue: flag,
+  /** Expired, or with a periodic review overdue. */
+  overdue: flag,
+  /** At least one linked risk is flagged for reassessment. */
+  reassessment: flag,
 });
 export type ExceptionFilters = z.infer<typeof exceptionFilterSchema>;
 
