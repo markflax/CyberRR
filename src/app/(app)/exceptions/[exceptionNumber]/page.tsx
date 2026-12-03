@@ -4,13 +4,21 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { ChangeSummary } from "@/components/ChangeSummary";
+import { EvidenceAddForm, EvidenceDocumentActions, ExceptionCommentForm } from "@/components/EvidenceForms";
 import { ExceptionActions, type ExceptionActionGrants } from "@/components/ExceptionActions";
+import { Markdown } from "@/components/Markdown";
 import { ExceptionRiskLinkForm, ExceptionRiskUnlink } from "@/components/ExceptionRiskLinks";
 import { ExceptionStepDecision } from "@/components/ExceptionStepDecision";
 import { Alert, AppetiteBadge, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, RatingBadge, StatusBadge, ValidityBadge } from "@/components/ui";
-import { APPETITE_LABEL, fmtDate, fmtDateTime, label, type RatingKey } from "@/lib/format";
+import { APPETITE_LABEL, fmtBytes, fmtDate, fmtDateTime, label, type RatingKey } from "@/lib/format";
+import { Classification, ExceptionDocumentKind } from "@/generated/prisma/enums";
 import { getContext } from "@/server/auth/session";
 import { canOnException, type RequestContext } from "@/server/authz/authorize";
+import { classificationAtLeast, supersedeBlocker } from "@/server/domains/evidence/rules";
+import { getExceptionEvidenceWorkspace, type EvidenceDocumentView } from "@/server/domains/evidence/service";
+import { listExceptionComments } from "@/server/domains/exception/comments";
+import { mergeActivity } from "@/server/domains/exception/activity";
+import { evidenceFrozen, FROZEN_MESSAGE } from "@/server/domains/exception/evidence-rules";
 import { AppError } from "@/server/errors";
 import {
   CLOSURE_REQUESTABLE,
@@ -52,9 +60,9 @@ const TABS = [
   { key: "remediation", label: "Remediation Plan" },
   { key: "approvals", label: "Approvals and Risk Acceptance" },
   { key: "lifecycle", label: "Renewals and Reviews" },
-  { key: "documents", label: "Documentation" },
+  { key: "documents", label: "Documentation and Evidence" },
   { key: "related", label: "Related Records" },
-  { key: "activity", label: "Audit History" },
+  { key: "activity", label: "Activity" },
 ] as const;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -243,9 +251,9 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
       {tab === "remediation" && <RemediationTab ex={ex} ctx={ctx} />}
       {tab === "approvals" && <ApprovalsTab ex={ex} pending={pending} />}
       {tab === "lifecycle" && <LifecycleTab ex={ex} today={today} />}
-      {tab === "documents" && <DocumentsTab ex={ex} />}
+      {tab === "documents" && <DocumentsTab ex={ex} ctx={ctx} />}
       {tab === "related" && <RelatedTab ex={ex} canLink={canEdit && !["REVOKED", "REJECTED", "WITHDRAWN", "CLOSED"].includes(ex.status)} />}
-      {tab === "activity" && <ActivityTab exceptionId={ex.id} />}
+      {tab === "activity" && <ActivityTab exceptionId={ex.id} canComment={may("exception.comment")} />}
     </>
   );
 }
@@ -619,30 +627,174 @@ function ApprovalsTab({ ex, pending }: { ex: ExceptionDetail; pending: ReturnTyp
   );
 }
 
-function DocumentsTab({ ex }: { ex: ExceptionDetail }) {
+const SCAN_NOTE: Record<string, string> = {
+  NOT_SCANNED: "Not scanned: no malware scanner is configured",
+  CLEAN: "Scanned: clean",
+};
+
+const KIND_STATE: Record<string, string> = {
+  PRESENT: "Present",
+  UNSCANNED: "Present, file not scanned",
+  REFERENCE_ONLY: "Reference only, no content held",
+  MISSING: "Missing",
+};
+
+function EvidenceDocument({ doc, exceptionNumber, frozen, can }: { doc: EvidenceDocumentView; exceptionNumber: string; frozen: boolean; can: { add: boolean; manage: boolean } }) {
+  const latest = doc.versions[0];
+  const superseded = doc.supersededAt !== null;
+  const blocker = supersedeBlocker(doc, { frozen, frozenMessage: FROZEN_MESSAGE });
   return (
-    <Panel title="Supporting references" actions="References to where documents are held; file upload is not available yet">
-      {ex.documents.length === 0 ? (
-        <EmptyState title="No supporting references recorded" />
-      ) : (
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>{["Kind", "Title", "Where it is held", "Classification", "Added by"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {ex.documents.map((d) => (
-              <tr key={d.id}>
-                <td className="td">{label(d.kind)}</td>
-                <td className="td">{d.title}{d.description && <div className="text-xs text-muted">{d.description}</div>}</td>
-                <td className="td break-all">{d.reference}</td>
-                <td className="td">{label(d.classification)}</td>
-                <td className="td">{d.createdBy.name}, {fmtDate(d.createdAt)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <section className="space-y-2 border-b border-line p-3 last:border-b-0" aria-label={`Evidence: ${doc.title}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-semibold">{doc.title}</h3>
+        <span className="text-xs text-muted">{label(doc.role)}</span>
+        <span className="text-xs text-muted">{label(doc.classification)}</span>
+        {doc.required && <span className="rounded border border-line px-1 text-xs">Required</span>}
+        {doc.legalHold && <span className="rounded border border-moderate/40 bg-moderate-bg px-1 text-xs text-moderate">Legal hold</span>}
+        {superseded && <span className="rounded border border-line px-1 text-xs">Superseded</span>}
+      </div>
+      {doc.description && <p className="text-muted">{doc.description}</p>}
+      {doc.labels.length > 0 && <p className="text-xs text-muted">Labels: {doc.labels.join(", ")}</p>}
+      {superseded && <p className="text-xs text-muted">Superseded {fmtDate(doc.supersededAt)} by {doc.supersededBy?.name}: {doc.supersededReason}</p>}
+      {doc.retainUntil && <p className="text-xs text-muted">Keep until {fmtDate(doc.retainUntil)}</p>}
+      {latest && (
+        <div className="rounded border border-line p-2">
+          <p className="text-xs text-muted">Version {latest.version}, {fmtDateTime(latest.createdAt)}, {latest.createdBy.name}</p>
+          {latest.contentKind === "FILE" && (
+            <p>
+              <a className="text-accent underline" href={`/api/v1/exceptions/${exceptionNumber}/evidence/${doc.id}/versions/${latest.version}`}>
+                Download {latest.fileName}
+              </a>{" "}
+              <span className="text-xs text-muted">
+                {fmtBytes(latest.sizeBytes)}, SHA-256 {latest.sha256?.slice(0, 12)}…, {SCAN_NOTE[latest.scanStatus] ?? ""}
+              </span>
+            </p>
+          )}
+          {latest.contentKind === "NOTE" && latest.body && <Markdown source={latest.body} />}
+          {latest.contentKind === "LINK" && latest.externalUrl && (
+            <p>
+              <a className="break-all text-accent underline" href={latest.externalUrl} target="_blank" rel="noopener noreferrer nofollow">{latest.externalUrl}</a>{" "}
+              <span className="text-xs text-muted">External link, not checked by the platform</span>
+            </p>
+          )}
+        </div>
       )}
-    </Panel>
+      {doc.versions.length > 1 && (
+        <details>
+          <summary className="cursor-pointer text-xs">Version history ({doc.versions.length})</summary>
+          <ul className="mt-1 space-y-1 text-xs">
+            {doc.versions.map((v) => (
+              <li key={v.id}>
+                Version {v.version}, {fmtDateTime(v.createdAt)}, {v.createdBy.name}
+                {v.changeNote ? `: ${v.changeNote}` : ""}
+                {v.contentKind === "FILE" && (
+                  <>
+                    {" "}
+                    <a className="text-accent underline" href={`/api/v1/exceptions/${exceptionNumber}/evidence/${doc.id}/versions/${v.version}`}>Download {v.fileName}</a>
+                  </>
+                )}
+                {v.contentKind === "LINK" && <> {v.externalUrl}</>}
+                {v.contentKind === "NOTE" && <> Note, {v.body?.length ?? 0} characters</>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <EvidenceDocumentActions
+        exceptionNumber={exceptionNumber}
+        evidenceId={doc.id}
+        title={doc.title}
+        rowVersion={doc.rowVersion}
+        required={doc.required}
+        legalHold={doc.legalHold}
+        retainUntil={doc.retainUntil ? isoDay(doc.retainUntil) : ""}
+        superseded={superseded}
+        canAdd={can.add}
+        canManage={can.manage}
+        supersedeBlocker={blocker}
+      />
+    </section>
+  );
+}
+
+async function DocumentsTab({ ex, ctx }: { ex: ExceptionDetail; ctx: RequestContext }) {
+  const workspace = await getExceptionEvidenceWorkspace(ctx, ex.exceptionNumber);
+  const frozen = evidenceFrozen(ex.status);
+  const kinds = Object.values(ExceptionDocumentKind).map((value) => ({ value, label: label(value) }));
+  const classifications = Object.values(Classification)
+    .filter((c) => classificationAtLeast(c, ex.classification))
+    .map((value) => ({ value, label: label(value) }));
+  const unscanned = workspace.documents.some((d) => d.supersededAt === null && d.versions[0]?.scanStatus === "NOT_SCANNED");
+  return (
+    <div className="space-y-4">
+      {workspace.completeness.kinds.length > 0 && (
+        <Panel title="Required documentation" actions={workspace.completeness.complete ? "Complete" : `${workspace.completeness.missing.length} missing`}>
+          <ul className="space-y-1 p-3">
+            {workspace.completeness.kinds.map((k) => (
+              <li key={k.kind}>
+                {label(k.kind)}: <span className={clsx(k.state === "MISSING" && "font-semibold text-critical")}>{KIND_STATE[k.state]}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      <Panel title="Evidence" actions="Files, notes and links, kept in versions. Nothing is deleted.">
+        {unscanned && (
+          <div className="p-3">
+            <Alert tone="warning">Some files were stored without a malware scan because no scanner is configured. Handle them with care.</Alert>
+          </div>
+        )}
+        {workspace.hiddenCount > 0 && (
+          <div className="p-3">
+            <Alert tone="info">{workspace.hiddenCount} document(s) above your clearance are not shown. They still count toward the required documentation.</Alert>
+          </div>
+        )}
+        {frozen && (
+          <div className="p-3">
+            <Alert tone="info">{FROZEN_MESSAGE}</Alert>
+          </div>
+        )}
+        {workspace.documents.length === 0 ? (
+          <EmptyState title="No evidence added yet" />
+        ) : (
+          workspace.documents.map((doc) => <EvidenceDocument key={doc.id} doc={doc} exceptionNumber={ex.exceptionNumber} frozen={frozen} can={workspace.can} />)
+        )}
+      </Panel>
+      {workspace.can.add && (
+        <Panel title="Add evidence">
+          <EvidenceAddForm
+            exceptionId={ex.id}
+            exceptionNumber={ex.exceptionNumber}
+            kinds={kinds}
+            classifications={classifications}
+            defaultClassification={ex.classification}
+            canManage={workspace.can.manage}
+          />
+        </Panel>
+      )}
+      <Panel title="Supporting references" actions="References from the request to where documents are held elsewhere">
+        {ex.documents.length === 0 ? (
+          <EmptyState title="No supporting references recorded" />
+        ) : (
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>{["Kind", "Title", "Where it is held", "Classification", "Added by"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {ex.documents.map((d) => (
+                <tr key={d.id}>
+                  <td className="td">{label(d.kind)}</td>
+                  <td className="td">{d.title}{d.description && <div className="text-xs text-muted">{d.description}</div>}</td>
+                  <td className="td break-all">{d.reference}</td>
+                  <td className="td">{label(d.classification)}</td>
+                  <td className="td">{d.createdBy.name}, {fmtDate(d.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Panel>
+    </div>
   );
 }
 
@@ -791,27 +943,44 @@ function LifecycleTab({ ex, today }: { ex: ExceptionDetail; today: Date }) {
   );
 }
 
-async function ActivityTab({ exceptionId }: { exceptionId: string }) {
+async function ActivityTab({ exceptionId, canComment }: { exceptionId: string; canComment: boolean }) {
   const ctx = await getContext();
-  const events = await listExceptionActivity(ctx, exceptionId);
+  const [events, comments] = await Promise.all([listExceptionActivity(ctx, exceptionId), listExceptionComments(ctx, exceptionId)]);
+  const entries = mergeActivity(events, comments);
   return (
-    <Panel title="Audit history" actions="Append-only audit record">
-      <table className="w-full border-collapse">
-        <thead>
-          <tr>{["When", "Who", "Action", "Change", "Rationale"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
-        </thead>
-        <tbody>
-          {events.map((e) => (
-            <tr key={e.id}>
-              <td className="td whitespace-nowrap">{fmtDateTime(e.occurredAt)}</td>
-              <td className="td whitespace-nowrap">{e.actorLabel.replace(/ <.*>$/, "")}</td>
-              <td className="td whitespace-nowrap font-mono text-xs">{e.action}</td>
-              <td className="td"><ChangeSummary previous={e.previousValues} next={e.newValues} /></td>
-              <td className="td">{e.rationale ?? "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Panel>
+    <div className="space-y-4">
+      {canComment && (
+        <Panel title="Comments" actions="Part of the record; they cannot be edited or removed">
+          <ExceptionCommentForm exceptionId={exceptionId} />
+        </Panel>
+      )}
+      <Panel title="Activity" actions="Audit events and comments, newest first. The audit record is append-only.">
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>{["When", "Who", "Action", "Change", "Rationale"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {entries.map((entry) =>
+              entry.kind === "event" ? (
+                <tr key={entry.id}>
+                  <td className="td whitespace-nowrap">{fmtDateTime(entry.event.occurredAt)}</td>
+                  <td className="td whitespace-nowrap">{entry.event.actorLabel.replace(/ <.*>$/, "")}</td>
+                  <td className="td whitespace-nowrap font-mono text-xs">{entry.event.action}</td>
+                  <td className="td"><ChangeSummary previous={entry.event.previousValues} next={entry.event.newValues} /></td>
+                  <td className="td">{entry.event.rationale ?? "—"}</td>
+                </tr>
+              ) : (
+                <tr key={entry.id}>
+                  <td className="td whitespace-nowrap">{fmtDateTime(entry.comment.createdAt)}</td>
+                  <td className="td whitespace-nowrap">{entry.comment.author.name}</td>
+                  <td className="td whitespace-nowrap text-xs">Comment</td>
+                  <td className="td whitespace-pre-wrap" colSpan={2}>{entry.comment.correctsId && <span className="text-xs text-muted">Correction of an earlier comment. </span>}{entry.comment.body}</td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      </Panel>
+    </div>
   );
 }

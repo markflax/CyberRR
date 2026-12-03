@@ -18,6 +18,7 @@ document explains the model; it does not repeat every column.
 | `20261202230000_exception_core` | exception tables and enums, the checks, indexes and trigger listed below, privilege restriction on the append-only exception tables, and a backfill of the default categories and policy v1 for existing organizations (idempotent). DDL generated from the schema diff; rules and backfill written by hand. Rollback SQL: `prisma/rollback/20261202230000_exception_core.sql` |
 | `20261203000000_exception_lifecycle_enums` | `ExceptionApprovalStepKind` values `EMERGENCY_APPROVAL` and `RETROSPECTIVE_REVIEW`. Separate for the same reason as above |
 | `20261203010000_exception_lifecycle` | renewal, review and period termination tables; suspension, revocation, closure and emergency columns on `Exception`; reassessment columns on `ExceptionRiskLink`; the checks, index and trigger change listed below; privilege restriction on the new append-only tables; exception policy version 2 for every organization (version 1 superseded). DDL generated from the schema diff; rules and policy upgrade written by hand. Rollback SQL: `prisma/rollback/20261203010000_exception_lifecycle.sql` |
+| `20261204000000_evidence_library` | shared file store and evidence library: `StoredFile`, `FileBlob`, `FileScanResult`, `Evidence`, `EvidenceVersion`, `EvidenceLink` (typed nullable subject keys, `exceptionId` the only one now) and `Comment` (exclusive-arc subject), their checks, triggers and privilege restrictions. DDL generated from the schema diff; rules written by hand. Rollback SQL: `prisma/rollback/20261204000000_evidence_library.sql` |
 
 ## Entities
 
@@ -118,6 +119,14 @@ records arrive in Phase 2.
 | Audit events cannot be updated or deleted | row trigger `audit_event_no_update_delete` |
 | Audit events cannot be truncated | statement trigger `audit_event_no_truncate` |
 | Runtime role cannot UPDATE, DELETE or TRUNCATE audit events | privileges revoked from `crip_app` |
+| Stored files, their bytes, scan results, evidence versions and comments cannot be updated, deleted or truncated | privileges revoked from `crip_app`; checked at start-up (`APPEND_ONLY_TABLES`) |
+| Evidence and evidence links cannot be deleted or truncated | privileges revoked from `crip_app` (`NO_DELETE_TABLES`) |
+| A stored file has a 64-hex SHA-256 and a positive size within 10 MiB; its blob has the same size; a clean scan names its engine | checks `StoredFile_size_and_hash`, `FileBlob_size`, `FileScanResult_clean_names_engine` |
+| An evidence version has exactly one of a stored file, a note or a link; versions after the first have a change note | checks `EvidenceVersion_exactly_one_content`, `EvidenceVersion_change_note_required` |
+| An evidence version's classification cannot fall below the previous version's | trigger `evidence_version_classification` |
+| An evidence link names the subject its `subjectType` says, and exactly that one; evidence and links keep the evidence's organization | check `EvidenceLink_subject_matches_type`, triggers `evidence_integrity`, `evidence_link_integrity` |
+| A legal hold has a reason; a superseded document records who and why | checks `Evidence_legal_hold_reason`, `Evidence_supersession_recorded` |
+| A comment has exactly one subject and may only correct a comment on the same subject | check `Comment_exactly_one_subject`, trigger `comment_corrects_same_subject` |
 | A risk outside Draft has an owner | check `Risk_active_requires_owner` |
 | An approved or superseded assessment has a rationale | check `RiskAssessment_approved_requires_rationale` |
 | The approver is not the assessor or the submitter | check `RiskAssessment_approved_segregation_of_duties` |

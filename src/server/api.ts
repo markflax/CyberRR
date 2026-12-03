@@ -1,14 +1,24 @@
 import { NextResponse } from "next/server";
 import { getOptionalContext } from "@/server/auth/session";
 import type { RequestContext } from "@/server/authz/authorize";
-import { AppError, HTTP_STATUS } from "@/server/errors";
+import { AppError, HTTP_STATUS, forbidden, validation } from "@/server/errors";
+import { crossSiteProblem, ownOrigins } from "@/server/request-origin";
 
 /**
- * Wrapper for /api/v1 route handlers: resolves the caller from the session, maps domain
- * errors to HTTP status codes and never returns internal error detail to the client.
+ * Wrapper for every /api/v1 route handler. Before anything else it refuses a request that a
+ * browser reports as cross-site when the method changes data (anything but GET, HEAD, OPTIONS).
+ * Then it resolves the caller from the session, maps domain errors to HTTP status codes and
+ * never returns internal error detail to the client.
  */
-export async function apiHandler(fn: (ctx: RequestContext) => Promise<Response>): Promise<Response> {
+export async function apiHandler(request: Request, fn: (ctx: RequestContext) => Promise<Response>): Promise<Response> {
   try {
+    const refusal = crossSiteProblem({
+      method: request.method,
+      origin: request.headers.get("origin"),
+      secFetchSite: request.headers.get("sec-fetch-site"),
+      ownOrigins: ownOrigins(request.url, process.env.NEXTAUTH_URL),
+    });
+    if (refusal) throw forbidden(refusal);
     const ctx = await getOptionalContext();
     if (!ctx) return problem(401, "UNAUTHENTICATED", "Sign in to use this endpoint.");
     return await fn(ctx);
@@ -27,4 +37,29 @@ export function searchParamsObject(request: Request): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of new URL(request.url).searchParams) if (v !== "") out[k] = v;
   return out;
+}
+
+/**
+ * Reads a request body of at most `maxBytes`, counting as it streams so a body without a
+ * Content-Length cannot exceed the limit either.
+ */
+export async function readBoundedBody(request: Request, maxBytes: number): Promise<Buffer> {
+  const tooLarge = () => validation("The upload is larger than the 10 MB limit.", [{ path: "file", message: "The file is too large." }]);
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
+  if (!request.body) return Buffer.alloc(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
 }

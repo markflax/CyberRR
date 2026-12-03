@@ -15,7 +15,7 @@ const HEADER = [
 
 /** CSV export of the filtered exception register. Requires exception.export; the export itself is audited. */
 export async function GET(request: Request) {
-  return apiHandler(async (ctx) => {
+  return apiHandler(request, async (ctx) => {
     const rows = await exportExceptions(ctx, searchParamsObject(request));
     const day = (d: Date | null) => (d ? isoDay(d) : "");
     const csv = toCsv(

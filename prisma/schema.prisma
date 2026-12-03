@@ -254,6 +254,13 @@ model Organization {
   exceptionRenewals       ExceptionRenewal[]
   exceptionReviews        ExceptionReview[]
   exceptionTerminations   ExceptionPeriodTermination[]
+  storedFiles             StoredFile[]
+  fileBlobs               FileBlob[]
+  fileScanResults         FileScanResult[]
+  evidence                Evidence[]
+  evidenceVersions        EvidenceVersion[]
+  evidenceLinks           EvidenceLink[]
+  comments                Comment[]
   auditEvents             AuditEvent[]
 }
 
@@ -354,6 +361,12 @@ model User {
   exceptionRenewals           ExceptionRenewal[]
   exceptionReviews            ExceptionReview[]
   exceptionPeriodTerminations ExceptionPeriodTermination[]
+  evidenceCreated             Evidence[]                   @relation("EvidenceCreatedBy")
+  evidenceSuperseded          Evidence[]                   @relation("EvidenceSupersededBy")
+  evidenceVersionsCreated     EvidenceVersion[]
+  evidenceLinked              EvidenceLink[]
+  filesUploaded               StoredFile[]
+  comments                    Comment[]
   approvalsRequested          ApprovalRequest[]            @relation("ApprovalRequester")
   approvalsDecided            ApprovalRequest[]            @relation("ApprovalDecider")
   auditEvents                 AuditEvent[]
@@ -1263,19 +1276,21 @@ model Exception {
   createdAt  DateTime @default(now()) @db.Timestamptz(6)
   updatedAt  DateTime @updatedAt @db.Timestamptz(6)
 
-  assessment   ExceptionRiskAssessment?
-  scopeItems   ExceptionScopeItem[]
-  controls     ExceptionControl[]
-  documents    ExceptionDocument[]
-  riskLinks    ExceptionRiskLink[]
-  versions     ExceptionVersion[]             @relation("ExceptionVersions")
-  steps        ExceptionApprovalStep[]
-  decisions    ExceptionApprovalDecision[]
-  acceptances  RiskAcceptanceRecord[]
-  periods      ExceptionAuthorizationPeriod[]
-  renewals     ExceptionRenewal[]
-  reviews      ExceptionReview[]
-  terminations ExceptionPeriodTermination[]
+  assessment    ExceptionRiskAssessment?
+  scopeItems    ExceptionScopeItem[]
+  controls      ExceptionControl[]
+  documents     ExceptionDocument[]
+  riskLinks     ExceptionRiskLink[]
+  versions      ExceptionVersion[]             @relation("ExceptionVersions")
+  steps         ExceptionApprovalStep[]
+  decisions     ExceptionApprovalDecision[]
+  acceptances   RiskAcceptanceRecord[]
+  periods       ExceptionAuthorizationPeriod[]
+  renewals      ExceptionRenewal[]
+  reviews       ExceptionReview[]
+  terminations  ExceptionPeriodTermination[]
+  evidenceLinks EvidenceLink[]
+  comments      Comment[]
 
   @@unique([organizationId, exceptionNumber])
   @@index([organizationId, status])
@@ -1402,6 +1417,182 @@ model ExceptionDocument {
   createdAt      DateTime              @default(now()) @db.Timestamptz(6)
 
   @@index([exceptionId])
+}
+
+enum EvidenceContentKind {
+  FILE
+  NOTE
+  LINK
+}
+
+/// Where a stored file's bytes live. A new backend adds a value; StoredFile rows do not change.
+enum FileStorageBackend {
+  POSTGRES
+}
+
+/// CLEAN: scanned and no problem found. NOT_SCANNED: no scanner was configured, which the interface
+/// says plainly. A file that fails or cannot be scanned is refused and never stored.
+enum FileScanStatus {
+  NOT_SCANNED
+  CLEAN
+}
+
+/// Which kinds of record evidence can be linked to. Each value has one nullable foreign key on
+/// EvidenceLink, so the database keeps referential integrity. A later module adds a value and a
+/// column; evidence, versions and files do not change.
+enum EvidenceSubjectType {
+  EXCEPTION
+}
+
+/// One uploaded file. Subject-agnostic: it says nothing about what it is attached to. Metadata is
+/// set once, on upload, and never changed (append-only). The key never contains a record number.
+model StoredFile {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  sha256         String             @db.Char(64)
+  sizeBytes      Int
+  /// Chosen by the server from the file's content, never taken from the upload.
+  mediaType      String
+  /// The uploaded name after sanitising: no path, no control or markup characters.
+  fileName       String
+  storageBackend FileStorageBackend @default(POSTGRES)
+  storageKey     String
+  createdById    String
+  createdBy      User               @relation(fields: [createdById], references: [id])
+  createdAt      DateTime           @default(now()) @db.Timestamptz(6)
+
+  scanResults FileScanResult[]
+  versions    EvidenceVersion[]
+
+  @@unique([storageBackend, storageKey])
+  @@index([organizationId])
+}
+
+/// The bytes of a file whose backend is POSTGRES. The key is this row's id. Append-only; at most 10 MiB.
+model FileBlob {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  content        Bytes
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+}
+
+/// The outcome of one malware scan of a stored file. A rescan adds a row; nothing is updated.
+model FileScanResult {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  storedFileId   String
+  storedFile     StoredFile     @relation(fields: [storedFileId], references: [id])
+  status         FileScanStatus
+  engine         String?
+  scannedAt      DateTime       @default(now()) @db.Timestamptz(6)
+
+  @@index([storedFileId, scannedAt])
+}
+
+/// A document in the shared evidence library, module-neutral. Its content lives in append-only
+/// versions. Never deleted; superseding needs a reason and is refused for held evidence and for
+/// evidence a link marks as required. What a document is for on a record, and whether it is
+/// required there, belongs to the link, not to the document.
+model Evidence {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  title            String
+  description      String?
+  labels           String[]
+  legalHold        Boolean      @default(false)
+  legalHoldReason  String?
+  /// Informational: the evidence must be kept until this day. Nothing deletes evidence.
+  retainUntil      DateTime?    @db.Date
+  createdById      String
+  createdBy        User         @relation("EvidenceCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime     @default(now()) @db.Timestamptz(6)
+  supersededAt     DateTime?    @db.Timestamptz(6)
+  supersededById   String?
+  supersededBy     User?        @relation("EvidenceSupersededBy", fields: [supersededById], references: [id])
+  supersededReason String?
+  rowVersion       Int          @default(1)
+
+  versions EvidenceVersion[]
+  links    EvidenceLink[]
+
+  @@index([organizationId])
+}
+
+/// One immutable version of a document: exactly one of a stored file, a Markdown note or an
+/// external link. Classification never falls from one version to the next. From the second
+/// version on, the change note is the reason the previous version was superseded.
+model EvidenceVersion {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  evidenceId     String
+  evidence       Evidence            @relation(fields: [evidenceId], references: [id])
+  version        Int
+  contentKind    EvidenceContentKind
+  storedFileId   String?             @unique
+  storedFile     StoredFile?         @relation(fields: [storedFileId], references: [id])
+  /// Markdown subset, rendered without HTML.
+  body           String?
+  externalUrl    String?
+  /// SHA-256 of the content: the file's bytes, or the note or address as UTF-8.
+  sha256         String              @db.Char(64)
+  /// Never lower than the classification of a record the document is linked to.
+  classification Classification
+  changeNote     String?
+  createdById    String
+  createdBy      User                @relation(fields: [createdById], references: [id])
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+
+  @@unique([evidenceId, version])
+}
+
+/// Links a document to the record it supports. The role says what the document is for on that
+/// record (for an exception, an ExceptionDocumentKind); the module that owns the record defines
+/// the roles and validates them. Append-only for the runtime role except `required`.
+model EvidenceLink {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  evidenceId     String
+  evidence       Evidence            @relation(fields: [evidenceId], references: [id])
+  subjectType    EvidenceSubjectType
+  exceptionId    String?
+  exception      Exception?          @relation(fields: [exceptionId], references: [id])
+  role           String
+  required       Boolean             @default(false)
+  /// The version number of the record when the document was linked, where the record is versioned.
+  subjectVersion Int?
+  createdById    String
+  createdBy      User                @relation(fields: [createdById], references: [id])
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+
+  @@unique([evidenceId, exceptionId])
+  @@index([exceptionId])
+  @@index([organizationId])
+}
+
+/// Append-only discussion shared by every kind of record. The subject is an exclusive arc: exactly
+/// one of the subject columns is set (only exceptionId for now). A correction is a new comment
+/// that points at the one it corrects, which must belong to the same record.
+model Comment {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  exceptionId    String?
+  exception      Exception?   @relation(fields: [exceptionId], references: [id])
+  correctsId     String?
+  corrects       Comment?     @relation("CommentCorrections", fields: [correctsId], references: [id])
+  corrections    Comment[]    @relation("CommentCorrections")
+  body           String
+  authorId       String
+  author         User         @relation(fields: [authorId], references: [id])
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@index([exceptionId, createdAt])
 }
 
 /// Traceability between an exception and the risk scenarios it relates to. Exceptions never

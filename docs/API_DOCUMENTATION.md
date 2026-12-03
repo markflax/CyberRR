@@ -112,6 +112,28 @@ appetite status, all requested, approved, original and current dates, renewals a
 linked risks. Each export writes an `exception.exported` audit event with the filters and row
 count.
 
+## Exception evidence
+
+All four require a session. Mutating requests (`POST`) are refused with 403 when the browser
+marks them cross-site or their `Origin` is not the application's; this applies to every
+non-GET route.
+
+- `GET /api/v1/exceptions/{number}/evidence`: the documents the caller may see, with versions,
+  completeness and the number of hidden documents. Requires viewing the exception.
+- `POST /api/v1/exceptions/{number}/evidence`: multipart form with `role` (document type),
+  `title`, optional `description`, `labels`, `classification`, `required`, `retainUntil`, and
+  exactly one of `file`, or `body` (a note), or `url` (a link). Files are limited to 10 MiB and
+  inspected by content. Returns the evidence id. Requires `exception.edit`; `required` and
+  `retainUntil` need `exception.evidenceManage`.
+- `POST /api/v1/exceptions/{number}/evidence/{evidenceId}/versions`: multipart form with
+  `rowVersion`, `changeNote` and one of `file`, `body` or `url`. Stale `rowVersion` returns 409.
+- `GET /api/v1/exceptions/{number}/evidence/{evidenceId}/versions/{version}`: the file as an
+  attachment, with `X-Content-Type-Options: nosniff`, a sandboxing Content-Security-Policy,
+  `X-Evidence-Sha256` and `X-Evidence-Scan-Status`. The stored hash is verified first. Audited.
+
+An exception the caller cannot see is reported as 404. Errors use the shape above; 413 is not
+used: an oversized body is a 422 validation error.
+
 ## Not available
 
 Create, update, assessment and approval endpoints (for risks and exceptions); a single

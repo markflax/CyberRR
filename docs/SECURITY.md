@@ -100,8 +100,26 @@ has been performed.
   connections are allowed for the dev server.
 - `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`,
   `Cross-Origin-Opener-Policy`; HSTS in production builds.
-- CSRF: server actions and next-auth use the framework's built-in protections. No additional
-  token scheme has been added, and this has not been separately tested.
+- CSRF: server actions and next-auth use the framework's built-in protections. API routes that
+  change data also refuse cross-site requests by `Sec-Fetch-Site` and `Origin` (unit and browser
+  tested). No token scheme has been added.
+
+## Files and evidence
+
+- Uploads are inspected by content (magic bytes), the extension must match, the server picks the
+  served media type, and macro Office files, HTML, SVG and executables are refused. Maximum 10
+  MiB, enforced while the body is streamed.
+- Stored files are append-only and addressed by a random key; a SHA-256 is recorded and verified
+  on every download, and a mismatch is refused and audited.
+- Downloads are attachments with `nosniff` and a sandboxing CSP, so a stored file cannot run in
+  the application's origin.
+- Optional ClamAV scanning (`CLAMAV_HOST`) fails closed. Without it files are marked NOT_SCANNED.
+- Notes are rendered to React elements from a small Markdown subset; HTML is shown as text and
+  only `https` links are linked.
+- Every non-GET API route refuses cross-site requests (`Sec-Fetch-Site`, `Origin`) before
+  authenticating. This is in addition to the framework's protections for server actions.
+- The Next.js proxy buffers request bodies and truncates them silently at its limit;
+  `proxyClientMaxBodySize` is set above the upload limit and the route bounds the stream itself.
 
 ## Secrets
 
@@ -122,6 +140,8 @@ has been performed.
 
 | Gap | Consequence |
 |---|---|
+| No upload quota or rate limit | a signed-in editor can fill the database with files up to 100 documents per exception |
+| Stored files are not rescanned and may be unscanned | an infected file stored before a scanner was enabled stays available |
 | No rate limiting or lockout | brute force and scraping are not throttled |
 | No row-level security in the database | organization isolation depends on application queries |
 | No audit of read access | cannot show who viewed a restricted risk |

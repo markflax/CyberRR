@@ -11,6 +11,7 @@
  */
 import type { RequestContext } from "@/server/authz/authorize";
 import type { Db } from "@/server/db";
+import { createEvidence } from "@/server/domains/evidence/service";
 import {
   createExceptionDraft,
   decideExceptionStep,
@@ -614,6 +615,7 @@ export async function seedDemoExceptions(
     if (x.state !== "active") continue;
 
     const today = new Date();
+    counts.evidence = (counts.evidence ?? 0) + (await seedDemoEvidence(requester, created.id, x.title, counts.active ?? 0));
     for (const step of x.then ?? []) {
       counts[step] = (counts[step] ?? 0) + 1;
       const rowVersion = await rowVersionOf();
@@ -655,6 +657,34 @@ export async function seedDemoExceptions(
     }
   }
   return counts;
+
+  /** Adds labelled, fictional demo evidence to an authorized exception: a note and a link, and a small text file on every third. */
+  async function seedDemoEvidence(requester: RequestContext, exceptionId: string, title: string, ordinal: number): Promise<number> {
+    await createEvidence(requester, { type: "EXCEPTION", id: exceptionId }, {
+      role: "MANAGEMENT_DECISION",
+      title: "Demo note: decision summary",
+      description: "Demo data, not a real record.",
+      labels: "demo",
+      contentKind: "NOTE",
+      body: `# Decision summary (demo)\n\nThis is **fictional demo evidence** for "${title}".\n\n- The deviation was reviewed with the owner.\n- Compensating controls are listed on the Controls tab.`,
+    });
+    await createEvidence(requester, { type: "EXCEPTION", id: exceptionId }, {
+      role: "OPERATIONAL_CONSTRAINTS",
+      title: "Demo link: change ticket",
+      description: "Demo data, not a real record. The address does not exist.",
+      labels: "demo",
+      contentKind: "LINK",
+      url: "https://tickets.example.invalid/CHG-DEMO",
+    });
+    if (ordinal % 3 !== 0) return 2;
+    await createEvidence(
+      requester,
+      { type: "EXCEPTION", id: exceptionId },
+      { role: "CONTROL_VALIDATION", title: "Demo file: validation log", description: "Demo data, not a real record.", labels: "demo", contentKind: "FILE" },
+      { fileName: "validation-log-demo.txt", bytes: Buffer.from("Demo validation log. Fictional content for the demonstration data set.\n", "utf8") },
+    );
+    return 3;
+  }
 
   /** Decides pending steps with eligible demo approvers until `stopAfter` decisions; a retrospective review is left for a person. */
   async function decideSteps(exceptionId: string, title: string, stopAfter: number, reject: boolean, now: Date) {

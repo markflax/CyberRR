@@ -357,6 +357,44 @@ Every mutation writes an audit event in its transaction: `exception.created`,
 (with `risk.reassessment_flagged` and `risk.reassessment_resolved` on the risk). The exception's Audit History tab shows events for the exception and
 its child records.
 
+## Evidence
+
+The Documentation and Evidence tab holds the evidence for an exception, in the shared library
+described in ADR-020. Phase 1 text references stay on the tab as "Supporting references".
+
+- **Add:** a file, a note (Markdown subset, never HTML) or an external link, with a document
+  type (the `ExceptionDocumentKind` values), a title, optional description and labels, and a
+  classification that is never lower than the exception's. A cyber risk manager or the CISO can
+  mark a document required and set a retention date. Anyone who can edit the exception can add.
+- **Files:** PDF, PNG, JPEG, Word, Excel, PowerPoint, text, CSV, Markdown, JSON and log files up
+  to 10 MiB. The type is decided from the content and must match the name; macro-enabled Office
+  files, HTML, SVG and executables are refused. The SHA-256 is stored and checked on download.
+  With `CLAMAV_HOST` set, files are scanned and infected or unscannable files are refused;
+  otherwise they are stored NOT_SCANNED and marked as such.
+- **Versions:** a document changes only by adding a version, with a required change note.
+  Earlier versions stay available. A version's classification cannot be lower than the previous.
+- **Supersede:** the cyber risk manager or CISO can supersede a document with a reason unless it
+  is required or under legal hold. Nothing is deleted.
+- **Completeness:** each category can require kinds of document; the tab shows each as present,
+  present but unscanned, reference only, or missing. This does not gate approval in Phase 3.
+- **Visibility:** a person sees a document if no version is above their clearance, or if they
+  uploaded it. Hidden documents still count toward completeness and the page shows how many are
+  hidden.
+- **Frozen:** rejected, withdrawn, revoked and closed exceptions accept no new documents or
+  versions. Legal hold and retention can still be changed.
+- **Comments:** the Activity tab merges audit events and comments. Comments are append-only; a
+  comment can reference the one it corrects.
+- **API:** `GET` and `POST /api/v1/exceptions/{number}/evidence`, `POST
+  /api/v1/exceptions/{number}/evidence/{id}/versions` and `GET
+  /api/v1/exceptions/{number}/evidence/{id}/versions/{version}` for downloads (see
+  [API_DOCUMENTATION.md](API_DOCUMENTATION.md)).
+- **Audit:** `exception.evidence_added`, `exception.evidence_version_added`,
+  `exception.evidence_controls_changed`, `exception.evidence_superseded`,
+  `exception.evidence_downloaded`, `exception.comment_added`, and, for the file itself,
+  `file.uploaded`, `file.downloaded` and `file.upload_refused`.
+- **Permissions:** `exception.evidenceManage` (CISO and cyber risk manager, any scope) and
+  `exception.comment`; adding evidence uses `exception.edit`.
+
 ## Demo data
 
 `npm run db:seed` creates 26 fictional exceptions for the demo organization through the domain
@@ -371,7 +409,7 @@ audit events record the real seed time. `npm run db:remove-demo` removes them.
 
 ## Not built yet
 
-File upload and rich text; control testing; remediation plans and tasks; creating a draft risk
+Control testing; remediation plans and tasks; creating a draft risk
 from an exception; the overview dashboard and charts; notifications, reminders and scheduled
 processing (statuses are derived when read); policy and category administration (the policy
 versions are fixed); business-unit and regional scoping; framework mapping; integrations; AI

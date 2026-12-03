@@ -15,6 +15,8 @@ import {
   submitAssessment,
 } from "@/server/domains/assessment/service";
 import { createControl } from "@/server/domains/control/service";
+import { addEvidenceVersion, createEvidence, supersedeEvidence, updateEvidenceControls } from "@/server/domains/evidence/service";
+import { addExceptionComment } from "@/server/domains/exception/comments";
 import {
   createExceptionDraft,
   decideExceptionStep,
@@ -368,5 +370,40 @@ export async function exceptionLifecycleAction(action: ExceptionLifecycleAction,
     revalidatePath("/exceptions/renewals");
     revalidatePath("/exceptions/approvals");
   }
+  return result;
+}
+
+type EvidenceResult = Promise<{ subjectLabel: string }>;
+
+/** The evidence library is module-neutral; these actions serve the exception screens, so the record is always an exception. */
+
+/** Adds a note or a link as evidence. Files are uploaded through the upload route, which takes the bytes. */
+export async function createEvidenceAction(exceptionId: string, input: Record<string, unknown>) {
+  const result = await run((ctx): EvidenceResult => createEvidence(ctx, { type: "EXCEPTION", id: exceptionId }, input));
+  if (result.ok) revalidatePath(`/exceptions/${result.data.subjectLabel}`);
+  return result;
+}
+
+export async function addEvidenceVersionAction(evidenceId: string, input: Record<string, unknown>) {
+  const result = await run((ctx): EvidenceResult => addEvidenceVersion(ctx, evidenceId, input));
+  if (result.ok) revalidatePath(`/exceptions/${result.data.subjectLabel}`);
+  return result;
+}
+
+export async function updateEvidenceControlsAction(evidenceId: string, input: Record<string, unknown>) {
+  const result = await run((ctx): EvidenceResult => updateEvidenceControls(ctx, evidenceId, input));
+  if (result.ok) revalidatePath(`/exceptions/${result.data.subjectLabel}`);
+  return result;
+}
+
+export async function supersedeEvidenceAction(evidenceId: string, input: Record<string, unknown>) {
+  const result = await run((ctx): EvidenceResult => supersedeEvidence(ctx, evidenceId, input));
+  if (result.ok) revalidatePath(`/exceptions/${result.data.subjectLabel}`);
+  return result;
+}
+
+export async function addExceptionCommentAction(exceptionId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => addExceptionComment(ctx, exceptionId, input));
+  if (result.ok) revalidatePath(`/exceptions/${result.data.exceptionNumber}`);
   return result;
 }

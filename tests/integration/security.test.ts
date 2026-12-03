@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { listAuditEvents, listRiskActivity } from "@/server/audit/query";
 import type { RequestContext } from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
-import { APPEND_ONLY_TABLES, assertDatabaseProtections, protectionProblems, readProtectionState } from "@/server/db-protections";
+import { APPEND_ONLY_TABLES, NO_DELETE_TABLES, assertDatabaseProtections, protectionProblems, readProtectionState } from "@/server/db-protections";
 import { decideApproval, getAssessmentWorkspace, listApprovals, saveAssessmentDraft, startAssessment, submitAssessment } from "@/server/domains/assessment/service";
 import { createControl } from "@/server/domains/control/service";
 import { getDashboard } from "@/server/domains/dashboard/metrics";
@@ -233,7 +233,9 @@ describe("database protection check", () => {
       expect(problems).toContain("The connected database role holds DELETE on the audit table.");
       // The owner also holds every privilege on the append-only tables.
       expect(problems).toContain("The connected database role holds DELETE on ExceptionApprovalDecision, which must be append-only.");
-      expect(problems).toHaveLength(6 + APPEND_ONLY_TABLES.length * 3);
+      // The owner also holds DELETE and TRUNCATE on the tables that may never be deleted from.
+      expect(problems).toContain("The connected database role holds DELETE on Evidence, which must never be deleted from.");
+      expect(problems).toHaveLength(6 + APPEND_ONLY_TABLES.length * 3 + NO_DELETE_TABLES.length * 2);
     } finally {
       await client.query("ROLLBACK");
       await client.end();

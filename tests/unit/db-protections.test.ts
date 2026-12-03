@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   APPEND_ONLY_TABLES,
+  NO_DELETE_TABLES,
   REQUIRED_CHECK_CONSTRAINTS,
   REQUIRED_TRIGGERS,
   REQUIRED_UNIQUE_INDEXES,
@@ -14,6 +15,7 @@ const complete = (): ProtectionState => ({
   uniqueIndexes: [...REQUIRED_UNIQUE_INDEXES, "Risk_pkey"],
   auditPrivileges: [],
   appendOnlyPrivileges: [],
+  noDeletePrivileges: [],
 });
 
 describe("database protection check", () => {
@@ -28,9 +30,10 @@ describe("database protection check", () => {
       uniqueIndexes: [],
       auditPrivileges: ["UPDATE", "DELETE", "TRUNCATE"],
       appendOnlyPrivileges: APPEND_ONLY_TABLES.flatMap((t) => [`${t}:UPDATE`, `${t}:DELETE`, `${t}:TRUNCATE`]),
+      noDeletePrivileges: NO_DELETE_TABLES.flatMap((t) => [`${t}:DELETE`, `${t}:TRUNCATE`]),
     });
     expect(problems).toHaveLength(
-      REQUIRED_TRIGGERS.length + REQUIRED_CHECK_CONSTRAINTS.length + REQUIRED_UNIQUE_INDEXES.length + 3 + APPEND_ONLY_TABLES.length * 3,
+      REQUIRED_TRIGGERS.length + REQUIRED_CHECK_CONSTRAINTS.length + REQUIRED_UNIQUE_INDEXES.length + 3 + APPEND_ONLY_TABLES.length * 3 + NO_DELETE_TABLES.length * 2,
     );
   });
 
@@ -76,5 +79,20 @@ describe("database protection check", () => {
       expect.arrayContaining(["Exception_closure_validation_segregation_of_duties", "Exception_emergency_not_renewed", "ExceptionRenewal_decision_recorded"]),
     );
     expect(REQUIRED_UNIQUE_INDEXES).toEqual(expect.arrayContaining(["ExceptionRenewal_one_open_per_exception"]));
+  });
+
+  it("covers the evidence workspace: append-only files, versions and comments, and evidence that is never deleted", () => {
+    expect(APPEND_ONLY_TABLES).toEqual(expect.arrayContaining(["StoredFile", "FileBlob", "FileScanResult", "EvidenceVersion", "Comment"]));
+    expect(NO_DELETE_TABLES).toEqual(["Evidence", "EvidenceLink"]);
+    expect(REQUIRED_TRIGGERS).toEqual(expect.arrayContaining(["evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject"]));
+    expect(REQUIRED_CHECK_CONSTRAINTS).toEqual(
+      expect.arrayContaining(["StoredFile_size_and_hash", "Evidence_supersession_recorded", "EvidenceVersion_exactly_one_content", "EvidenceLink_subject_matches_type", "Comment_exactly_one_subject"]),
+    );
+  });
+
+  it("reports a runtime role that can delete or truncate evidence documents", () => {
+    expect(protectionProblems({ ...complete(), noDeletePrivileges: ["Evidence:DELETE"] })).toEqual([
+      "The connected database role holds DELETE on Evidence, which must never be deleted from.",
+    ]);
   });
 });

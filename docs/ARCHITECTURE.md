@@ -90,6 +90,13 @@ API handlers map them to 401, 403, 404, 409 and 422.
 - **Validity derived when read.** An exception's active or expired status and whether its
   authorization is valid are computed from its dates and today's date, in the service and as
   SQL date predicates in its filters, so nothing depends on a scheduled job (ADR-018).
+- **Shared file and evidence layer.** `src/server/files/` (file store, malware scanner, content
+  sniffing, size policy, upload and download) knows nothing about subjects. `domains/evidence`
+  owns evidence records and links to subjects through adapters in `subjects.ts`; the exception
+  domain supplies its adapter, rules and permissions. Other modules can attach by adding an
+  enum value, a nullable foreign key and an adapter (ADR-020).
+- **One API wrapper.** Every route handler uses `apiHandler(request, fn)`, which refuses
+  cross-site mutating requests before resolving the session.
 - **Approval bound to content.** An exception's approval steps and decisions reference an
   immutable version of its content and that content's SHA-256.
 
