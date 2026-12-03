@@ -33,7 +33,7 @@ export default async function EditExceptionPage({ params }: { params: Promise<{ 
     }
     throw e;
   }
-  const { exception: ex, definition, options, view, canAssess, renewal } = workspace;
+  const { exception: ex, definition, options, view, assets, canAssess, renewal } = workspace;
   const a = ex.assessment;
   const s = (value: string | null | undefined) => value ?? "";
   const d = (value: Date | null | undefined) => (value ? fmtDate(value) : "");
@@ -65,6 +65,7 @@ export default async function EditExceptionPage({ params }: { params: Promise<{ 
         people={options.people.map(({ id, name, title }) => ({ id, name, title }))}
         acceptors={options.acceptors.map(({ id, name, title }) => ({ id, name, title }))}
         controlsLibrary={options.controls}
+        assets={assets}
         policy={{ name: "Exception policy", version: options.policyVersion, maxDurationDays: options.policy.maxDurationDays }}
         initialValues={{
           title: ex.title,
@@ -107,7 +108,7 @@ export default async function EditExceptionPage({ params }: { params: Promise<{ 
           dataClassifications: ex.dataClassifications,
           privacyImpact: ex.privacyImpact,
           soxRelevant: ex.soxRelevant,
-          scopeItems: ex.scopeItems.map((i) => ({ kind: i.kind, identifier: i.identifier, description: s(i.description), excluded: i.excluded })),
+          scopeItems: ex.scopeItems.map((i) => ({ kind: i.kind, identifier: i.identifier, description: s(i.description), excluded: i.excluded, assetId: s(i.assetId) })),
           threatScenario: s(a?.threatScenario),
           vulnerabilities: s(a?.vulnerabilities),
           consequences: s(a?.consequences),

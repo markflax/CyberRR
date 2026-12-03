@@ -72,6 +72,13 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
+    label: "Organization Context",
+    items: [
+      { label: "Asset Inventory", href: "/inventory/assets", enabled: true, permission: "inventory.view" },
+      { label: "Business Processes", href: "/inventory/processes", enabled: true, permission: "inventory.view" },
+    ],
+  },
+  {
     label: "Control Assurance",
     items: [
       { label: "Controls Library", href: "/controls", enabled: true, permission: "risk.view" },
@@ -94,6 +101,7 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { label: "Risk Methodology", href: "/admin/methodology", enabled: true, permission: "risk.view" },
       { label: "Users and Permissions", href: "/admin/users", enabled: true, permission: "user.manage" },
+      { label: "Organization Structure", href: "/admin/organization", enabled: true, permission: "config.manage" },
       { label: "Integrations", href: "/admin/integrations", enabled: false },
     ],
   },

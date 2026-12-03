@@ -45,6 +45,7 @@ import {
   openRenewal,
   pendingStepsFor,
   previewAppetite,
+  scopeItemAsset,
   type ExceptionDetail,
 } from "@/server/domains/exception/service";
 import { requirementLabel } from "@/server/domains/exception/taxonomy";
@@ -226,7 +227,7 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
       <RecordTabs label="Exception sections" tabs={EXCEPTION_TABS} current={tab} basePath={`/exceptions/${ex.exceptionNumber}`} />
 
       {tab === "overview" && <OverviewTab ex={ex} />}
-      {tab === "scope" && <ScopeTab ex={ex} />}
+      {tab === "scope" && <ScopeTab ctx={ctx} ex={ex} />}
       {tab === "assessment" && <AssessmentTab ex={ex} appetiteExplanation={appetite.explanation} />}
       {tab === "controls" && <ControlsTab ex={ex} />}
       {tab === "remediation" && <RemediationTab ex={ex} ctx={ctx} />}
@@ -306,7 +307,7 @@ function OverviewTab({ ex }: { ex: ExceptionDetail }) {
   );
 }
 
-function ScopeTab({ ex }: { ex: ExceptionDetail }) {
+function ScopeTab({ ctx, ex }: { ctx: RequestContext; ex: ExceptionDetail }) {
   const flags = [ex.internetExposed && "Internet-exposed", ex.crownJewel && "Crown jewel", ex.privacyImpact && "Privacy implications", ex.soxRelevant && "SOX-relevant"].filter(Boolean);
   return (
     <div className="space-y-3">
@@ -317,23 +318,38 @@ function ScopeTab({ ex }: { ex: ExceptionDetail }) {
           <Field name="Category requirements">{ex.category.requirements.length ? ex.category.requirements.map(requirementLabel).join("; ") : "None"}</Field>
         </dl>
       </Panel>
-      <Panel title="Items in scope" actions="Recorded by identifier; asset inventory links arrive with the Business Context module">
+      <Panel title="Items in scope" actions="Recorded by identifier, with an inventory asset where one is linked">
         {ex.scopeItems.length === 0 ? (
           <EmptyState title="No scope items recorded" />
         ) : (
           <table className="w-full border-collapse">
             <thead>
-              <tr>{["Kind", "Identifier", "Description", "In scope"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+              <tr>{["Kind", "Identifier", "Inventory asset", "Description", "In scope"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
             </thead>
             <tbody>
-              {ex.scopeItems.map((i) => (
-                <tr key={i.id}>
-                  <td className="td">{label(i.kind)}</td>
-                  <td className="td font-mono text-xs">{i.identifier}</td>
-                  <td className="td">{i.description ?? "—"}</td>
-                  <td className="td">{i.excluded ? "Excluded" : "Included"}</td>
-                </tr>
-              ))}
+              {ex.scopeItems.map((i) => {
+                const asset = scopeItemAsset(ctx, i);
+                return (
+                  <tr key={i.id}>
+                    <td className="td">{label(i.kind)}</td>
+                    <td className="td font-mono text-xs">{i.identifier}</td>
+                    <td className="td">
+                      {asset === null ? (
+                        <span className="text-muted">Not linked</span>
+                      ) : asset === "hidden" ? (
+                        <span className="text-muted">An asset you do not have access to</span>
+                      ) : (
+                        <Link className="link" href={`/inventory/assets/${asset.assetNumber}`}>
+                          {asset.assetNumber} · {asset.name}
+                          {asset.status === "RETIRED" ? " (retired)" : ""}
+                        </Link>
+                      )}
+                    </td>
+                    <td className="td">{i.description ?? "—"}</td>
+                    <td className="td">{i.excluded ? "Excluded" : "Included"}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}

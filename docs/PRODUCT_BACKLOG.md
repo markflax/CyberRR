@@ -7,11 +7,11 @@ L (a week or more). Nothing here has been started unless noted.
 
 | # | Item | Size | Notes |
 |---|---|---|---|
-| 1 | Done: user and role administration | | follow-ups: edit name, title and email; reassign risks when deactivating an owner; "owner inactive" dashboard metric; optional second approval for granting CISO or Risk Approver |
+| 1 | Done: user and role administration; organization structure administration (legal entities, regions, business units; platform phase G3, ADR-024) | | follow-ups: retire or merge a legal entity, region or business unit (records and scope assignments refer to them); edit name, title and email; reassign risks when deactivating an owner; "owner inactive" dashboard metric; optional second approval for granting CISO or Risk Approver |
 | 2 | Done: organization bootstrap command | | |
 | 3 | Done: treatment progress | | follow-ups: add a treatment outside an assessment; edit action and owner; prompt for reassessment after validation; let a treatment owner below the risk's clearance see their own treatment |
 | 4 | Done: close and reopen a risk | | follow-up: optional second approval for closure |
-| 5 | Done (CSV): risk import | | follow-ups: Excel and JSON; update existing risks by risk number; column mapping screen; larger files as background jobs |
+| 5 | Done (CSV): risk import; asset import (platform phase G3) | | follow-ups: business process import; update existing assets by source record id instead of refusing a repeat; Excel and JSON; update existing risks by risk number; column mapping screen; larger files as background jobs |
 | 6 | Done: methodology and appetite change by proposal | | follow-ups: withdraw a pending proposal by its proposer; structured appetite statements linked to thresholds; approval tiers by impact; paged appetite preview for large registers |
 | 7 | Done (on demand): point-in-time snapshots | | follow-ups: scheduled capture (needs a job runner, see ADR-016); trends across many snapshots; show change since the last snapshot on the dashboard; snapshot API endpoints; export a comparison; restrict snapshot rows by classification so a lower-cleared role can view them |
 | 8 | Done (personal): saved views and My Workspace; saved views per register with columns, including the exception register (platform phase G2, ADR-023) | | follow-ups: views on the exception preset lists; shared or team views with their own permission; rename a view; a default view; saved views and workspace data through the API; workspace counts in the navigation; link the workspace lists to pre-filtered register views; notifications when work arrives (Phase 2) |
@@ -48,6 +48,7 @@ L (a week or more). Nothing here has been started unless noted.
 | — E5 business-unit and regional scoping of exception access (D5): done in platform phase G1 for risks and exceptions (ADR-022); every new module applies it as it is built | M |
 | — E6 exception overview dashboard, charts, snapshots and as-of validity, reports, printable exception report, My Workspace widget: platform phases G6, G8, G27 and G32. Saved views for the exception register: done in G2 (ADR-023) | L |
 | — G2 shared record kit follow-ups: a correction control for comments in the interface (the service and database support corrections); register more record types as their modules are built; bulk actions once a safe one exists (reassign, remind, after G6); column reordering; a column choice for the CSV export | M |
+| — G3 inventory follow-ups: business process CSV import; asset and process history showing links made from a risk; demo exception scope items pointing at assets; require an inventory asset for selected exception scope kinds; asset and process detail on the risk register as a filter; criticality and data classification as inputs to impact scoring (needs an ADR under the risk methodology rules); asset and process API endpoints; CMDB sync is G40 | M |
 | — E7 notifications, expiry and review reminders, idempotent sweep, delegation and escalation: platform phase G6 | L |
 | — E8 policy and category administration (propose and approve, as ADR-015): a small exception PR after G5; the policy library and framework catalogs are G5 and G10 | M |
 | — E9 integrations, AI assistance behind a flag, audit hash chain, performance and accessibility review: platform phases G20, G36 to G38 and G41 | L |
@@ -64,7 +65,7 @@ L (a week or more). Nothing here has been started unless noted.
 | Item | Size |
 |---|---|
 | Key risk indicators with thresholds and breach metrics | L |
-| System and asset records; business impact analysis | L |
+| System and asset records (done in platform phase G3: assets, applications and business processes with owners, crown jewels, data classification and stated recovery objectives); business impact analysis | L |
 | Integrations: vulnerability, asset, identity, ticketing | L each |
 | Emerging risks; incident linkage and reassessment tasks | L |
 | Incident materiality support (needs legal review of requirements first) | L |

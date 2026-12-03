@@ -4,6 +4,7 @@ import type { RequestContext } from "@/server/authz/authorize";
 import type { Db, Tx } from "@/server/db";
 import type { EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects";
 import { exceptionRecords } from "@/server/domains/exception/record";
+import { assetRecords, processRecords } from "@/server/domains/inventory/record";
 import { riskRecords } from "@/server/domains/risk/record";
 import { notFound } from "@/server/errors";
 import { parse } from "@/server/validation";
@@ -27,6 +28,8 @@ type Registry = { [T in RecordType]: RecordAdapter<T> & (T extends EvidenceRecor
 const REGISTRY: Registry = {
   RISK: riskRecords,
   EXCEPTION: exceptionRecords,
+  ASSET: assetRecords,
+  BUSINESS_PROCESS: processRecords,
 };
 
 export const recordTypeSchema = z.enum(RECORD_TYPES);

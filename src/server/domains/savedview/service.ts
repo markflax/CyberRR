@@ -30,6 +30,8 @@ import {
 const MODULE_PERMISSION: Record<ViewModule, Permission> = {
   risks: "risk.view",
   exceptions: "exception.view",
+  assets: "inventory.view",
+  processes: "inventory.view",
 };
 
 export interface SavedViewSummary {

@@ -214,6 +214,43 @@ enum CounterKind {
   TREATMENT
   CONTROL
   EXCEPTION
+  ASSET
+  BUSINESS_PROCESS
+}
+
+/// What kind of thing an inventory asset is. Applications are assets of kind APPLICATION.
+enum AssetKind {
+  APPLICATION
+  SYSTEM
+  INFRASTRUCTURE
+  CLOUD_RESOURCE
+  DATA_STORE
+  ENDPOINT_GROUP
+  OTHER
+}
+
+/// Assets and business processes are retired, never deleted, so history and links stay intact.
+enum InventoryStatus {
+  ACTIVE
+  RETIRED
+}
+
+/// Business criticality of a process as stated by its owner. Null means not recorded.
+enum ProcessCriticality {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+/// How far a fact that did not come from a person in the application has been confirmed.
+/// SIMULATED exists only in demonstration organizations (database trigger). AI_DRAFT is reserved:
+/// nothing in the application sets it, because an AI suggestion is never a record (plan section 3).
+enum VerificationStatus {
+  VERIFIED
+  UNVERIFIED
+  SIMULATED
+  AI_DRAFT
 }
 
 // ─────────────────────── Organization and identity ───────────────────────
@@ -268,6 +305,11 @@ model Organization {
   evidenceVersions        EvidenceVersion[]
   evidenceLinks           EvidenceLink[]
   comments                Comment[]
+  assets                  Asset[]
+  businessProcesses       BusinessProcess[]
+  processAssets           ProcessAsset[]
+  riskAssets              RiskAsset[]
+  riskProcesses           RiskProcess[]
   auditEvents             AuditEvent[]
 }
 
@@ -278,10 +320,12 @@ model LegalEntity {
   name           String
   country        String?
 
-  businessUnits    BusinessUnit[]
-  risks            Risk[]
-  exceptions       Exception[]
-  scopeAssignments UserScopeAssignment[]
+  businessUnits     BusinessUnit[]
+  risks             Risk[]
+  exceptions        Exception[]
+  scopeAssignments  UserScopeAssignment[]
+  assets            Asset[]
+  businessProcesses BusinessProcess[]
 
   @@unique([organizationId, name])
 }
@@ -292,10 +336,12 @@ model Region {
   organization   Organization @relation(fields: [organizationId], references: [id])
   name           String
 
-  businessUnits    BusinessUnit[]
-  risks            Risk[]
-  exceptions       Exception[]
-  scopeAssignments UserScopeAssignment[]
+  businessUnits     BusinessUnit[]
+  risks             Risk[]
+  exceptions        Exception[]
+  scopeAssignments  UserScopeAssignment[]
+  assets            Asset[]
+  businessProcesses BusinessProcess[]
 
   @@unique([organizationId, name])
 }
@@ -310,9 +356,11 @@ model BusinessUnit {
   legalEntityId  String?
   legalEntity    LegalEntity? @relation(fields: [legalEntityId], references: [id])
 
-  risks            Risk[]
-  exceptions       Exception[]
-  scopeAssignments UserScopeAssignment[]
+  risks             Risk[]
+  exceptions        Exception[]
+  scopeAssignments  UserScopeAssignment[]
+  assets            Asset[]
+  businessProcesses BusinessProcess[]
 
   @@unique([organizationId, name])
 }
@@ -388,6 +436,16 @@ model User {
   appetiteCreated             AppetiteStatement[]          @relation("AppetiteCreated")
   appetiteApproved            AppetiteStatement[]          @relation("AppetiteApproved")
   appetiteRejected            AppetiteStatement[]          @relation("AppetiteRejected")
+  assetsBusinessOwned         Asset[]                      @relation("AssetBusinessOwner")
+  assetsTechnicalOwned        Asset[]                      @relation("AssetTechnicalOwner")
+  assetsCreated               Asset[]                      @relation("AssetCreatedBy")
+  assetsRetired               Asset[]                      @relation("AssetRetiredBy")
+  processesOwned              BusinessProcess[]            @relation("ProcessOwner")
+  processesCreated            BusinessProcess[]            @relation("ProcessCreatedBy")
+  processesRetired            BusinessProcess[]            @relation("ProcessRetiredBy")
+  processAssetsLinked         ProcessAsset[]
+  riskAssetsLinked            RiskAsset[]
+  riskProcessesLinked         RiskProcess[]
 
   @@index([organizationId, isActive])
 }
@@ -429,6 +487,178 @@ model UserScopeAssignment {
   @@unique([userId, legalEntityId])
   @@unique([userId, regionId])
   @@index([organizationId, userId])
+}
+
+// ─────────────────────── Organization context and inventory (G3) ───────────────────────
+
+/// An asset or application in the inventory. Access follows the risk rules: clearance on
+/// `classification`, business unit, legal entity and region scope, and named-party access for the
+/// business owner, technical owner and creator. `dataClassification` describes the data the asset
+/// holds and is separate from the confidentiality of this record. Provenance columns are set for
+/// facts that did not come from a person in the application (imports now, integrations from G40).
+model Asset {
+  id                 String          @id @default(cuid())
+  organizationId     String
+  organization       Organization    @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier, never reused. Example: AST-2026-0001.
+  assetNumber        String
+  name               String
+  description        String?
+  kind               AssetKind
+  status             InventoryStatus @default(ACTIVE)
+  crownJewel         Boolean         @default(false)
+  /// Highest classification of the data the asset stores or processes. Null means not recorded.
+  dataClassification Classification?
+  /// Confidentiality of this inventory record, which decides who may see it.
+  classification     Classification  @default(INTERNAL)
+  businessOwnerId    String?
+  businessOwner      User?           @relation("AssetBusinessOwner", fields: [businessOwnerId], references: [id])
+  technicalOwnerId   String?
+  technicalOwner     User?           @relation("AssetTechnicalOwner", fields: [technicalOwnerId], references: [id])
+  businessUnitId     String?
+  businessUnit       BusinessUnit?   @relation(fields: [businessUnitId], references: [id])
+  legalEntityId      String?
+  legalEntity        LegalEntity?    @relation(fields: [legalEntityId], references: [id])
+  regionId           String?
+  region             Region?         @relation(fields: [regionId], references: [id])
+
+  // Provenance. All null for a record entered in the application.
+  sourceSystem       String?
+  sourceRecordId     String?
+  observedAt         DateTime?           @db.Timestamptz(6)
+  retrievedAt        DateTime?           @db.Timestamptz(6)
+  verificationStatus VerificationStatus?
+  confidence         Confidence?
+
+  retiredAt        DateTime? @db.Timestamptz(6)
+  retiredById      String?
+  retiredBy        User?     @relation("AssetRetiredBy", fields: [retiredById], references: [id])
+  retirementReason String?
+  /// Optimistic concurrency token; incremented on every update.
+  rowVersion       Int       @default(1)
+  createdById      String
+  createdBy        User      @relation("AssetCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(6)
+
+  riskLinks  RiskAsset[]
+  processes  ProcessAsset[]
+  scopeItems ExceptionScopeItem[]
+  comments   Comment[]
+
+  @@unique([organizationId, assetNumber])
+  @@index([organizationId, status, kind])
+  @@index([organizationId, businessUnitId])
+  @@index([organizationId, regionId])
+  @@index([organizationId, crownJewel])
+}
+
+/// A business process. Recovery objectives are the values the owner stated, in minutes; they are
+/// recorded, not derived or tested. Access follows the same rules as assets, with the process owner
+/// and creator as named parties.
+model BusinessProcess {
+  id                 String              @id @default(cuid())
+  organizationId     String
+  organization       Organization        @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier, never reused. Example: BPR-2026-0001.
+  processNumber      String
+  name               String
+  description        String?
+  status             InventoryStatus     @default(ACTIVE)
+  criticality        ProcessCriticality?
+  /// Stated recovery time objective in minutes. Null means not recorded.
+  rtoMinutes         Int?
+  /// Stated recovery point objective in minutes. Null means not recorded.
+  rpoMinutes         Int?
+  crownJewel         Boolean             @default(false)
+  dataClassification Classification?
+  classification     Classification      @default(INTERNAL)
+  ownerId            String?
+  owner              User?               @relation("ProcessOwner", fields: [ownerId], references: [id])
+  businessUnitId     String?
+  businessUnit       BusinessUnit?       @relation(fields: [businessUnitId], references: [id])
+  legalEntityId      String?
+  legalEntity        LegalEntity?        @relation(fields: [legalEntityId], references: [id])
+  regionId           String?
+  region             Region?             @relation(fields: [regionId], references: [id])
+
+  sourceSystem       String?
+  sourceRecordId     String?
+  observedAt         DateTime?           @db.Timestamptz(6)
+  retrievedAt        DateTime?           @db.Timestamptz(6)
+  verificationStatus VerificationStatus?
+  confidence         Confidence?
+
+  retiredAt        DateTime? @db.Timestamptz(6)
+  retiredById      String?
+  retiredBy        User?     @relation("ProcessRetiredBy", fields: [retiredById], references: [id])
+  retirementReason String?
+  rowVersion       Int       @default(1)
+  createdById      String
+  createdBy        User      @relation("ProcessCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(6)
+
+  assets    ProcessAsset[]
+  riskLinks RiskProcess[]
+  comments  Comment[]
+
+  @@unique([organizationId, processNumber])
+  @@index([organizationId, status, criticality])
+  @@index([organizationId, businessUnitId])
+  @@index([organizationId, regionId])
+}
+
+/// A business process depends on an asset. Changes are audited on the process.
+model ProcessAsset {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  processId      String
+  process        BusinessProcess @relation(fields: [processId], references: [id])
+  assetId        String
+  asset          Asset           @relation(fields: [assetId], references: [id])
+  createdById    String
+  createdBy      User            @relation(fields: [createdById], references: [id])
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+
+  @@unique([processId, assetId])
+  @@index([organizationId, assetId])
+}
+
+/// A risk affects an asset. Changes are audited on the risk only, so an asset's history never names
+/// a risk its reader may not see.
+model RiskAsset {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  riskId         String
+  risk           Risk         @relation(fields: [riskId], references: [id])
+  assetId        String
+  asset          Asset        @relation(fields: [assetId], references: [id])
+  createdById    String
+  createdBy      User         @relation(fields: [createdById], references: [id])
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@unique([riskId, assetId])
+  @@index([organizationId, assetId])
+}
+
+/// A risk affects a business process. Changes are audited on the risk only.
+model RiskProcess {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  riskId         String
+  risk           Risk            @relation(fields: [riskId], references: [id])
+  processId      String
+  process        BusinessProcess @relation(fields: [processId], references: [id])
+  createdById    String
+  createdBy      User            @relation(fields: [createdById], references: [id])
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+
+  @@unique([riskId, processId])
+  @@index([organizationId, processId])
 }
 
 // ───────────────────────────── Risk management ─────────────────────────────
@@ -665,6 +895,8 @@ model Risk {
   approvals      ApprovalRequest[]
   exceptionLinks ExceptionRiskLink[]
   comments       Comment[]
+  assetLinks     RiskAsset[]
+  processLinks   RiskProcess[]
 
   @@unique([organizationId, riskNumber])
   @@index([organizationId, isArchived, lifecycleStatus])
@@ -917,6 +1149,8 @@ model ImportBatch {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id])
+  /// The register the file was imported into (`risks`, `assets`).
+  module         String       @default("risks")
   fileName       String
   fileSha256     String       @db.Char(64)
   rowCount       Int
@@ -1411,7 +1645,8 @@ model ExceptionImpactRating {
   @@unique([assessmentId, dimension])
 }
 
-/// What the exception covers. Identifiers are free text until an asset inventory exists.
+/// What the exception covers. The identifier is always recorded as text; an item may also point at
+/// an inventory asset (G3), which the identifier still describes.
 model ExceptionScopeItem {
   id          String             @id @default(cuid())
   exceptionId String
@@ -1421,8 +1656,11 @@ model ExceptionScopeItem {
   description String?
   /// Explicitly excluded from the exception.
   excluded    Boolean            @default(false)
+  assetId     String?
+  asset       Asset?             @relation(fields: [assetId], references: [id], onDelete: Restrict)
 
   @@index([exceptionId])
+  @@index([assetId])
 }
 
 /// A control from the controls library relied on to compensate for the deviation.
@@ -1619,26 +1857,32 @@ model EvidenceLink {
 }
 
 /// Append-only discussion shared by every kind of record. The subject is an exclusive arc: exactly
-/// one of the subject columns (exceptionId, riskId) is set. A correction is a new comment that
-/// points at the one it corrects, which must belong to the same record.
+/// one of the subject columns (exceptionId, riskId, assetId, businessProcessId) is set. A
+/// correction is a new comment that points at the one it corrects, which must belong to the same record.
 model Comment {
-  id             String       @id @default(cuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id])
-  exceptionId    String?
-  exception      Exception?   @relation(fields: [exceptionId], references: [id])
-  riskId         String?
-  risk           Risk?        @relation(fields: [riskId], references: [id])
-  correctsId     String?
-  corrects       Comment?     @relation("CommentCorrections", fields: [correctsId], references: [id])
-  corrections    Comment[]    @relation("CommentCorrections")
-  body           String
-  authorId       String
-  author         User         @relation(fields: [authorId], references: [id])
-  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  id                String           @id @default(cuid())
+  organizationId    String
+  organization      Organization     @relation(fields: [organizationId], references: [id])
+  exceptionId       String?
+  exception         Exception?       @relation(fields: [exceptionId], references: [id])
+  riskId            String?
+  risk              Risk?            @relation(fields: [riskId], references: [id])
+  assetId           String?
+  asset             Asset?           @relation(fields: [assetId], references: [id])
+  businessProcessId String?
+  businessProcess   BusinessProcess? @relation(fields: [businessProcessId], references: [id])
+  correctsId        String?
+  corrects          Comment?         @relation("CommentCorrections", fields: [correctsId], references: [id])
+  corrections       Comment[]        @relation("CommentCorrections")
+  body              String
+  authorId          String
+  author            User             @relation(fields: [authorId], references: [id])
+  createdAt         DateTime         @default(now()) @db.Timestamptz(6)
 
   @@index([exceptionId, createdAt])
   @@index([riskId, createdAt])
+  @@index([assetId, createdAt])
+  @@index([businessProcessId, createdAt])
 }
 
 /// Traceability between an exception and the risk scenarios it relates to. Exceptions never

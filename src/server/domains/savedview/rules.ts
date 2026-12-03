@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { canonicalColumns, type RegisterColumn } from "@/lib/register";
 import { EXCEPTION_COLUMNS, EXCEPTION_SORT_FIELDS, exceptionFilterSchema } from "@/server/domains/exception/schemas";
+import { ASSET_COLUMNS, ASSET_SORT_FIELDS, assetFilterSchema, PROCESS_COLUMNS, PROCESS_SORT_FIELDS, processFilterSchema } from "@/server/domains/inventory/schemas";
 import { RISK_COLUMNS, riskFilterSchema, SORT_FIELDS } from "@/server/domains/risk/schemas";
 import { text } from "@/server/validation";
 
@@ -42,6 +43,20 @@ const MODULES = {
     defaultDir: "desc",
     columns: EXCEPTION_COLUMNS,
     path: "/exceptions/register",
+  },
+  assets: {
+    shape: assetFilterSchema.extend(sortAndDir(ASSET_SORT_FIELDS)),
+    defaultSort: "assetNumber",
+    defaultDir: "asc",
+    columns: ASSET_COLUMNS,
+    path: "/inventory/assets",
+  },
+  processes: {
+    shape: processFilterSchema.extend(sortAndDir(PROCESS_SORT_FIELDS)),
+    defaultSort: "processNumber",
+    defaultDir: "asc",
+    columns: PROCESS_COLUMNS,
+    path: "/inventory/processes",
   },
 } as const satisfies Record<string, ModuleRules>;
 

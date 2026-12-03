@@ -254,6 +254,115 @@ export function exceptionApprovalBlocker(ctx: RequestContext, step: ExceptionSte
   return null;
 }
 
+// ───────────────────────────── Inventory: assets and business processes ─────────────────────────────
+
+/** The fields of an asset that authorization decisions depend on. */
+export interface AssetAccessFields extends ScopeDimensions {
+  organizationId: string;
+  classification: Classification;
+  businessOwnerId: string | null;
+  technicalOwnerId: string | null;
+  createdById: string;
+}
+
+export const ASSET_ACCESS_SELECT = {
+  ...SCOPE_SELECT,
+  organizationId: true,
+  classification: true,
+  businessOwnerId: true,
+  technicalOwnerId: true,
+  createdById: true,
+} as const;
+
+/** The fields of a business process that authorization decisions depend on. */
+export interface ProcessAccessFields extends ScopeDimensions {
+  organizationId: string;
+  classification: Classification;
+  ownerId: string | null;
+  createdById: string;
+}
+
+export const PROCESS_ACCESS_SELECT = {
+  ...SCOPE_SELECT,
+  organizationId: true,
+  classification: true,
+  ownerId: true,
+  createdById: true,
+} as const;
+
+export function isAssetParty(ctx: RequestContext, a: AssetAccessFields): boolean {
+  return a.businessOwnerId === ctx.userId || a.technicalOwnerId === ctx.userId || a.createdById === ctx.userId;
+}
+
+export function isProcessParty(ctx: RequestContext, p: ProcessAccessFields): boolean {
+  return p.ownerId === ctx.userId || p.createdById === ctx.userId;
+}
+
+function inventoryVisible(ctx: RequestContext, record: ScopeDimensions & { organizationId: string; classification: Classification }, party: boolean): boolean {
+  if (record.organizationId !== ctx.organizationId) return false;
+  if (!can(ctx, "inventory.view")) return false;
+  if (party) return true;
+  return visibleClassifications(ctx.roles).includes(record.classification) && recordInScope(ctx.scope, record);
+}
+
+function inventoryAllowed(ctx: RequestContext, permission: Permission, party: boolean): boolean {
+  const scope = grantScope(ctx.roles, permission);
+  return scope === "any" || (scope === "party" && party);
+}
+
+/** Same rule as risks: organization, inventory.view, then named party or clearance and scope. */
+export function canViewAsset(ctx: RequestContext, a: AssetAccessFields): boolean {
+  return inventoryVisible(ctx, a, isAssetParty(ctx, a));
+}
+
+export function canOnAsset(ctx: RequestContext, permission: Permission, a: AssetAccessFields): boolean {
+  return canViewAsset(ctx, a) && inventoryAllowed(ctx, permission, isAssetParty(ctx, a));
+}
+
+/** An asset the caller cannot see is reported as not found. */
+export function requireOnAsset<T extends AssetAccessFields>(ctx: RequestContext, permission: Permission, a: T | null): asserts a is T {
+  if (!a || !canViewAsset(ctx, a)) throw notFound("Asset");
+  if (!canOnAsset(ctx, permission, a)) throw forbidden();
+}
+
+/** Prisma filter equivalent of canViewAsset. */
+export function assetVisibilityWhere(ctx: RequestContext): Prisma.AssetWhereInput {
+  if (!can(ctx, "inventory.view")) return { id: "__none__" };
+  const cleared: Prisma.AssetWhereInput = { classification: { in: visibleClassifications(ctx.roles) } };
+  return {
+    organizationId: ctx.organizationId,
+    OR: [
+      ctx.scope ? { AND: [cleared, scopeWhere(ctx.scope)] } : cleared,
+      { businessOwnerId: ctx.userId },
+      { technicalOwnerId: ctx.userId },
+      { createdById: ctx.userId },
+    ],
+  };
+}
+
+export function canViewProcess(ctx: RequestContext, p: ProcessAccessFields): boolean {
+  return inventoryVisible(ctx, p, isProcessParty(ctx, p));
+}
+
+export function canOnProcess(ctx: RequestContext, permission: Permission, p: ProcessAccessFields): boolean {
+  return canViewProcess(ctx, p) && inventoryAllowed(ctx, permission, isProcessParty(ctx, p));
+}
+
+export function requireOnProcess<T extends ProcessAccessFields>(ctx: RequestContext, permission: Permission, p: T | null): asserts p is T {
+  if (!p || !canViewProcess(ctx, p)) throw notFound("Business process");
+  if (!canOnProcess(ctx, permission, p)) throw forbidden();
+}
+
+/** Prisma filter equivalent of canViewProcess. */
+export function processVisibilityWhere(ctx: RequestContext): Prisma.BusinessProcessWhereInput {
+  if (!can(ctx, "inventory.view")) return { id: "__none__" };
+  const cleared: Prisma.BusinessProcessWhereInput = { classification: { in: visibleClassifications(ctx.roles) } };
+  return {
+    organizationId: ctx.organizationId,
+    OR: [ctx.scope ? { AND: [cleared, scopeWhere(ctx.scope)] } : cleared, { ownerId: ctx.userId }, { createdById: ctx.userId }],
+  };
+}
+
 // ───────────────────────────── Evidence documents ─────────────────────────────
 
 /** The fields of an evidence document that visibility depends on: the classification of its latest version. Module-neutral. */

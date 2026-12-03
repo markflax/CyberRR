@@ -6,8 +6,9 @@ import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { ActivityPanel } from "@/components/record/ActivityPanel";
 import { RecordHeader, RecordTabs, SummaryItem as Summary } from "@/components/record/RecordHeader";
 import { RelatedRecordsPanel } from "@/components/record/RelatedRecordsPanel";
+import { LinkPicker, UnlinkButton } from "@/components/InventoryActions";
 import { RiskActions } from "@/components/RiskActions";
-import { Alert, AppetiteBadge, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, RatingBadge, StatusBadge, ValidityBadge } from "@/components/ui";
+import { Alert, AppetiteBadge, CrownJewelBadge, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, RatingBadge, StatusBadge, ValidityBadge } from "@/components/ui";
 import { fmtDate, fmtDateTime, label } from "@/lib/format";
 import { currentTab } from "@/lib/record-tabs";
 import { getContext } from "@/server/auth/session";
@@ -19,6 +20,7 @@ import { getDb } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { evaluateAppetiteForRisk } from "@/server/domains/assessment/service";
 import { countRiskReassessmentFlags, listExceptionsForRisk } from "@/server/domains/exception/service";
+import { listRiskInventory, listRiskLinkChoices } from "@/server/domains/inventory/service";
 import { getRiskByNumber, getRiskFormOptions, type RiskDetail } from "@/server/domains/risk/service";
 import { scoreIfComplete } from "@/server/domains/scoring/engine";
 import { loadScoringDefinition } from "@/server/domains/scoring/repository";
@@ -144,6 +146,7 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
       {tab === "controls" && <ControlsTab risk={risk} current={current} />}
       {tab === "treatment" && <TreatmentTab risk={risk} ctx={ctx} />}
       {tab === "approvals" && <ApprovalsTab risk={risk} />}
+      {tab === "inventory" && <InventoryTab risk={risk} ctx={ctx} />}
       {tab === "exceptions" && <ExceptionsTab risk={risk} ctx={ctx} />}
       {tab === "activity" && <ActivityTab riskId={risk.id} />}
     </>
@@ -535,6 +538,71 @@ async function ExceptionsTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestCont
         </tbody>
       </table>
     </RelatedRecordsPanel>
+  );
+}
+
+async function InventoryTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestContext }) {
+  if (!hasPermission(ctx, "inventory.view")) return <Alert tone="info">Your role does not include viewing the asset inventory.</Alert>;
+  const [{ assets, processes, canEdit }, choices] = await Promise.all([listRiskInventory(ctx, risk.id), listRiskLinkChoices(ctx, risk.id)]);
+  const assetTarget = { kind: "risk-asset", riskId: risk.id } as const;
+  const processTarget = { kind: "risk-process", riskId: risk.id } as const;
+  const editHeading = canEdit ? [""] : [];
+  return (
+    <div className="space-y-3">
+      <RelatedRecordsPanel
+        title="Affected assets"
+        note={<>The free-text &ldquo;affected asset or process&rdquo; in the risk statement is kept as written; these links name the inventory records it refers to.</>}
+        count={assets.rows.length}
+        hidden={assets.hidden}
+        noun="asset"
+        empty="No inventory assets are linked to this risk"
+        hiddenTestId="hidden-assets"
+        footer={canEdit ? <LinkPicker target={assetTarget} label="Link an asset" choices={choices.assets.map((a) => ({ id: a.id, label: `${a.assetNumber} · ${a.name}` }))} empty="There are no other active assets you can see to link." /> : undefined}
+      >
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>{["Asset", "Name", "Kind", "Data classification", "Status", ...editHeading].map((h, i) => <th key={`${h}-${i}`} scope="col" className="th">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {assets.rows.map((a) => (
+              <tr key={a.id}>
+                <td className="td font-mono text-xs"><Link className="link" href={`/inventory/assets/${a.assetNumber}`}>{a.assetNumber}</Link></td>
+                <td className="td">{a.name} {a.crownJewel && <CrownJewelBadge />}</td>
+                <td className="td">{label(a.kind)}</td>
+                <td className="td">{a.dataClassification ? label(a.dataClassification) : <span className="text-muted">Not recorded</span>}</td>
+                <td className="td"><StatusBadge value={a.status} /></td>
+                {canEdit && <td className="td"><UnlinkButton target={assetTarget} targetId={a.id} name={a.assetNumber} /></td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </RelatedRecordsPanel>
+      <RelatedRecordsPanel
+        title="Affected business processes"
+        count={processes.rows.length}
+        hidden={processes.hidden}
+        noun="business process"
+        empty="No business processes are linked to this risk"
+        footer={canEdit ? <LinkPicker target={processTarget} label="Link a business process" choices={choices.processes.map((p) => ({ id: p.id, label: `${p.processNumber} · ${p.name}` }))} empty="There are no other active business processes you can see to link." /> : undefined}
+      >
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>{["Process", "Name", "Criticality", "Status", ...editHeading].map((h, i) => <th key={`${h}-${i}`} scope="col" className="th">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {processes.rows.map((p) => (
+              <tr key={p.id}>
+                <td className="td font-mono text-xs"><Link className="link" href={`/inventory/processes/${p.processNumber}`}>{p.processNumber}</Link></td>
+                <td className="td">{p.name} {p.crownJewel && <CrownJewelBadge />}</td>
+                <td className="td">{p.criticality ? label(p.criticality) : <span className="text-muted">Not recorded</span>}</td>
+                <td className="td"><StatusBadge value={p.status} /></td>
+                {canEdit && <td className="td"><UnlinkButton target={processTarget} targetId={p.id} name={p.processNumber} /></td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </RelatedRecordsPanel>
+    </div>
   );
 }
 

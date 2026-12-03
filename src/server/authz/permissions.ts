@@ -1,5 +1,6 @@
 import type { Classification, RoleKey } from "@/generated/prisma/enums";
 import { EXCEPTION_GRANTS } from "./grants/exception";
+import { INVENTORY_GRANTS } from "./grants/inventory";
 import { PLATFORM_GRANTS } from "./grants/platform";
 import { RISK_GRANTS } from "./grants/risk";
 
@@ -11,7 +12,8 @@ import { RISK_GRANTS } from "./grants/risk";
  *   "any"   on any record in the user's organization that their clearance allows them to see
  *   "party" only on records where the user is a named party (owner, sponsor, risk manager,
  *           assigned assessor or creator; for exceptions, the requester, the named owners
- *           and the assessor)
+ *           and the assessor; for assets, the business and technical owners and the creator;
+ *           for business processes, the process owner and the creator)
  *
  * Deliberate separations:
  * - System Administrator configures the platform but cannot assess or approve risk.
@@ -56,6 +58,11 @@ export const PERMISSIONS = [
   "exception.review",
   "exception.evidenceManage",
   "exception.comment",
+  "inventory.view",
+  "inventory.manage",
+  "inventory.import",
+  "inventory.export",
+  "inventory.comment",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -101,7 +108,7 @@ export const ROLE_CLEARANCE: Record<RoleKey, Classification> = {
  */
 export const EXTERNAL_ROLES: readonly RoleKey[] = ["EXTERNAL_AUDITOR", "VENDOR_RESPONDENT"];
 
-const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, PLATFORM_GRANTS] as const;
+const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, INVENTORY_GRANTS, PLATFORM_GRANTS] as const;
 
 export const ROLE_GRANTS: Record<RoleKey, Partial<Record<Permission, Scope>>> = Object.fromEntries(
   (Object.keys(ROLE_CLEARANCE) as RoleKey[]).map((role) => [role, Object.assign({}, ...DOMAIN_GRANTS.map((domain) => domain[role] ?? {}))]),

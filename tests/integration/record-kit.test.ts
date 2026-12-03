@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { Client } from "pg";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { RequestContext } from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
@@ -11,6 +8,7 @@ import { MAX_SAVED_VIEWS_PER_USER } from "@/server/domains/savedview/rules";
 import { addComment, listComments, listRecordTimeline } from "@/server/platform/comments/service";
 import { adapterFor, canViewRecord, findRecord, listRelatedRecords, searchRecords } from "@/server/platform/records/registry";
 import { createTestOrg, riskInput } from "./helpers";
+import { asMigrator as migrator, reapplyFrom, rollBackTo } from "./migrations";
 
 type Org = Awaited<ReturnType<typeof createTestOrg>>;
 
@@ -31,16 +29,6 @@ const expectError = (promise: Promise<unknown>, code: string, pattern?: RegExp) 
 const risk = (title: string, overrides: Record<string, unknown> = {}) => createRisk(manager, riskInput(org.category("Ransomware").id, { title, ownerId: owner.userId, ...overrides }));
 const onRisk = (id: string) => ({ type: "RISK" as const, id });
 const onException = (id: string) => ({ type: "EXCEPTION" as const, id });
-
-const migrator = async <T>(run: (client: Client) => Promise<T>): Promise<T> => {
-  const client = new Client({ connectionString: process.env.TEST_MIGRATION_DATABASE_URL });
-  await client.connect();
-  try {
-    return await run(client);
-  } finally {
-    await client.end();
-  }
-};
 
 beforeAll(async () => {
   org = await createTestOrg("Record Kit Org");
@@ -74,10 +62,10 @@ describe("record registry", () => {
     expect(await canViewRecord(analyst, onRisk(r.id))).toBe(false);
     expect(await canViewRecord(manager, onRisk(r.id))).toBe(true);
 
-    await expectError(findRecord(getDb(), manager, { type: "ASSET", id: r.id }), "VALIDATION");
-    expect(await canViewRecord(manager, { type: "ASSET", id: r.id })).toBe(false);
+    await expectError(findRecord(getDb(), manager, { type: "VENDOR", id: r.id }), "VALIDATION");
+    expect(await canViewRecord(manager, { type: "VENDOR", id: r.id })).toBe(false);
     expect(await canViewRecord(manager, { type: "RISK", id: "" })).toBe(false);
-    expect(() => adapterFor("ASSET" as "RISK")).toThrow(/not found/i);
+    expect(() => adapterFor("VENDOR" as "RISK")).toThrow(/not found/i);
   });
 
   it("searches each type under its own visibility and never returns what the caller cannot see", async () => {
@@ -204,8 +192,8 @@ describe("saved views per register", () => {
     await expectError(createSavedView(external, { module: "exceptions", name: "Not mine to see", query: {} }), "FORBIDDEN");
     await expectError(listSavedViews(external, "exceptions"), "FORBIDDEN");
     await expectError(deleteSavedView(external, "any-id"), "FORBIDDEN");
-    await expectError(createSavedView(manager, { module: "assets", name: "Unknown register", query: {} }), "VALIDATION");
-    await expectError(listSavedViews(manager, "assets"), "VALIDATION");
+    await expectError(createSavedView(manager, { module: "vendors", name: "Unknown register", query: {} }), "VALIDATION");
+    await expectError(listSavedViews(manager, "vendors"), "VALIDATION");
     await expectError(createSavedView(manager, { module: "exceptions", name: "Risk status", query: { status: "MONITORING" } }), "VALIDATION");
     await expectError(createSavedView(manager, { module: "exceptions", name: "Risk column", query: {}, columns: ["inherent"] }), "VALIDATION");
     await expectError(createSavedView(manager, { name: "Bad column", query: {}, columns: "title" }), "VALIDATION");
@@ -286,29 +274,20 @@ describe("migration 20261206000000_record_kit", () => {
     await addComment(manager, onRisk(r.id), { body: "Removed by the rollback." });
     const riskView = await createSavedView(reader, { name: "Kept view", query: { residualRating: "HIGH" } });
 
-    const root = process.cwd();
-    const statements = (file: string) =>
-      readFileSync(join(root, file), "utf8")
-        .split("\n")
-        .filter((line) => !/^\s*(BEGIN|COMMIT);\s*$/.test(line))
-        .join("\n");
-    const rollback = statements("prisma/rollback/20261206000000_record_kit.sql");
-    const migration = statements("prisma/migrations/20261206000000_record_kit/migration.sql");
-
     await migrator(async (client) => {
       await client.query("BEGIN");
       try {
         const before = (await client.query(`SELECT count(*)::int AS n FROM "Comment" WHERE "exceptionId" IS NOT NULL`)).rows[0].n as number;
         const views = (await client.query(`SELECT count(*)::int AS n FROM "SavedView" WHERE "module" = 'risks'`)).rows[0].n as number;
 
-        await client.query(rollback);
+        await rollBackTo(client, "20261206000000_record_kit");
         const columns = await client.query(`SELECT column_name FROM information_schema.columns WHERE table_name IN ('Comment','SavedView') AND column_name IN ('riskId','module','columns')`);
         expect(columns.rows).toEqual([]);
         expect((await client.query(`SELECT count(*)::int AS n FROM "Comment" WHERE "exceptionId" IS NOT NULL`)).rows[0].n).toBe(before);
         expect((await client.query(`SELECT count(*)::int AS n FROM "SavedView"`)).rows[0].n).toBe(views);
         expect((await client.query(`SELECT "body" FROM "Comment" WHERE "id" = $1`, [kept.commentId])).rows[0]?.body).toBe("Kept through the rollback.");
 
-        await client.query(migration);
+        await reapplyFrom(client, "20261206000000_record_kit");
         const view = await client.query(`SELECT "module", "columns", "query" FROM "SavedView" WHERE "id" = $1`, [riskView.id]);
         expect(view.rows[0]).toMatchObject({ module: "risks", columns: [], query: { residualRating: "HIGH" } });
         expect((await client.query(`SELECT count(*)::int AS n FROM "Comment" WHERE "exceptionId" IS NOT NULL`)).rows[0].n).toBe(before);

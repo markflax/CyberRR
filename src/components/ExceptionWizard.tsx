@@ -33,6 +33,8 @@ export interface ScopeRow {
   identifier: string;
   description: string;
   excluded: boolean;
+  /** Inventory asset id, or blank when the item is recorded by identifier only. */
+  assetId: string;
 }
 export interface ControlRow {
   controlId: string;
@@ -145,6 +147,8 @@ interface Props {
   people: Person[];
   acceptors: Person[];
   controlsLibrary: { id: string; controlCode: string; name: string }[];
+  /** Inventory assets the editor may choose for a scope item. */
+  assets: { id: string; label: string }[];
   policy: { name: string; version: number; maxDurationDays: Record<RatingKey, number> };
   initialValues: ExceptionWizardValues;
   initialServer: ExceptionDraftView;
@@ -202,7 +206,7 @@ const DOCUMENT_KINDS = [
   "OPERATIONAL_CONSTRAINTS", "REMEDIATION_PROGRESS", "EXTERNAL_REFERENCE",
 ];
 
-const blankScope: ScopeRow = { kind: "ASSET", identifier: "", description: "", excluded: false };
+const blankScope: ScopeRow = { kind: "ASSET", identifier: "", description: "", excluded: false, assetId: "" };
 const blankDocument: DocumentRow = { kind: "BUSINESS_JUSTIFICATION", title: "", description: "", reference: "", classification: "CONFIDENTIAL" };
 
 /** Converts the step's form values to the service's patch shape. Blank text clears a field. */
@@ -499,11 +503,11 @@ export function ExceptionWizard(props: Props) {
                 </fieldset>
 
                 <h3 className="font-semibold">Scope</h3>
-                <p className="text-muted">List the assets, applications, services, identities or other items covered. Mark items explicitly out of scope as excluded. Links to an asset inventory arrive with the Business Context module; until then items are recorded by identifier.</p>
+                <p className="text-muted">List the assets, applications, services, identities or other items covered. Mark items explicitly out of scope as excluded. Where the item is in the asset inventory, choose it as well; the identifier is still recorded.</p>
                 {v.scopeItems.length > 0 && (
                   <table className="w-full border-collapse">
                     <thead>
-                      <tr><th scope="col" className="th">Kind</th><th scope="col" className="th">Identifier</th><th scope="col" className="th">Description</th><th scope="col" className="th">Excluded</th><th scope="col" className="th"><span className="sr-only">Remove</span></th></tr>
+                      <tr><th scope="col" className="th">Kind</th><th scope="col" className="th">Identifier</th><th scope="col" className="th">Inventory asset</th><th scope="col" className="th">Description</th><th scope="col" className="th">Excluded</th><th scope="col" className="th"><span className="sr-only">Remove</span></th></tr>
                     </thead>
                     <tbody>
                       {v.scopeItems.map((row, idx) => {
@@ -516,6 +520,13 @@ export function ExceptionWizard(props: Props) {
                               </select>
                             </td>
                             <td className="td"><input aria-label={`Scope item ${idx + 1} identifier`} className="input" value={row.identifier} onChange={(e) => update({ identifier: e.target.value })} /></td>
+                            <td className="td">
+                              <select aria-label={`Scope item ${idx + 1} inventory asset`} className="input" value={row.assetId} onChange={(e) => update({ assetId: e.target.value })}>
+                                <option value="">Not linked</option>
+                                {row.assetId && !props.assets.some((a) => a.id === row.assetId) && <option value={row.assetId}>An asset you do not have access to</option>}
+                                {props.assets.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+                              </select>
+                            </td>
                             <td className="td"><input aria-label={`Scope item ${idx + 1} description`} className="input" value={row.description} onChange={(e) => update({ description: e.target.value })} /></td>
                             <td className="td text-center"><input type="checkbox" aria-label={`Scope item ${idx + 1} excluded`} checked={row.excluded} onChange={(e) => update({ excluded: e.target.checked })} /></td>
                             <td className="td"><button type="button" className="btn h-7" onClick={() => set("scopeItems", v.scopeItems.filter((_, j) => j !== idx))}>Remove</button></td>

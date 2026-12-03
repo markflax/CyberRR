@@ -105,7 +105,7 @@ Mitigations are in section 13.
 ### 2.3 Authentication, roles and permissions
 
 - **Sign-in:** next-auth 4. `RequestContext` is rebuilt from the database on every request. Entra ID sign-in exists but has never been tested against a real tenant. Development sign-in is impossible in production.
-- **Roles and permissions:** 16 roles and **37 permissions** in a flat, exhaustively tested table (`permissions.ts`). `IMPLEMENTATION_STATUS.md` says 28, so the documentation has drifted. Scope is `any` or `party`, with a confidentiality clearance per role.
+- **Roles and permissions:** 16 roles and **42 permissions** in a flat, exhaustively tested table (`permissions.ts`). `IMPLEMENTATION_STATUS.md` says 28, so the documentation has drifted. Scope is `any` or `party`, with a confidentiality clearance per role.
 - **Records you cannot see:** reported as not found.
 - **Not yet built:**
   - business-unit, legal entity and geographic scoping (exception plan D5, deferred)
@@ -561,6 +561,7 @@ These come from the repository rules:
   - integration: scope and clearance on assets; import all-or-nothing; linking needs view access to both sides
   - e2e: create an asset and link it to a risk
 - Criteria: 1, 11.
+- **Delivered** (see ADR-024 in `DECISION_LOG.md` and `INVENTORY.md`). Differences from this text: there are two migrations, `20261207000000_inventory_enums` (new enum types and `CounterKind` values, which cannot be used in the transaction that adds them) and `20261207000100_inventory`, with a rollback and the record-preservation test in `tests/integration/inventory.test.ts`; the structure screens need `config.manage` and organization-wide access, create and rename only (no deletion) and carry no `rowVersion`; `BusinessProcess` adds stated criticality and recovery objectives and a `ProcessAsset` link; only assets have a CSV import (business processes do not); `ImportBatch` gains a `module` column; assets and processes are registered record types with comments, saved views (`assets`, `processes`) and CSV exports; risk links are audited on the risk and process to asset links on the process, so the asset's history does not show them; a retired record refuses new links; five `inventory.*` permissions; a new "Organization Context" navigation group holds Asset Inventory and Business Processes, because the blade table does not place them; `scripts/remove-demo-data.ts` also removes user scope assignments, which it previously failed on.
 
 **G4. Shared evidence library: catalog, reuse and review**
 - Depends on: E3 ([PR #6](https://github.com/markflax/CyberRR/pull/6)) merged. It extends E3's tables; nothing is copied or migrated.

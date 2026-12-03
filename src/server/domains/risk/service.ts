@@ -613,11 +613,11 @@ export async function getRiskByNumber(ctx: RequestContext, riskNumber: string): 
   return risk!;
 }
 
-/** Access fields only, for services that need to authorize before doing work. */
+/** Access fields and edit state only, for services that need to authorize before doing work. */
 export async function loadRiskAccess(db: Db | Tx, ctx: RequestContext, riskId: string) {
   const risk = await db.risk.findFirst({
     where: { id: riskId, organizationId: ctx.organizationId },
-    select: { ...RISK_ACCESS_SELECT, id: true, riskNumber: true },
+    select: { ...RISK_ACCESS_SELECT, id: true, riskNumber: true, isArchived: true, lifecycleStatus: true },
   });
   if (!risk) throw notFound("Risk");
   return risk;

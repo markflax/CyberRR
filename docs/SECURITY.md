@@ -18,10 +18,10 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 37 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 42 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
-  A limited user reaches only risks and exceptions inside that scope, plus records they are named on.
+  A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
   The same filter applies to lists, counts, the dashboard and exports. Scope is set only by a
   `user.manage` holder, never on oneself, with a reason and an audit entry (`user.scope_changed`).
   The organization-wide audit history and position snapshots are refused to a limited user. A limited
@@ -50,7 +50,7 @@ performed. A dependency audit runs in CI (see the gaps table).
   and user id, another person's view is reported as not found, and creating or deleting one is
   audited. A view holds filters and a column selection only and carries no access: the register
   query it triggers runs under the caller's own visibility and clearance. Each view belongs to one
-  register (risks or exceptions), needs that register's view permission and is validated with that
+  register (risks, exceptions, assets or business processes), needs that register's view permission and is validated with that
   register's filters (ADR-023).
 - Record registry (ADR-023): shared features (evidence, comments, related records, search) ask
   `platform/records/registry.ts` whether a person may see a record, and the registry answers with
@@ -68,6 +68,28 @@ performed. A dependency audit runs in CI (see the gaps table).
   treatment that the register, the approvals page or the risk page would not show to the same
   person. Approvals offered for decision use the same segregation-of-duties function as the
   decision itself.
+- Inventory (ADR-024): five `inventory.*` permissions. Every internal role reads assets and
+  business processes within its clearance and scope (a named owner or creator always sees their
+  own record); external roles do not. The CISO, cyber risk manager and platform administrator
+  maintain the inventory; the risk analyst and business risk owner maintain records they own or
+  created. Edits carry the record's `rowVersion`. Assets and processes are retired with a reason,
+  never deleted: the runtime role has no DELETE on either table. Linking needs edit rights on the
+  record that gains the link (`risk.edit` on an open risk, or `inventory.manage` on the process)
+  and view access to the other record; a hidden record is not found and a retired one cannot be
+  linked. Exception scope items may name only an asset the requester can see. Audit values of a
+  link hold the other record's id, not its name. Related-record panels on an asset list visible
+  risks, processes and exceptions and count the hidden ones.
+- Inventory provenance is set by the server: none for screen entry, `csv-import` and
+  `UNVERIFIED` for imports, `demo-seed` and `SIMULATED` only in a demonstration organization
+  (service and database trigger). `AI_DRAFT` is refused for inventory records by the service.
+- Asset CSV import needs `inventory.import` and `inventory.manage`; every row is checked against
+  the importer's scope, owners must be active users of the organization, a source record id
+  already imported is refused, and the file limits, file hash guard and all-or-nothing transaction
+  are those of the risk import.
+- Organization structure (`/admin/organization`): `config.manage` (System Administrator) with
+  organization-wide access, because placing a business unit in a region widens or narrows what
+  region-scoped users reach. Reason required, audited (`organization.*`), authority re-read after
+  locking the organization row, no deletion. A scope change applies from the user's next request.
 - User administration: only System Administrators; nobody can change their own roles or status;
   role and status changes need a reason and are audited; the administrator's authority is
   re-read under a lock inside the transaction. An administrator can still grant another person
@@ -176,6 +198,9 @@ performed. A dependency audit runs in CI (see the gaps table).
 | ESLint 9 is flagged as deprecated upstream | tooling upgrade pending |
 | Exception document references are unverified text | a reference can name any location; it is shown as plain text, never as a link, and nothing is fetched or checked |
 | Exception audit events hold justification and scope text | audit viewers (`audit.view`) see the content of exceptions above their clearance through event values, as with risk titles |
+| Inventory audit events hold names and descriptions | audit viewers (`audit.view`) see the names of assets and processes above their clearance through event values, as with risk titles; link events hold only ids |
+| Asset history does not show links made from a risk | a link is audited on the risk; the asset's Relationships tab shows current links, and the risk's history holds the link event |
+| Inventory data is self-declared | crown-jewel flags, data classification and recovery objectives are what an editor states; imported rows are marked unverified and nothing is checked against a source system |
 | Demo exceptions carry backdated business dates | demo only; audit events record the real seed time; the demo banner labels the organization |
 | Closure evidence is an unverified reference | the validator is independent and must write what they checked, but the platform cannot confirm the remediation |
 | The emergency path concentrates approval in the CISO | limited to 72 hours, never renewed, audited, and followed by a retrospective review by a different person; a CISO who is also the requester cannot use it (segregation of duties) |

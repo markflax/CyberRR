@@ -98,6 +98,8 @@ export const exceptionDraftSchema = z.object({
         identifier: text(1, 300),
         description: optionalText(1000),
         excluded: z.boolean().default(false),
+        /** An inventory asset the item refers to; the identifier still describes it in words. */
+        assetId: optionalId,
       }),
     )
     .max(200)
