@@ -21,9 +21,11 @@ whether or not the scheduler has run.
 | Evidence expiring | Current evidence documents I own, or uploaded without an owner, expiring within 30 days or expired in the last 30 | `evidence.view` |
 | Policy reviews due | Documents I own whose version in force is due for review within 30 days or overdue | `policy.view` |
 | Approval delegations | Delegations I gave or received (upcoming, in force, or ended or revoked in the last 30 days), and the form to delegate | `policy.approve`, or anyone who has received one |
+| My remediation actions | Remediation actions I own that are not finished (overdue first, then by due date), and actions reported complete that I may validate (never one I own or reported) | `finding.view` |
+| My findings | Open findings I own, with the number past their target date | `finding.view` |
 
-Findings, remediation actions, evidence requests, questionnaires and tests due join My Work when
-those modules are built.
+Evidence requests, questionnaires and tests due join My Work when those modules are built. No
+reminders are sent for remediation actions or findings yet (G11, ADR-032).
 
 ## Notifications
 

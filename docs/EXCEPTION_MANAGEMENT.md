@@ -28,8 +28,18 @@ in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). The decisions behind the design
 Navigation: **Risk Management → Exception Management** expands to Exception Overview, Exception
 Register, Create Exception, My Exceptions, My Approvals (with a count of steps waiting for the signed-in person),
 Expiring Exceptions, Overdue Exceptions, Renewal Requests, Risk Acceptance Records and Audit
-History. Compensating Controls, Remediation Plans, Reports and Analytics and Administration are
+History, and Remediation Plans (G11): the remediation register limited to exception plan actions,
+shown with `finding.view`. Compensating Controls, Reports and Analytics and Administration are
 defined but hidden until built (ADR-011).
+
+An exception's Remediation tab shows its **remediation plan**: remediation actions with owners,
+due dates, dependencies and independent validation (see
+[FINDINGS_AND_REMEDIATION.md](FINDINGS_AND_REMEDIATION.md)). Actions are added by the CISO, Cyber
+Risk Manager or Compliance Manager while the exception is not closed, rejected, revoked or
+withdrawn. On the Related Records tab, a person who can link risks and create risks can **propose a
+risk** from the exception: the risk form opens prefilled from the exception and saving creates a
+Draft, unassessed risk linked with the relationship Proposed, which cannot be removed (the E2
+remainder, ADR-032).
 
 ## Lifecycle
 
@@ -437,8 +447,7 @@ audit events record the real seed time. `npm run db:remove-demo` removes them.
 
 ## Not built yet
 
-Control testing; remediation plans and tasks; creating a draft risk
-from an exception; reports and figures as of a past date; email and Teams reminders (in-app
+Control testing; reports and figures as of a past date; email and Teams reminders (in-app
 reminders for expiry, reviews and approval targets arrived with G6; statuses are still derived when
 read); administration of the exception routing policy and
 categories (the exception policy versions are fixed; the Policy Library of G5 holds the governed
@@ -452,7 +461,7 @@ phases, and the exception module is their first consumer (see
 
 | Exception phase | Platform phase |
 |---|---|
-| E4 control testing, remediation plans | G11 (findings and remediation actions), G12 (control testing) |
+| E4 control testing, remediation plans | G11 (findings and remediation actions, delivered, ADR-032), G12 (control testing) |
 | E5 business-unit and regional scoping | G1 (delivered, ADR-022) |
 | E6 overview, saved views, snapshots and as-of validity, reports, My Work widget | G2 (saved views, delivered), G6 (My Work, delivered), G8 (overview, delivered, ADR-029), G27, G32 |
 | E7 notifications, reminders, scheduled sweep | G6 (delivered: in-app reminders; there is no sweep, because statuses are derived) |

@@ -517,7 +517,7 @@ in G21); what they check is unchanged.
 - Changed tests, none loosened: `tests/unit/authz.test.ts` counts `framework.view` among the view
   permissions of the view-only roles and `framework.view` and `framework.export` among the read
   permissions of the read-only roles; `tests/unit/global-search.test.ts` and
-  `tests/unit/my-work.test.ts` pin the new total of 62 permissions;
+  `tests/unit/my-work.test.ts` pin the new total of sixty-two permissions then;
   `tests/unit/control-library.test.ts` expects the three newly enabled blade tabs with
   `framework.view` and the four new Change History record types;
   `tests/e2e/control-library.spec.ts` expects Framework Library, Framework Mapping and Compliance
@@ -527,6 +527,38 @@ in G21); what they check is unchanged.
   G6 rollback, because rolling back to G6 also rolls back G10, whose rollback removes mapping
   decisions with the mappings. `tests/integration/migrations.ts` keeps the
   `20261213000000_framework_enums` migration on rollback, like the earlier enum migrations.
+
+### Findings and remediation (G11)
+
+- `tests/unit/findings-remediation.test.ts`: the six permissions by role and scope; the
+  remediation status transitions for owner, manager and validator, including that the owner cannot
+  validate, cancel or move the due date and that the reporter cannot validate or reject; due-date
+  rules (reason required, no change once settled, the original kept); dependency rules and
+  `wouldCreateCycle` (self, direct and longer cycles, unrelated graphs); the finding lifecycle
+  (closing needs every action settled, reopening needs a reason); the prefill built from a
+  finding and from an exception; `riskLinkSchema` refusing `PROPOSED`; presets and navigation.
+- `tests/integration/findings-remediation.test.ts` (32 tests): migration rollback and re-apply
+  keeping proposed risks; who may record and edit, validation, the party edit scope and a stale
+  `rowVersion`; another organization and a restricted finding reported as not found; the audited
+  export; DELETE refused to the runtime role; links to all four target types, refused without
+  access to both sides, hidden links counted, a cross-organization link refused by the trigger;
+  a risk proposed from a finding and from an exception is Draft with no assessment or score and
+  its link cannot be removed (service and trigger); remediation creation and every status change;
+  exception plan actions; validation segregation of duties in the service and by the CHECK; the
+  original due date immutable (trigger) and due-date changes append-only; dependency cycles refused
+  by the service and the trigger; closing and reopening; an action visible to its owner when the
+  parent is not.
+- `tests/e2e/findings-remediation.spec.ts`: a risk manager records a finding and proposes a risk
+  from it, which opens as Draft and unassessed with the link shown and no Remove control; an action
+  owned by another person is reported complete by its owner from My Work, who is offered no
+  Validate control, and validated by the risk manager, who then closes the finding; a read-only
+  user sees both registers and the Remediation Plans tab with no edit, propose or close controls.
+- Changed tests, none loosened: `tests/unit/authz.test.ts` counts `finding.view` among the view
+  permissions of the view-only roles and `finding.view` and `finding.export` among the read
+  permissions of the read-only roles, because both are read permissions;
+  `tests/unit/framework-library.test.ts`, `tests/unit/global-search.test.ts` and
+  `tests/unit/my-work.test.ts` pin the new total of 68 permissions; `tests/unit/saved-view.test.ts`
+  lists the findings and remediation modules and their register paths.
 
 ## Continuous integration
 
