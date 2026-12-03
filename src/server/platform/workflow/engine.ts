@@ -26,10 +26,18 @@ import { WORKFLOW_RECORD_TYPES } from "./registry";
  */
 
 /** The record a run is about. One column per record type, matching the database arc. */
-export type WorkflowSubject = { type: "POLICY_VERSION"; policyVersionId: string };
+export type WorkflowSubject = { type: "POLICY_VERSION"; policyVersionId: string } | { type: "CONTROL_MAPPING"; mappingId: string };
 
 function subjectWhere(subject: WorkflowSubject) {
-  return { subjectType: subject.type, policyVersionId: subject.policyVersionId } as const;
+  return subject.type === "POLICY_VERSION"
+    ? ({ subjectType: subject.type, policyVersionId: subject.policyVersionId } as const)
+    : ({ subjectType: subject.type, mappingId: subject.mappingId } as const);
+}
+
+function runSubject(run: { subjectType: WorkflowRecordType; policyVersionId: string | null; mappingId: string | null }): WorkflowSubject {
+  if (run.subjectType === "POLICY_VERSION" && run.policyVersionId) return { type: "POLICY_VERSION", policyVersionId: run.policyVersionId };
+  if (run.subjectType === "CONTROL_MAPPING" && run.mappingId) return { type: "CONTROL_MAPPING", mappingId: run.mappingId };
+  throw new Error("Workflow run without a subject.");
 }
 
 export interface ActiveDefinition {
@@ -199,6 +207,7 @@ export async function decideStep(tx: Tx, ctx: RequestContext, input: DecideStepI
           status: true,
           subjectType: true,
           policyVersionId: true,
+          mappingId: true,
           submittedById: true,
           excludedPartyIds: true,
           decisions: { select: { decidedById: true, onBehalfOfId: true } },
@@ -287,13 +296,12 @@ export async function decideStep(tx: Tx, ctx: RequestContext, input: DecideStepI
       }
     }
   }
-  if (!run.policyVersionId) throw new Error("Workflow run without a subject.");
   return {
     outcome,
     instanceId: run.id,
     step: { id: current.id, key: current.key, label: current.label, stage: current.stage },
     recordVersion: current.recordVersion,
-    subject: { type: "POLICY_VERSION", policyVersionId: run.policyVersionId },
+    subject: runSubject(run),
     onBehalfOf: onBehalfOf ? { delegationId: onBehalfOf.delegationId, delegatorId: onBehalfOf.delegatorId, delegatorName: onBehalfOf.delegatorName } : null,
   };
 }

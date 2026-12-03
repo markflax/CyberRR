@@ -1,4 +1,5 @@
 import type { WorkflowRecordType } from "@/generated/prisma/enums";
+import { DEFAULT_MAPPING_WORKFLOW, MAPPING_WORKFLOW } from "@/server/domains/framework/workflow";
 import { DEFAULT_POLICY_WORKFLOW, POLICY_WORKFLOW } from "@/server/domains/policy/workflow";
 import type { RecordTypeDescriptor, WorkflowDefinition } from "./definition";
 
@@ -11,5 +12,10 @@ export const WORKFLOW_RECORD_TYPES: Record<
     descriptor: POLICY_WORKFLOW,
     defaultDefinition: DEFAULT_POLICY_WORKFLOW,
     changeSummary: "Default policy approval: compliance review, then the approval authority (and the CISO for policies).",
+  },
+  CONTROL_MAPPING: {
+    descriptor: MAPPING_WORKFLOW,
+    defaultDefinition: DEFAULT_MAPPING_WORKFLOW,
+    changeSummary: "Default mapping approval: one review by someone who did not write or submit the mapping and does not own the control.",
   },
 };

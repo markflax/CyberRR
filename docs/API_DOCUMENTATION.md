@@ -191,6 +191,28 @@ supports), or a record they cannot see, is reported as 404.
 Policy changes, approval decisions and workflow definition proposals are made through the
 application's pages and server actions only; there is no API for them.
 
+## Framework library
+
+See [FRAMEWORK_LIBRARY.md](FRAMEWORK_LIBRARY.md).
+
+- `GET /api/v1/frameworks/mappings/export`: CSV of the mapping register (query parameters
+  `framework` (key), `status`, `coverage`, `controlId`, `q`, `current` = `yes` (default, active
+  versions only) or `all`), named `framework-mappings-YYYY-MM-DD.csv`: control, framework, version
+  and its status, requirement identifier and title, coverage, status, rationale, approval date and
+  approver, and a Note column reading "Mapping is not evidence of compliance." Requirement titles
+  of customer-licensed versions are left blank. Requires `framework.view`, `control.view` and
+  `framework.export`.
+  Audited as `mapping.exported`.
+- `GET /api/v1/frameworks/versions/{versionId}/requirements/export`: CSV of one version's
+  requirements in the import CSV columns (`identifier`, `title`, `description`, `parent`,
+  `category`, `source_reference`). For a customer-licensed version only identifiers, parents and
+  source references are exported unless `licensedText=include` is given; the file name then ends
+  in `-identifiers`. Requires `framework.view` and `framework.export`. Audited as
+  `framework.requirements_exported` with the licensed-text choice.
+
+Imports, version decisions, applicability, mappings and obligations are changed through the
+application's pages and server actions only.
+
 ## POST /api/v1/search
 
 Global search across the record types the caller may see (G7, ADR-028; see

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AcknowledgeButton, DelegationForm, NotificationLink, RevokeDelegationForm } from "@/components/MyWorkForms";
 import { Alert, AppetiteBadge, Badge, EmptyState, PageHeader, Panel, RatingBadge, StatusBadge } from "@/components/ui";
 import { RATING_CLASS, fmtDate, fmtDateTime, label } from "@/lib/format";
+import { MAPPING_DISCLAIMER } from "@/lib/frameworks";
 import { getContext } from "@/server/auth/session";
 import { can } from "@/server/authz/authorize";
 import { getMyWork, type getWorkspace } from "@/server/domains/workspace/service";
@@ -19,7 +20,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   const work = await getMyWork(ctx);
   const ws = work.risk;
   const today = isoDay(todayUtc(work.generatedAt));
-  const toDecideCount = (ws?.approvals.toDecide.total ?? 0) + work.approvals.exceptions.length + work.approvals.policies.filter((p) => !p.escalated).length;
+  const toDecideCount = (ws?.approvals.toDecide.total ?? 0) + work.approvals.exceptions.length + work.approvals.policies.filter((p) => !p.escalated).length + work.approvals.mappings.filter((m) => !m.escalated).length;
 
   return (
     <>
@@ -159,6 +160,34 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
                 </Table>
               )}
             </section>
+            {work.approvals.mappings.length > 0 && (
+              <section data-testid="mapping-approvals" aria-labelledby="mapping-approvals-h">
+                <h3 id="mapping-approvals-h" className="px-3 pb-1 text-xs font-semibold uppercase text-muted">
+                  Control mapping steps waiting for my decision or escalated to me
+                </h3>
+                <p className="px-3 pb-1 text-muted">{MAPPING_DISCLAIMER}</p>
+                <Table headers={["Mapping", "Step", "Submitted by", "Target", "Status"]}>
+                  {work.approvals.mappings.map((m) => (
+                    <tr key={m.stepId} data-mapping-approval={m.mappingId} className="hover:bg-surface-2">
+                      <td className="td min-w-64">
+                        <Link className="link" href={`/frameworks/mapping/${m.mappingId}`}>{m.title}</Link> <span className="text-muted">{m.controlName}</span>
+                      </td>
+                      <td className="td">
+                        {m.step} <span className="text-muted">({m.stage})</span>
+                      </td>
+                      <td className="td">{m.submittedBy}</td>
+                      <td className="td whitespace-nowrap">
+                        {m.slaDueAt ? fmtDate(m.slaDueAt) : <span className="text-muted">No target</span>}
+                        {m.overdue && <Badge className={`ml-1 ${RATING_CLASS.CRITICAL}`}>Overdue</Badge>}
+                      </td>
+                      <td className="td">
+                        {m.escalated ? <span className="text-muted">Escalated to you for follow-up{m.blocker ? `: ${m.blocker}` : ""}</span> : <span>For your decision</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </Table>
+              </section>
+            )}
           </div>
         </Panel>
 

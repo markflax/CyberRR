@@ -1412,3 +1412,111 @@ to the same audited change). Matching the free-text policy reference in the pres
 **Consequence.** Later Blade 3 phases (G10 frameworks, G12 testing and deficiencies, G13 SoA, G15
 assessments) enable their tabs and add their record types to `CHANGE_HISTORY_RECORD_TYPES`. A
 control's applicability is available for the SoA and for framework scoping.
+
+## ADR-031: Framework library, control mapping and compliance obligations (platform phase G10)
+
+**Status:** accepted. Implements G10 of the platform plan (sections 4.4, 7 and 10). Details in
+[FRAMEWORK_LIBRARY.md](FRAMEWORK_LIBRARY.md).
+
+**Context.** Until G10 nothing in the product held frameworks or regulations as data: control
+library entries had no link to the requirements they address, and the framework references in the
+documentation were prose. The plan adds versioned framework catalogs with licence metadata,
+per-organization applicability, control-to-requirement mappings approved through the workflow
+engine (G5), regulatory obligations with deadlines, and the Framework Mapping matrix. Section 10
+of the plan constrains what may be shipped: ISO/IEC, SIG, CAIQ and other licensed catalogs are
+imported by the customer under their own licence, never bundled.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261213000000_framework_enums` adds the enum types and the
+   `CONTROL_MAPPING` value of `WorkflowRecordType` (an enum value must be committed before it is
+   used). `20261213000100_frameworks` adds eight tables (`Framework`, `FrameworkVersion`,
+   `FrameworkRequirement`, `RequirementSuccession`, `FrameworkApplicability`,
+   `ControlRequirementMapping`, `ObligationDetail`, `ObligationDeadline`), a nullable `mappingId`
+   on `RecordVersion` and `WorkflowInstance`, their checks and triggers, and the default mapping
+   approval definition for every existing organization. No existing row changes. The rollback
+   (`prisma/rollback/20261213000100_frameworks.sql`) removes the mapping runs, record versions and
+   decisions with the mappings and restores the G5 subject checks; the enum migration stays on
+   rollback, as earlier enum migrations do.
+2. **Only public content is shipped.** Five catalogs are built by
+   `scripts/build-framework-catalogs.ts` from the publishers' sources and shipped as files: NIST
+   CSF 2.0 and SP 800-53 Rev. 5 from NIST's OSCAL content (pinned to a commit), the HIPAA Security
+   Rule and the SEC cybersecurity disclosure rules (Regulation S-K Item 106, Form 8-K Item 1.05)
+   from the eCFR, and the GDPR from the EU Publications Office. Each file records its source
+   address, retrieval date and the SHA-256 of what was retrieved. A built-in catalog is loaded
+   only if it passes the licence-content rules and is public domain or open with attribution; a
+   unit test checks every shipped file. Nothing is seeded into an organization by a migration or by
+   bootstrap: an administrator adds a shipped catalog from the library page.
+3. **Licence-content rules (section 10), in code and in the database.** A version carries its
+   licence type (public domain, open with attribution, customer licensed, identifiers only) and
+   content scope (full text, titles only, identifiers only). Identifiers-only content holds no
+   titles or text, titles-only content no text (pure rule and a database trigger). Open content
+   needs an attribution (rule and CHECK). Customer-licensed content needs the importer's
+   attestation that the organization holds a licence; the attestation is stored on the version
+   (CHECK) and audited as `framework.licence_attested`. Names, keys or publishers matching known
+   licensed publications (ISO/IEC, SIG, CAIQ and CCM, COBIT, CIS Controls, PCI DSS, SOC 2) are
+   refused as public domain or open. The pattern list is a guard against mistakes, not a licence
+   check: the attestation is the importer's statement.
+4. **Licensed text leaves only on request.** Requirement exports omit titles, text and categories
+   of customer-licensed versions unless the caller asks for them, and the mapping export always
+   blanks customer-licensed titles. The request is recorded in the export's audit event.
+5. **Import is checked, then confirmed.** JSON (the documented CyberRR format), CSV of requirements
+   and OSCAL catalogs are normalized into one shape by pure functions (`catalog.ts`). The check
+   returns the problems or a preview with a SHA-256 of the file; the import must send the same
+   hash, so a file changed between check and import is refused (CONFLICT). Files are limited to
+   900 KB and 5,000 requirements; the server action body limit is raised to 2 MB to carry that
+   file as text (`next.config.ts`).
+6. **Versions follow ADR-015.** A version is imported awaiting activation and activated or rejected
+   by someone holding `framework.manage` who did not import it (service, CHECK
+   `FrameworkVersion_decider_not_importer`). Activating supersedes the active version. Content,
+   licence and provenance never change after import (trigger), and requirements are append-only
+   for the runtime role.
+7. **Succession is computed at import, never applied.** Against the version active at import, each
+   previous requirement is unchanged, changed, replaced (by requirements naming it in `replaces`)
+   or withdrawn. Mappings are not carried forward: a mapping stays on the requirement it was made
+   for, readable when its version is superseded, and the succession tells the mapper where to map
+   again. A mapping on a superseded version can be retired but not edited, submitted or approved.
+8. **Applicability is a decision per organization.** `FrameworkApplicability` (applicable, not
+   applicable, under review) with a justification, scope and the person who recorded it. No
+   framework applies until someone records that it does; nothing is hardcoded.
+9. **Mappings are approved through the engine.** `CONTROL_MAPPING` is the engine's second record
+   type, with its own versioned definition (`DEFAULT_MAPPING_WORKFLOW`, one review step by a
+   compliance manager, risk manager or the CISO, 10-day target, CISO escalation). Submission
+   snapshots the mapping as an immutable record version with its SHA-256; the decision is bound to
+   that version and hash. The submitter, the author and the control's owner are excluded (service,
+   engine and CHECK `ControlRequirementMapping_approver_independent`), and submission is refused
+   when no one could decide. A mapping changes coverage and rationale only as a draft (trigger);
+   revising an approved mapping returns it to draft and its approval ends.
+10. **"Mapping is not evidence of compliance."** The statement (`MAPPING_DISCLAIMER`) is shown on
+    every page and panel that shows a mapping, in the decision confirmation and in the mapping
+    export's Note column. A mapping records a judgment of coverage; evidence and testing are
+    separate.
+11. **Obligations only on regulations.** `ObligationDetail` (regulator, jurisdiction, type, owner,
+    note) is allowed only on requirements of REGULATION frameworks (rule and trigger), with
+    deadlines of four kinds: event driven (a period after a trigger, such as 72 hours), recurring
+    (every N months, with a next due date set by a person), fixed date, and retention. Each kind
+    has exactly its fields (CHECK). The shipped GDPR, HIPAA and SEC catalogs carry the obligations
+    and deadlines stated in their public text; due dates are never invented, so recurring
+    deadlines start "not scheduled".
+12. **Six permissions (62).** `framework.view` for exactly the holders of `control.view`;
+    `framework.import` (administrator, CISO, compliance manager); `framework.manage` (CISO, risk
+    manager, compliance manager: activation, applicability, obligations); `framework.map` (those
+    and control owners); `framework.approveMapping` (CISO, risk manager, compliance manager, the
+    only roles a mapping definition may route to); `framework.export` (CISO, risk manager,
+    internal audit, compliance manager).
+13. **Navigation.** Framework Library (`/frameworks`), Framework Mapping (`/frameworks/mapping`)
+    and Compliance Obligations (`/obligations`) are enabled in the Policy and Control Mapping blade
+    with `framework.view`, and Approvals is shown to holders of `framework.approveMapping`.
+    Framework, mapping and obligation record types are added to the blade's Change History.
+
+**Alternatives not taken.** Seeding the catalogs into every organization by migration (a
+framework would appear to apply, and an import would bypass the activation by a second person).
+Shipping ISO or CIS identifiers with titles (licensed). Carrying mappings forward to the
+successor requirement automatically (a judgment made for one text would be presented as made for
+another). Using the policy approval definition for mappings (different approvers and exclusions).
+Storing obligation due dates computed from a guess of the organization's fiscal calendar.
+
+**Consequence.** G13 (Statement of Applicability) builds on applicability and mappings; G12
+(testing) and G15 (assessments) add evidence of operation, which mappings deliberately do not
+claim. Frameworks and mappings are not yet record registry types, so they are not in global
+search or the shared related-records panels.

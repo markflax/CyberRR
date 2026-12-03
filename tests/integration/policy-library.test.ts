@@ -125,7 +125,10 @@ beforeAll(async () => {
 
 describe("default approval workflow", () => {
   it("is installed, active and unattributed, for a new organization", async () => {
-    const rows = await listWorkflowDefinitions(ciso);
+    // Each workflow record type has its own default; since G10 the control mapping one as well.
+    const all = await listWorkflowDefinitions(ciso);
+    expect(all.map((r) => r.recordType).sort()).toEqual(["CONTROL_MAPPING", "POLICY_VERSION"]);
+    const rows = all.filter((r) => r.recordType === "POLICY_VERSION");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ recordType: "POLICY_VERSION", version: 1, status: "ACTIVE", createdById: null, definitionSha256: contentSha256(DEFAULT_POLICY_WORKFLOW) });
     expect(rows[0]?.definition).toEqual(DEFAULT_POLICY_WORKFLOW);
@@ -401,7 +404,7 @@ describe("workflow definition changes", () => {
     await submit(crm, before.policyNumber);
     const proposal = await proposeWorkflowDefinition(crm, { recordType: "POLICY_VERSION", definition: changed(), changeSummary: "Shorter compliance review target." });
     await decideWorkflowDefinition(ciso, proposal.id, { decision: "APPROVE", rationale: "Agreed with the compliance team in the governance forum." });
-    const rows = await listWorkflowDefinitions(ciso);
+    const rows = (await listWorkflowDefinitions(ciso)).filter((r) => r.recordType === "POLICY_VERSION");
     expect(rows.map((r) => [r.version, r.status])).toEqual([
       [3, "ACTIVE"],
       [2, "REJECTED"],

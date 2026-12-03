@@ -7,6 +7,8 @@ import { getContext } from "@/server/auth/session";
 import { can } from "@/server/authz/authorize";
 import { listApprovals } from "@/server/domains/assessment/service";
 import { countMyExceptionApprovals } from "@/server/domains/exception/service";
+import { MAPPING_DISCLAIMER } from "@/lib/frameworks";
+import { listMyMappingApprovals } from "@/server/domains/framework/mapping";
 import { listMyPolicyApprovals } from "@/server/domains/policy/service";
 
 export const metadata: Metadata = { title: "Approvals" };
@@ -14,10 +16,11 @@ export const metadata: Metadata = { title: "Approvals" };
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const ctx = await getContext();
   const view = (await searchParams).view === "decided" ? "DECIDED" : "PENDING";
-  const [rows, exceptionSteps, policySteps] = await Promise.all([
+  const [rows, exceptionSteps, policySteps, mappingSteps] = await Promise.all([
     can(ctx, "risk.view") ? listApprovals(ctx, view) : Promise.resolve([]),
     countMyExceptionApprovals(ctx),
     view === "PENDING" ? listMyPolicyApprovals(ctx) : Promise.resolve([]),
+    view === "PENDING" ? listMyMappingApprovals(ctx) : Promise.resolve([]),
   ]);
 
   return (
@@ -47,6 +50,32 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                     <Link className="link font-mono text-xs" href={`/policies/${s.policyNumber}?tab=versions`}>{s.policyNumber}</Link> {s.title}
                   </td>
                   <td className="td">{s.versionNumber}</td>
+                  <td className="td">{s.stage}: {s.step}</td>
+                  <td className="td whitespace-nowrap">{s.submittedBy}, {fmtDate(s.submittedAt)}</td>
+                  <td className="td whitespace-nowrap">
+                    {s.slaDueAt ? fmtDate(s.slaDueAt) : "No target"}
+                    {s.overdue && <span className="ml-1 font-semibold text-high">Overdue</span>}
+                  </td>
+                  <td className="td text-muted">{s.escalated ? `Escalated to you for follow-up${s.blocker ? `. ${s.blocker}` : ""}` : "Waiting for your decision"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+      )}
+      {mappingSteps.length > 0 && (
+        <Panel title="Control mapping approvals" actions="Decide each step on the mapping page" className="mb-3">
+          <p className="px-3 pt-2 text-muted">{MAPPING_DISCLAIMER}</p>
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>{["Mapping", "Step", "Submitted", "Due", ""].map((h, i) => <th key={h || i} scope="col" className="th">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {mappingSteps.map((s) => (
+                <tr key={s.stepId}>
+                  <td className="td">
+                    <Link className="link" href={`/frameworks/mapping/${s.mappingId}`}>{s.title}</Link> <span className="text-muted">{s.controlName}</span>
+                  </td>
                   <td className="td">{s.stage}: {s.step}</td>
                   <td className="td whitespace-nowrap">{s.submittedBy}, {fmtDate(s.submittedAt)}</td>
                   <td className="td whitespace-nowrap">

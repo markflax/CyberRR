@@ -287,17 +287,60 @@ Stated plainly so that nobody relies on something that is not there.
   matching"), up to 100 controls, and the operator or business owner cannot be reassigned in bulk.
 - A control cannot be deleted or archived other than by setting its implementation status to
   Retired; retired controls stay in the register and in every link.
-- Domain is a fixed project list of 20 values. Framework requirement mapping
-  (`ControlRequirementMapping`) and the control domain global filter wait for G10 and for control
+- Domain is a fixed project list of 20 values. The control domain global filter waits for control
   metrics.
 - Policy Exceptions lists exceptions that name a library policy version. Exceptions that refer to
   a policy only in the free-text reference are not included.
 - Change History lists audit events of the blade's record types. Evidence uploaded to exceptions
   or assessed controls also has record type `Evidence`, so it appears here too; events recorded
   on a risk or an exception about a control (for example an assessment naming it) do not.
-- The blade's Overview, Framework Library, Framework Mapping, Statement of Applicability, Control
-  Assessments, Control Testing, Control Deficiencies and Compliance Obligations tabs are disabled
-  until their phases.
+- The blade's Overview, Statement of Applicability, Control Assessments, Control Testing and
+  Control Deficiencies tabs are disabled until their phases.
+
+## Framework library, mapping and obligations (G10)
+
+- **Mapping is not evidence of compliance.** No figure in the product turns mappings into a
+  compliance percentage or status, and none should be read into the matrix.
+- Frameworks, requirements and mappings are not record registry types yet: they are not in global
+  search, have no comments, and are not offered in the shared related-records panels. A control
+  lists its mappings on its own Relationships tab.
+- Mappings are not carried forward to a new version. When a version is superseded its mappings
+  stay readable and can only be retired; each control must be mapped again to the new version and
+  approved again. There is no bulk re-mapping.
+- Succession is computed once, at import, against the version active at that moment. A version
+  imported while another import is still awaiting activation is compared with the active one, not
+  with the pending one, and the succession is not recomputed later.
+- Activating a version that is not the newest (for example after rejecting a later one) is
+  allowed; the library shows labels and dates and does not order versions semantically.
+- Imports are limited to 900 KB and 5,000 requirements. NIST's own SP 800-53 Rev. 5 OSCAL catalog
+  is larger, so it cannot be imported through the page; the shipped catalog (built from the same
+  source) is added from the library page instead. Only OSCAL catalogs in JSON are read (not XML or
+  YAML, not profiles or baselines such as the 800-53B low, moderate and high baselines).
+- The CSV import carries no obligations or deadlines; add them on each requirement's page, or use
+  the JSON format.
+- The licence attestation is the importer's statement and is not verified. The licensed-name guard
+  recognizes a fixed list of publications by name and does not detect licensed text under another
+  name.
+- The shipped GDPR text is the Official Journal publication of 4 May 2016 without later corrigenda;
+  the HIPAA Security Rule and SEC rules are the eCFR text as of 1 December 2026. Rebuilding the
+  catalogs (`scripts/build-framework-catalogs.ts`) needs network access to the publishers and is a
+  developer task, not a product feature. A newer publisher release is not detected.
+- Obligations record what the text requires; the product does not determine whether an event has
+  occurred. In particular the SEC Form 8-K Item 1.05 deadline runs from the determination that an
+  incident is material, and incident materiality is not built (it is a later phase).
+- Recurring and fixed-date deadlines have no due date until a person sets one; nothing is computed
+  from the organization's fiscal year or filing calendar. Deadlines are not yet included in
+  reminders or My Work; the obligations page shows overdue and due-soon counts.
+- Approval delegation applies to mapping steps only if a delegation exists for mappings, and
+  delegations can still be created for policy approvals only, so in practice mapping steps are
+  decided in person.
+- Applicability is one decision per framework for the whole organization; there is no
+  applicability per business unit, legal entity or requirement (the Statement of Applicability is
+  G13).
+- The framework page lists the first 400 requirements of a version matching the search and says
+  how many there are. The mapping register and the obligations page show the first 500 rows and
+  say "first 500" without a total; filter to narrow them. The mapping export takes up to 10,000
+  rows.
 
 ## Exception management
 

@@ -448,6 +448,7 @@ export async function decidePolicyStep(ctx: RequestContext, raw: unknown, now: D
   return db.$transaction(async (tx) => {
     const doc = await lockDocument(tx, ctx, documentId, "policy.approve");
     const decided = await decideStep(tx, ctx, { ...input, now });
+    if (decided.subject.type !== "POLICY_VERSION") throw notFound("Approval step");
     const version = await tx.policyVersion.findFirstOrThrow({ where: { id: decided.subject.policyVersionId }, select: { id: true, versionNumber: true, status: true } });
     if (version.status !== "IN_REVIEW") throw conflict("This version is no longer in review. Reload the page.");
     const common = {

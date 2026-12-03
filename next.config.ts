@@ -17,7 +17,11 @@ const nextConfig: NextConfig = {
   // src/proxy.ts runs on every request, so Next.js buffers each request body up to this size and
   // silently truncates beyond it. It must cover the largest evidence upload (10 MB file plus
   // multipart framing) or a valid upload would arrive cut short. The upload route enforces its own limit.
-  experimental: { proxyClientMaxBodySize: "11mb" },
+  //
+  // Server actions take a framework import file (at most 900 KB, enforced by the framework
+  // service) as text. JSON escaping of quotes and newlines can take that past the 1 MB default, so
+  // the action body limit is 2 MB; every other action's input is validated far below this.
+  experimental: { proxyClientMaxBodySize: "11mb", serverActions: { bodySizeLimit: "2mb" } },
   // The Content-Security-Policy is set per request in src/proxy.ts because it carries a nonce.
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

@@ -153,7 +153,7 @@ describe("scheduled jobs permission and navigation", () => {
 
   it("adds job.view, for 53 permissions in total until G9 added three control permissions", () => {
     expect(PERMISSIONS).toContain("job.view");
-    expect(PERMISSIONS).toHaveLength(56);
+    expect(PERMISSIONS).toHaveLength(62);
   });
 
   it("only administrators and risk leads see the job history", () => {

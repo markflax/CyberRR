@@ -3,6 +3,7 @@ import { listMyApprovals } from "@/server/domains/assessment/service";
 import { listMyEvidenceDeadlines } from "@/server/domains/evidence/service";
 import { listMyExceptionApprovalSteps, listMyExceptionDeadlines } from "@/server/domains/exception/service";
 import { dueWindow, uniqueItems, type WorkItem } from "@/server/domains/notification/rules";
+import { listMyMappingApprovals } from "@/server/domains/framework/mapping";
 import { listMyAcknowledgements, listMyPolicyApprovals, listMyPolicyReviews } from "@/server/domains/policy/service";
 import { todayUtc } from "@/server/validation";
 
@@ -18,10 +19,11 @@ const day = (d: Date) => todayUtc(d);
  */
 export async function collectWorkItems(ctx: RequestContext, now: Date): Promise<WorkItem[]> {
   const today = todayUtc(now);
-  const [riskApprovals, exceptionSteps, policySteps, deadlines, evidence, reviews, acknowledgements] = await Promise.all([
+  const [riskApprovals, exceptionSteps, policySteps, mappingSteps, deadlines, evidence, reviews, acknowledgements] = await Promise.all([
     can(ctx, "risk.view") ? listMyApprovals(ctx, RISK_APPROVAL_SCAN) : Promise.resolve(null),
     listMyExceptionApprovalSteps(ctx),
     listMyPolicyApprovals(ctx, now),
+    listMyMappingApprovals(ctx, now),
     listMyExceptionDeadlines(ctx, now),
     listMyEvidenceDeadlines(ctx, now),
     listMyPolicyReviews(ctx, now),
@@ -39,6 +41,11 @@ export async function collectWorkItems(ctx: RequestContext, now: Date): Promise<
   }
   for (const s of policySteps) {
     const base = { subjectType: "ApprovalStep", subjectId: s.stepId, reference: `${s.policyNumber} v${s.versionNumber}`, href: `/policies/${s.policyNumber}?tab=versions`, detail: `${s.step}.` };
+    if (!s.escalated) items.push({ ...base, rule: "approval.waiting", dueOn: null, phase: "WAITING" });
+    if (s.overdue && s.slaDueAt) items.push({ ...base, rule: "approval.overdue", dueOn: day(s.slaDueAt), phase: "OVERDUE" });
+  }
+  for (const s of mappingSteps) {
+    const base = { subjectType: "ApprovalStep", subjectId: s.stepId, reference: s.title, href: `/frameworks/mapping/${s.mappingId}`, detail: `${s.step}.` };
     if (!s.escalated) items.push({ ...base, rule: "approval.waiting", dueOn: null, phase: "WAITING" });
     if (s.overdue && s.slaDueAt) items.push({ ...base, rule: "approval.overdue", dueOn: day(s.slaDueAt), phase: "OVERDUE" });
   }
