@@ -185,7 +185,7 @@ async function eligibleApproverCount(tx: Tx, ctx: RequestContext, roles: readonl
       organizationId: ctx.organizationId,
       isActive: true,
       id: { notIn: [...excluded] },
-      assignments: { some: { role: { in: [...roles] } } },
+      roles: { some: { organizationId: ctx.organizationId, role: { in: [...roles] } } },
     },
   });
 }

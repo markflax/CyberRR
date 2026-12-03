@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createTemplateAction, decideTemplateStepAction, submitTemplateAction, templatePreviewAction, templateQuestionAction, templateRuleAction, templateSectionAction, withdrawTemplateAction } from "@/app/(app)/actions";
 import { Field, Panel } from "@/components/ui";
-import { ASSESSMENT_TYPE_LABEL, QUESTION_TYPE_LABEL } from "@/lib/template";
+import { QUESTION_TYPE_LABEL } from "@/lib/template";
 
 export function TemplateCreateForm({ types }: { types: { value: string; label: string }[] }) {
   const router = useRouter();
@@ -197,5 +197,4 @@ export function TemplateRuleForm({ templateId, questions }: { templateId: string
   );
 }
 
-export const assessmentTypeOptions = () => Object.entries(ASSESSMENT_TYPE_LABEL).map(([value, label]) => ({ value, label }));
 export const questionTypeOptions = () => Object.entries(QUESTION_TYPE_LABEL).map(([value, label]) => ({ value, label }));

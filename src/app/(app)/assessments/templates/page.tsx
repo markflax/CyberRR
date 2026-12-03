@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { TemplateCreateForm, assessmentTypeOptions } from "@/components/TemplateForms";
+import { TemplateCreateForm } from "@/components/TemplateForms";
 import { EmptyState, PageHeader, Panel, StatusBadge } from "@/components/ui";
-import { ASSESSMENT_TYPE_LABEL, TEMPLATE_STARTER_NOTE, TEMPLATE_STATUS_LABEL } from "@/lib/template";
+import { ASSESSMENT_TYPE_LABEL, TEMPLATE_STARTER_NOTE, TEMPLATE_STATUS_LABEL, assessmentTypeOptions } from "@/lib/template";
 import { getContext } from "@/server/auth/session";
 import { listTemplates } from "@/server/domains/template/service";
 

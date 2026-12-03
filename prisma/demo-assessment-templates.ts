@@ -13,7 +13,7 @@ const DECIDE = "Reviewed the questionnaire structure and wording (demo).";
 
 export async function seedDemoAssessmentTemplates(db: Db, as: (key: string) => RequestContext) {
   const prep = as("marcus");
-  const ciso = as("alex");
+  const ciso = as("dana");
   await db.$transaction(async (tx) => {
     await seedStarterTemplates(tx, prep);
   });

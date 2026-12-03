@@ -40,3 +40,5 @@ export const QUESTION_TYPE_LABEL: Record<string, string> = {
 
 export const TEMPLATE_STARTER_NOTE =
   "Starter template: review and adapt before publishing. These questionnaires are original content and do not copy licensed industry questionnaires.";
+
+export const assessmentTypeOptions = () => Object.entries(ASSESSMENT_TYPE_LABEL).map(([value, label]) => ({ value, label }));

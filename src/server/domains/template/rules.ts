@@ -1,4 +1,4 @@
-import { canonicalJson, contentSha256 } from "@/server/canonical";
+import { contentSha256 } from "@/server/canonical";
 import { toCsv } from "@/server/csv";
 import type { FieldIssue } from "@/server/errors";
 import { missingRequiredFields, type WorkflowDefinition } from "@/server/platform/workflow/definition";
@@ -256,7 +256,7 @@ export function parseTemplateContent(raw: unknown): TemplateContent {
 }
 
 export function templateContentSha256(content: TemplateContent): string {
-  return contentSha256(canonicalJson(content));
+  return contentSha256(content);
 }
 
 /** Published content cannot be changed; compare hashes only. */
