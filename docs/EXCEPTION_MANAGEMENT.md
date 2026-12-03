@@ -414,3 +414,16 @@ from an exception; the overview dashboard and charts; notifications, reminders a
 processing (statuses are derived when read); policy and category administration (the policy
 versions are fixed); business-unit and regional scoping; framework mapping; integrations; AI
 assistance; PDF and Excel export; saved views for the exception register.
+
+These are no longer scheduled as exception phases E4 to E9. They are built as shared platform
+phases, and the exception module is their first consumer (see
+[GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md) section 6.1):
+
+| Exception phase | Platform phase |
+|---|---|
+| E4 control testing, remediation plans | G11 (findings and remediation actions), G12 (control testing) |
+| E5 business-unit and regional scoping | G1 |
+| E6 overview, saved views, snapshots and as-of validity, reports, My Workspace widget | G2, G6, G8, G27, G32 |
+| E7 notifications, reminders, scheduled sweep | G6 |
+| E8 policy and category administration | after G5 and G10 |
+| E9 integrations, AI, audit hash chain, hardening | G20, G36 to G38, G41 |

@@ -54,7 +54,7 @@ protections; use it as the readiness check.
 ### Not yet in place
 
 - Container image or infrastructure definitions
-- CI pipeline
+- Continuous deployment (continuous integration exists: `.github/workflows/ci.yml`)
 - Backup, restore and retention procedures
 - Log aggregation, monitoring and alerting
 - Rate limiting or a web application firewall

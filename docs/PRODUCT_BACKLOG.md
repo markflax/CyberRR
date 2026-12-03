@@ -22,7 +22,7 @@ L (a week or more). Nothing here has been started unless noted.
 
 | # | Item | Size |
 |---|---|---|
-| 11 | CI: lint, typecheck, tests, dependency audit | S |
+| 11 | Done (platform phase G0): CI with lint, typecheck, unit and integration tests, production build, browser tests and dependency audit. Follow-ups: pin actions by commit SHA; code scanning; resolve the Prisma toolchain advisories | S |
 | 12 | Rate limiting on sign-in, API and export | S |
 | 13 | Test Entra ID against a real tenant; map directory groups to roles | M |
 | 14 | Database row-level security as a second layer for organization isolation | M |
@@ -41,15 +41,15 @@ L (a week or more). Nothing here has been started unless noted.
 | Item | Size |
 |---|---|
 | Formal risk acceptance: approver by level, conditions, expiry, renewal, expiring-acceptance metric | L |
-| Exceptions: Phases 1 and 2 done (request, assessment, separated approval, validity, acceptance records, register, risk links; renewal, suspension, revocation, closure validation, emergency path, non-waivable requirements, periodic reviews, reassessment flags; see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)). Remaining, in order: | |
+| Exceptions: Phases 1 and 2 done (request, assessment, separated approval, validity, acceptance records, register, risk links; renewal, suspension, revocation, closure validation, emergency path, non-waivable requirements, periodic reviews, reassessment flags; see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)). Remaining, in order. **Superseded by the platform plan:** E4 to E9 are folded into the phases named below (see [GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md) section 6.1). | |
 | — E2 remainder: create a new Draft risk from an exception, prefilled and linked; a separate renewal draft so a rejected renewal leaves the working copy untouched | M |
 | — E3 evidence: done in Phase 3 (versions, upload with type and size checks, hashing, optional malware scanning, append-only comments). Remaining: object storage backend, retention enforcement, comment-correction control | S |
-| — E4 compensating control testing history and remediation plans with tasks | L |
-| — E5 business-unit and regional scoping of exception access (D5) | M |
-| — E6 exception overview dashboard, charts, saved views for the exception register, snapshots and as-of validity, reports, printable exception report, My Workspace widget | L |
-| — E7 notifications, expiry and review reminders, idempotent sweep, delegation and escalation | L |
-| — E8 policy and category administration (propose and approve, as ADR-015) | M |
-| — E9 integrations, AI assistance behind a flag, audit hash chain, performance and accessibility review | L |
+| — E4 compensating control testing history and remediation plans with tasks: platform phases G11 (findings and remediation actions) and G12 (control testing) | L |
+| — E5 business-unit and regional scoping of exception access (D5): platform phase G1, widened to risks and every new module | M |
+| — E6 exception overview dashboard, charts, saved views for the exception register, snapshots and as-of validity, reports, printable exception report, My Workspace widget: platform phases G2, G6, G8, G27 and G32 | L |
+| — E7 notifications, expiry and review reminders, idempotent sweep, delegation and escalation: platform phase G6 | L |
+| — E8 policy and category administration (propose and approve, as ADR-015): a small exception PR after G5; the policy library and framework catalogs are G5 and G10 | M |
+| — E9 integrations, AI assistance behind a flag, audit hash chain, performance and accessibility review: platform phases G20, G36 to G38 and G41 | L |
 | POA&M with milestones | L |
 | Control testing: method, result, deficiency severity, test history | L |
 | Evidence repository: upload, hash, collector, expiry | L |
@@ -79,3 +79,7 @@ L (a week or more). Nothing here has been started unless noted.
 
 The deferred items from the research proposal are listed in ADR-012 of
 [DECISION_LOG.md](DECISION_LOG.md).
+
+The platform expansion (five new blades: Automated Risk Assessments, Third-Party Risk Management, Policy and Control Mapping, Compliance Dashboards and Reporting, AI and Advanced Analytics) is sequenced as phases G0 to G41 in
+[GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md). Where an item above overlaps a G phase, the G phase
+governs the order; this backlog keeps the item for traceability.

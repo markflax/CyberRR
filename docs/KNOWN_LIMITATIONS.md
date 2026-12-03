@@ -4,8 +4,9 @@ Stated plainly so that nobody relies on something that is not there.
 
 ## Scope
 
-- This is the first slice of Phase 1, not the full product. See
-  [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for what is missing.
+- This is the risk register, workflow and exception core, not the full product. See
+  [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for what is built and what is missing, and
+  [GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md) for what is planned.
 - It has never been deployed or used with real data.
 
 ## Methodology
@@ -124,8 +125,8 @@ Phases 1 to 3 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MAN
 - Revocation and suspension take effect for the whole exception; there is no partial
   revocation of individual scope items.
 - Review-overdue status is derived when read. Nobody is notified when a review falls due.
-- Supporting documents are text references. Nothing is uploaded, versioned, hashed or scanned.
-  There are no comments.
+- The Phase 1 supporting references on an exception are unverified text. Evidence files, notes
+  and links are versioned, hashed and, when a scanner is configured, scanned; comments exist.
 - Compensating controls are library controls with an asserted effectiveness and an evidence
   reference. There is no control testing, and a failing control does not flag the exception.
 - The remediation plan is the exit strategy text and a target date. There are no tasks or
@@ -184,13 +185,20 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 
 ## Platform
 
-- No notifications, background jobs, file storage or integrations.
-- The API is read-only for exceptions too: no single-exception endpoint and no write endpoints.
-- The API is read-only and session-authenticated; there are no API tokens.
+- No notifications, background jobs or integrations. Files are stored in PostgreSQL; there is no
+  object storage backend.
+- The API is session-authenticated; there are no API tokens. It is read-only except for the
+  exception evidence upload routes. There is no single-exception read endpoint.
 - Performance is unmeasured beyond about 60 risks.
 - Accessibility has had no formal audit.
 - Tested in Chrome on a desktop only.
-- No CI, no container image, no backup procedure.
+- No container image and no backup procedure.
+- CI runs on GitHub (`.github/workflows/ci.yml`) but has not been observed running on GitHub
+  at the time of writing (see TESTING.md). `npm audit` reports three high-severity advisories in the
+  Prisma toolchain (`prisma`, `@prisma/config`, `effect`, a ReDoS in a template-literal
+  parser). The only fix npm offers is a downgrade to Prisma 6, which was not taken. CI fails on
+  critical advisories in production dependencies and reports the highs without failing. Whether
+  the advisory is reachable through this application's use of Prisma has not been assessed.
 
 ## Research
 

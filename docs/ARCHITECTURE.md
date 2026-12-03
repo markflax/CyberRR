@@ -32,9 +32,9 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 |---|---|
 | `src/proxy.ts` | per-request correlation id, Content Security Policy, redirect to sign-in |
 | `src/app/login`, `src/app/api/auth` | sign-in page and next-auth handler |
-| `src/app/(app)` | authenticated pages: dashboard, workspace, risks, exceptions, controls, approvals, snapshots, audit, methodology |
+| `src/app/(app)` | authenticated pages: dashboard, workspace, risks, exceptions, controls, approvals, snapshots, audit, admin (methodology, users) |
 | `src/app/(app)/actions.ts` | server actions; thin wrappers over domain services |
-| `src/app/api/v1` | `health`, `risks`, `risks/export`, `exceptions`, `exceptions/export` |
+| `src/app/api/v1` | `health`, `risks`, `risks/export`, `exceptions`, `exceptions/export`, and the exception evidence routes (list, add, new version, download) |
 | `src/components` | UI components; `shell/` for the application frame |
 | `src/lib` | navigation definition and formatting helpers |
 | `src/server/auth` | next-auth options, configuration checks, session to context |
@@ -51,7 +51,13 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/server/domains/savedview` | personal saved register views: query canonicalization (pure) and service |
 | `src/server/domains/exception` | exception management: lifecycle and validity, submission rules, approval routing, policy document, register filters and default taxonomy (pure); service. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md) |
 | `src/server/domains/workspace` | My Workspace: due state, party roles and assessment grouping (pure); composes the `listMy*` functions of the risk, assessment and treatment services |
-| `src/server/{api,csv,db,errors,validation}.ts` | cross-cutting helpers |
+| `src/server/files` | subject-agnostic file layer: store (PostgreSQL), malware scanner, content sniffing, size policy, upload (ADR-020) |
+| `src/server/domains/evidence` | evidence library: documents, versions, links to subjects through adapters (`subjects.ts`), completeness |
+| `src/server/domains/snapshot` | on-demand position snapshots and comparison (ADR-016) |
+| `src/server/domains/methodology` | proposal and approval of scoring and appetite changes (ADR-015) |
+| `src/server/domains/treatment` | treatment progress, validation and due-date history rules and service |
+| `src/server/domains/user` | user and role administration |
+| `src/server/{api,csv,db,errors,request-origin,validation}.ts` | cross-cutting helpers; `request-origin.ts` is the cross-site check used by `apiHandler` |
 | `prisma` | schema, migrations, seed and demo data |
 | `scripts` | database setup, demo data removal |
 | `tests` | unit, integration, end-to-end |
@@ -108,5 +114,8 @@ There is no cross-organization administration and no row-level security in the d
 
 ## What is deliberately absent
 
-Background jobs, notifications, file storage, caching, rate limiting, a configurable workflow
-engine, and any external integration. See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+Background jobs and a service identity, notifications, caching, rate limiting, object storage
+(files are in PostgreSQL), business-unit access scoping, a configurable workflow engine, and any
+external integration. The platform expansion plan builds these as shared services
+([GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md), section 5). See
+[KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
