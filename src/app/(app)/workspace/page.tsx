@@ -22,7 +22,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   const work = await getMyWork(ctx);
   const ws = work.risk;
   const today = isoDay(todayUtc(work.generatedAt));
-  const toDecideCount = (ws?.approvals.toDecide.total ?? 0) + work.approvals.exceptions.length + work.approvals.policies.filter((p) => !p.escalated).length + work.approvals.mappings.filter((m) => !m.escalated).length + work.approvals.soas.filter((m) => !m.escalated).length;
+  const toDecideCount = (ws?.approvals.toDecide.total ?? 0) + work.approvals.exceptions.length + work.approvals.policies.filter((p) => !p.escalated).length + work.approvals.mappings.filter((m) => !m.escalated).length + work.approvals.soas.filter((m) => !m.escalated).length + work.approvals.templates.filter((m) => !m.escalated).length;
 
   return (
     <>
@@ -201,6 +201,33 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
                     <tr key={m.stepId} data-soa-approval={m.soaId} className="hover:bg-surface-2">
                       <td className="td min-w-64">
                         <Link className="link" href={`/soa/${m.soaId}?tab=approval`}>{m.title}</Link> <span className="text-muted">{m.framework}</span>
+                      </td>
+                      <td className="td">
+                        {m.step} <span className="text-muted">({m.stage})</span>
+                      </td>
+                      <td className="td">{m.submittedBy}</td>
+                      <td className="td whitespace-nowrap">
+                        {m.slaDueAt ? fmtDate(m.slaDueAt) : <span className="text-muted">No target</span>}
+                        {m.overdue && <Badge className={`ml-1 ${RATING_CLASS.CRITICAL}`}>Overdue</Badge>}
+                      </td>
+                      <td className="td">
+                        {m.escalated ? <span className="text-muted">Escalated to you for follow-up{m.blocker ? `: ${m.blocker}` : ""}</span> : <span>For your decision</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </Table>
+              </section>
+            )}
+            {work.approvals.templates.length > 0 && (
+              <section data-testid="template-approvals" aria-labelledby="template-approvals-h">
+                <h3 id="template-approvals-h" className="px-3 pb-1 text-xs font-semibold uppercase text-muted">
+                  Assessment template steps waiting for my decision or escalated to me
+                </h3>
+                <Table headers={["Template version", "Step", "Submitted by", "Target", "Status"]}>
+                  {work.approvals.templates.map((m) => (
+                    <tr key={m.stepId} data-template-approval={m.versionId} className="hover:bg-surface-2">
+                      <td className="td min-w-64">
+                        <Link className="link" href={`/assessments/templates/${m.templateNumber}?tab=approval`}>{m.title}</Link> <span className="text-muted">{m.templateNumber}</span>
                       </td>
                       <td className="td">
                         {m.step} <span className="text-muted">({m.stage})</span>

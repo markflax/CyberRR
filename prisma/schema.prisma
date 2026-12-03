@@ -280,6 +280,7 @@ enum CounterKind {
   FINDING
   REMEDIATION
   CONTROL_TEST
+  TEMPLATE
 }
 
 /// What kind of thing an inventory asset is. Applications are assets of kind APPLICATION.
@@ -417,6 +418,15 @@ model Organization {
   soaEntryRisks            SoaEntryRisk[]
   soaEntryEvidence         SoaEntryEvidence[]
   soaPublications          SoaPublication[]
+  assessmentTemplates      AssessmentTemplate[]
+  templateVersions         TemplateVersion[]
+  templateSections         TemplateSection[]
+  templateQuestions        Question[]
+  questionRules            QuestionRule[]
+  scoringRules             ScoringRule[]
+  findingRules             FindingRule[]
+  questionControlMappings  QuestionControlMapping[]
+  questionLibraryItems     QuestionLibraryItem[]
 }
 
 model LegalEntity {
@@ -631,6 +641,12 @@ model User {
   soaEvidenceLinksCreated     SoaEntryEvidence[]              @relation("SoaEvidenceLinkedBy")
   soaEvidenceLinksRemoved     SoaEntryEvidence[]              @relation("SoaEvidenceUnlinkedBy")
   soaPublished                SoaPublication[]                @relation("SoaPublishedBy")
+  templatesCreated            AssessmentTemplate[]            @relation("TemplateCreatedBy")
+  templatesArchived           AssessmentTemplate[]            @relation("TemplateArchivedBy")
+  templateVersionsCreated     TemplateVersion[]               @relation("TemplateVersionCreatedBy")
+  templateVersionsPublished   TemplateVersion[]               @relation("TemplateVersionPublishedBy")
+  libraryItemsCreated         QuestionLibraryItem[]           @relation("LibraryItemCreatedBy")
+  libraryItemsRetired         QuestionLibraryItem[]           @relation("LibraryItemRetiredBy")
 
   @@index([organizationId, isActive])
 }
@@ -1281,6 +1297,7 @@ model Control {
   testResults         ControlTestResult[]
   deficiencies        ControlDeficiencyDetail[]
   soaEntries          SoaEntry[]
+  questionMappings    QuestionControlMapping[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -2598,6 +2615,7 @@ enum WorkflowRecordType {
   POLICY_VERSION
   CONTROL_MAPPING
   STATEMENT_OF_APPLICABILITY
+  TEMPLATE_VERSION
 }
 
 enum WorkflowInstanceStatus {
@@ -2666,6 +2684,8 @@ model RecordVersion {
   mapping         ControlRequirementMapping? @relation("MappingRecordVersions", fields: [mappingId], references: [id], onDelete: Restrict)
   soaId           String?
   soa             StatementOfApplicability?  @relation("SoaRecordVersions", fields: [soaId], references: [id], onDelete: Restrict)
+  templateVersionId String?
+  templateVersion   TemplateVersion?         @relation("TemplateRecordVersions", fields: [templateVersionId], references: [id], onDelete: Restrict)
   version         Int
   /// SUBMISSION or RESUBMISSION.
   reason          String
@@ -2678,6 +2698,7 @@ model RecordVersion {
   approvedFor        PolicyVersion?             @relation("PolicyApprovedRecordVersion")
   approvedForMapping ControlRequirementMapping? @relation("MappingApprovedRecordVersion")
   soaPublication     SoaPublication?
+  publishedTemplate  TemplateVersion?           @relation("TemplatePublishedRecordVersion")
   instances          WorkflowInstance[]
   steps              ApprovalStep[]
   decisions          ApprovalDecision[]
@@ -2685,6 +2706,7 @@ model RecordVersion {
   @@unique([policyVersionId, version])
   @@unique([mappingId, version])
   @@unique([soaId, version])
+  @@unique([templateVersionId, version])
   @@index([organizationId])
 }
 
@@ -2700,6 +2722,8 @@ model WorkflowInstance {
   mapping             ControlRequirementMapping? @relation(fields: [mappingId], references: [id], onDelete: Restrict)
   soaId               String?
   soa                 StatementOfApplicability?  @relation(fields: [soaId], references: [id], onDelete: Restrict)
+  templateVersionId   String?
+  templateVersion     TemplateVersion?           @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
   definitionVersionId String
   definitionVersion   WorkflowDefinitionVersion  @relation(fields: [definitionVersionId], references: [id])
   recordVersionId     String
@@ -2723,6 +2747,7 @@ model WorkflowInstance {
   @@index([policyVersionId])
   @@index([mappingId])
   @@index([soaId])
+  @@index([templateVersionId])
 }
 
 /// One approval required by one run. Steps of the same stage run in parallel; a stage starts when the previous one is approved.
@@ -3973,4 +3998,306 @@ model SoaPublication {
 
   @@unique([soaId, version])
   @@index([organizationId])
+}
+
+// ─────────────────────────── Assessment templates (G14, ADR-035) ───────────────────────────
+
+/// What a template assesses. The spec's assessment types; OTHER for an organization's own kind.
+enum AssessmentType {
+  ENTERPRISE_CYBERSECURITY
+  BUSINESS_APPLICATION
+  CLOUD_SECURITY
+  INFRASTRUCTURE
+  DATA_PRIVACY
+  AI_ML
+  THIRD_PARTY
+  BUSINESS_CONTINUITY
+  RANSOMWARE_READINESS
+  IDENTITY_ACCESS
+  DATA_PROTECTION
+  MERGERS_ACQUISITIONS
+  REGULATORY_COMPLIANCE
+  SECURITY_ARCHITECTURE
+  NEW_TECHNOLOGY
+  VULNERABILITY
+  CROWN_JEWEL
+  PROJECT_SECURITY
+  THREAT_SCENARIO
+  CONTROL_EFFECTIVENESS
+  OTHER
+}
+
+enum TemplateStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+/// A version is edited only as a draft. Published versions never change; publishing the next one supersedes it.
+enum TemplateVersionStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  SUPERSEDED
+}
+
+enum QuestionType {
+  YES_NO
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  FREE_TEXT
+  NUMERIC
+  PERCENTAGE
+  DATE
+  FILE_ATTACHMENT
+  EVIDENCE_REQUIREMENT
+}
+
+/// SHOW_WHEN decides whether a question is asked; REQUIRE_WHEN makes an optional question mandatory.
+enum QuestionRuleKind {
+  SHOW_WHEN
+  REQUIRE_WHEN
+}
+
+/// An assessment template (`TPL-`): its name and type, and its versions. Archived templates keep
+/// every version and can still be cloned; they get no new version.
+model AssessmentTemplate {
+  id                  String           @id @default(cuid())
+  organizationId      String
+  organization        Organization     @relation(fields: [organizationId], references: [id])
+  templateNumber      String
+  name                String
+  description         String?
+  assessmentType      AssessmentType
+  /// The shipped starter template it was added from, if any.
+  starterKey          String?
+  /// The version it was cloned from (of another template, or an earlier one of this organization).
+  clonedFromVersionId String?
+  clonedFromVersion   TemplateVersion? @relation("TemplateClonedFrom", fields: [clonedFromVersionId], references: [id])
+  status              TemplateStatus   @default(ACTIVE)
+  archivedAt          DateTime?        @db.Timestamptz(6)
+  archivedById        String?
+  archivedBy          User?            @relation("TemplateArchivedBy", fields: [archivedById], references: [id])
+  archiveReason       String?
+  createdById         String
+  createdBy           User             @relation("TemplateCreatedBy", fields: [createdById], references: [id])
+  createdAt           DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime         @updatedAt @db.Timestamptz(6)
+  rowVersion          Int              @default(1)
+
+  versions TemplateVersion[] @relation("TemplateVersions")
+
+  @@unique([organizationId, templateNumber])
+  @@index([organizationId, status])
+  @@index([clonedFromVersionId])
+}
+
+/// One version of a template. Its sections, questions and rules are edited only while it is a draft
+/// (service and triggers); approval publishes it, after which nothing in it changes.
+model TemplateVersion {
+  id                     String                @id @default(cuid())
+  organizationId         String
+  organization           Organization          @relation(fields: [organizationId], references: [id])
+  templateId             String
+  template               AssessmentTemplate    @relation("TemplateVersions", fields: [templateId], references: [id])
+  version                Int
+  status                 TemplateVersionStatus @default(DRAFT)
+  /// Instructions shown to whoever answers the assessment.
+  introduction           String?
+  changeSummary          String?
+  /// The version this one was copied from: the previous version, or the source of a clone.
+  basedOnVersionId       String?
+  basedOnVersion         TemplateVersion?      @relation("TemplateVersionBasedOn", fields: [basedOnVersionId], references: [id])
+  publishedRecordVersionId String?             @unique
+  publishedRecordVersion RecordVersion?        @relation("TemplatePublishedRecordVersion", fields: [publishedRecordVersionId], references: [id])
+  contentSha256          String?               @db.Char(64)
+  publishedAt            DateTime?             @db.Timestamptz(6)
+  publishedById          String?
+  publishedBy            User?                 @relation("TemplateVersionPublishedBy", fields: [publishedById], references: [id])
+  createdById            String
+  createdBy              User                  @relation("TemplateVersionCreatedBy", fields: [createdById], references: [id])
+  createdAt              DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime              @updatedAt @db.Timestamptz(6)
+  rowVersion             Int                   @default(1)
+
+  sections        TemplateSection[]
+  questions       Question[]
+  questionRules   QuestionRule[]
+  scoringRules    ScoringRule[]
+  findingRules    FindingRule[]
+  controlMappings QuestionControlMapping[]
+  basedOnBy       TemplateVersion[]     @relation("TemplateVersionBasedOn")
+  clones          AssessmentTemplate[]  @relation("TemplateClonedFrom")
+  recordVersions  RecordVersion[]       @relation("TemplateRecordVersions")
+  instances       WorkflowInstance[]
+
+  @@unique([templateId, version])
+  @@index([organizationId, status])
+  @@index([basedOnVersionId])
+}
+
+/// A section of a template version, in order.
+model TemplateSection {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  versionId      String
+  version        TemplateVersion @relation(fields: [versionId], references: [id])
+  /// Stable within the version and kept by later versions, for example S1.
+  key            String
+  title          String
+  description    String?
+  position       Int
+
+  questions Question[]
+
+  @@unique([versionId, key])
+  @@index([organizationId])
+}
+
+/// A question of a template version. Conditions, scoring and finding rules refer to it by key.
+model Question {
+  id                  String               @id @default(cuid())
+  organizationId      String
+  organization        Organization         @relation(fields: [organizationId], references: [id])
+  versionId           String
+  version             TemplateVersion      @relation(fields: [versionId], references: [id])
+  sectionId           String
+  section             TemplateSection      @relation(fields: [sectionId], references: [id])
+  /// Stable within the version and kept by later versions, for example Q7.
+  key                 String
+  position            Int
+  type                QuestionType
+  prompt              String
+  helpText            String?
+  mandatory           Boolean              @default(false)
+  /// Relative weight in the template score; 0 leaves the question out of the score.
+  weight              Int                  @default(1)
+  /// Choices for single and multiple choice questions: [{ value, label }].
+  options             Json?
+  minValue            Decimal?             @db.Decimal(18, 4)
+  maxValue            Decimal?             @db.Decimal(18, 4)
+  /// For an evidence requirement: what evidence is expected.
+  evidenceDescription String?
+  /// The question this one follows up; it is asked when that question's answer meets its condition.
+  followUpOfId        String?
+  followUpOf          Question?            @relation("QuestionFollowUps", fields: [followUpOfId], references: [id])
+  /// The library question it was copied from, if any. The copy does not change when the library does.
+  libraryItemId       String?
+  libraryItem         QuestionLibraryItem? @relation(fields: [libraryItemId], references: [id])
+
+  followUps       Question[]               @relation("QuestionFollowUps")
+  rules           QuestionRule[]
+  scoringRule     ScoringRule?
+  findingRules    FindingRule[]
+  controlMappings QuestionControlMapping[]
+
+  @@unique([versionId, key])
+  @@index([sectionId, position])
+  @@index([organizationId])
+  @@index([followUpOfId])
+  @@index([libraryItemId])
+}
+
+/// A condition on a question: when it is asked, or when it becomes mandatory. The condition is a
+/// tree of clauses on other questions' answers, evaluated by `src/lib/template-logic.ts`.
+model QuestionRule {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  versionId      String
+  version        TemplateVersion  @relation(fields: [versionId], references: [id])
+  questionId     String
+  question       Question         @relation(fields: [questionId], references: [id])
+  kind           QuestionRuleKind
+  condition      Json
+
+  @@unique([questionId, kind])
+  @@index([versionId])
+  @@index([organizationId])
+}
+
+/// How a question's answer scores, from 0 to 100 before its weight is applied.
+model ScoringRule {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  versionId      String
+  version        TemplateVersion @relation(fields: [versionId], references: [id])
+  questionId     String          @unique
+  question       Question        @relation(fields: [questionId], references: [id])
+  config         Json
+
+  @@index([versionId])
+  @@index([organizationId])
+}
+
+/// A finding a matching answer will propose. Authored with the template; evaluated against
+/// submitted assessments in G16.
+model FindingRule {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  versionId      String
+  version        TemplateVersion @relation(fields: [versionId], references: [id])
+  questionId     String
+  question       Question        @relation(fields: [questionId], references: [id])
+  /// Stable within the version, for example F1.
+  key            String
+  condition      Json
+  severity       FindingSeverity
+  title          String
+  recommendation String?
+
+  @@unique([versionId, key])
+  @@index([questionId])
+  @@index([organizationId])
+}
+
+/// A control a question asks about.
+model QuestionControlMapping {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  versionId      String
+  version        TemplateVersion @relation(fields: [versionId], references: [id])
+  questionId     String
+  question       Question        @relation(fields: [questionId], references: [id])
+  controlId      String
+  control        Control         @relation(fields: [controlId], references: [id])
+
+  @@unique([questionId, controlId])
+  @@index([versionId])
+  @@index([controlId])
+  @@index([organizationId])
+}
+
+/// A reusable question of the organization. Adding it to a draft copies it; the library item can
+/// then change or be retired without touching any template.
+model QuestionLibraryItem {
+  id                  String       @id @default(cuid())
+  organizationId      String
+  organization        Organization @relation(fields: [organizationId], references: [id])
+  category            String
+  type                QuestionType
+  prompt              String
+  helpText            String?
+  options             Json?
+  minValue            Decimal?     @db.Decimal(18, 4)
+  maxValue            Decimal?     @db.Decimal(18, 4)
+  evidenceDescription String?
+  /// Default scoring copied with the question: the same shape as ScoringRule.config.
+  scoring             Json?
+  retiredAt           DateTime?    @db.Timestamptz(6)
+  retiredById         String?
+  retiredBy           User?        @relation("LibraryItemRetiredBy", fields: [retiredById], references: [id])
+  retireReason        String?
+  createdById         String
+  createdBy           User         @relation("LibraryItemCreatedBy", fields: [createdById], references: [id])
+  createdAt           DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime     @updatedAt @db.Timestamptz(6)
+  rowVersion          Int          @default(1)
+
+  questions Question[]
+
+  @@index([organizationId, category])
 }

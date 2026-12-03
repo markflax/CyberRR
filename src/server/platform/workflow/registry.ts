@@ -1,4 +1,5 @@
 import type { WorkflowRecordType } from "@/generated/prisma/enums";
+import { DEFAULT_TEMPLATE_WORKFLOW, TEMPLATE_WORKFLOW } from "@/server/domains/assessmenttemplate/workflow";
 import { DEFAULT_MAPPING_WORKFLOW, MAPPING_WORKFLOW } from "@/server/domains/framework/workflow";
 import { DEFAULT_POLICY_WORKFLOW, POLICY_WORKFLOW } from "@/server/domains/policy/workflow";
 import { DEFAULT_SOA_WORKFLOW, SOA_WORKFLOW } from "@/server/domains/soa/workflow";
@@ -23,5 +24,10 @@ export const WORKFLOW_RECORD_TYPES: Record<
     descriptor: SOA_WORKFLOW,
     defaultDefinition: DEFAULT_SOA_WORKFLOW,
     changeSummary: "Default Statement of Applicability approval: one approval by the CISO, who did not submit or edit it.",
+  },
+  TEMPLATE_VERSION: {
+    descriptor: TEMPLATE_WORKFLOW,
+    defaultDefinition: DEFAULT_TEMPLATE_WORKFLOW,
+    changeSummary: "Default template publication: one approval by a CISO or cyber risk manager who did not submit or edit the version.",
   },
 };

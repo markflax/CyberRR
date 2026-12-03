@@ -1,9 +1,9 @@
 import type { CounterKind } from "@/generated/prisma/enums";
 import type { Tx } from "@/server/db";
 
-const PREFIX: Record<CounterKind, string> = { RISK: "CYB", TREATMENT: "TRT", CONTROL: "CTL", EXCEPTION: "EXC", ASSET: "AST", BUSINESS_PROCESS: "BPR", EVIDENCE: "EVD", POLICY: "POL", FINDING: "FND", REMEDIATION: "RMD", CONTROL_TEST: "TST" };
+const PREFIX: Record<CounterKind, string> = { RISK: "CYB", TREATMENT: "TRT", CONTROL: "CTL", EXCEPTION: "EXC", ASSET: "AST", BUSINESS_PROCESS: "BPR", EVIDENCE: "EVD", POLICY: "POL", FINDING: "FND", REMEDIATION: "RMD", CONTROL_TEST: "TST", TEMPLATE: "TPL" };
 /** Exceptions use six digits (EXC-2026-000001), as the exception specification requires. */
-const DIGITS: Record<CounterKind, number> = { RISK: 4, TREATMENT: 4, CONTROL: 4, EXCEPTION: 6, ASSET: 4, BUSINESS_PROCESS: 4, EVIDENCE: 4, POLICY: 4, FINDING: 4, REMEDIATION: 4, CONTROL_TEST: 4 };
+const DIGITS: Record<CounterKind, number> = { RISK: 4, TREATMENT: 4, CONTROL: 4, EXCEPTION: 6, ASSET: 4, BUSINESS_PROCESS: 4, EVIDENCE: 4, POLICY: 4, FINDING: 4, REMEDIATION: 4, CONTROL_TEST: 4, TEMPLATE: 4 };
 
 /**
  * Allocates the next permanent identifier, for example CYB-2026-0001 or EXC-2026-000001.

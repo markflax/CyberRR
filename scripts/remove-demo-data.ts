@@ -18,13 +18,20 @@ const confirm = process.argv.includes("--confirm");
 
 /**
  * Row triggers that refuse these deletions to the application, suspended inside the transaction
- * only: the audit history, and a published policy version's business units and regions.
+ * only: the audit history, a published policy version's business units and regions, and the
+ * content of published template versions.
  */
 const SUSPENDED_TRIGGERS: [table: string, trigger: string][] = [
   ["AuditEvent", "audit_event_no_update_delete"],
   ["PolicyVersionBusinessUnit", "policy_version_business_unit_integrity"],
   ["PolicyVersionRegion", "policy_version_region_integrity"],
   ["FindingLink", "finding_link_integrity"],
+  ["TemplateSection", "template_section_content"],
+  ["Question", "question_content"],
+  ["QuestionRule", "question_rule_content"],
+  ["ScoringRule", "scoring_rule_content"],
+  ["FindingRule", "finding_rule_content"],
+  ["QuestionControlMapping", "question_control_mapping_content"],
 ];
 
 /** Deletion order respects foreign keys. Each statement is scoped to the demo organization ids. */
@@ -52,6 +59,13 @@ const STEPS: [label: string, sql: string][] = [
   ["statement evidence links", `DELETE FROM "SoaEntryEvidence" WHERE "organizationId" = ANY($1)`],
   ["statement risk links", `DELETE FROM "SoaEntryRisk" WHERE "organizationId" = ANY($1)`],
   ["statement entries", `DELETE FROM "SoaEntry" WHERE "organizationId" = ANY($1)`],
+  ["template control mappings", `DELETE FROM "QuestionControlMapping" WHERE "organizationId" = ANY($1)`],
+  ["template finding rules", `DELETE FROM "FindingRule" WHERE "organizationId" = ANY($1)`],
+  ["template scoring rules", `DELETE FROM "ScoringRule" WHERE "organizationId" = ANY($1)`],
+  ["template conditions", `DELETE FROM "QuestionRule" WHERE "organizationId" = ANY($1)`],
+  ["template questions", `DELETE FROM "Question" WHERE "organizationId" = ANY($1)`],
+  ["template sections", `DELETE FROM "TemplateSection" WHERE "organizationId" = ANY($1)`],
+  ["question library", `DELETE FROM "QuestionLibraryItem" WHERE "organizationId" = ANY($1)`],
   ["evidence links", `DELETE FROM "EvidenceLink" WHERE "organizationId" = ANY($1)`],
   ["evidence reviews", `DELETE FROM "EvidenceReview" WHERE "organizationId" = ANY($1)`],
   ["assessed control evidence", `UPDATE "AssessmentControl" SET "evidenceId" = NULL WHERE "evidenceId" IN (SELECT "id" FROM "Evidence" WHERE "organizationId" = ANY($1))`],
@@ -87,12 +101,15 @@ const STEPS: [label: string, sql: string][] = [
   ["policy control links", `DELETE FROM "PolicyControl" WHERE "organizationId" = ANY($1)`],
   ["obligation deadlines", `DELETE FROM "ObligationDeadline" WHERE "organizationId" = ANY($1)`],
   ["obligation details", `DELETE FROM "ObligationDetail" WHERE "organizationId" = ANY($1)`],
-  // Policy versions and control mappings reference their record versions and are referenced by
-  // them, so they go in one statement.
+  // Policy versions, control mappings and template versions reference their record versions and
+  // are referenced by them (and template versions by the templates cloned from them), so they go in
+  // one statement.
   [
-    "record versions (with their policy versions and control mappings)",
+    "record versions (with their policy versions, control mappings, template versions and templates)",
     `WITH removed_policies AS (DELETE FROM "PolicyVersion" WHERE "organizationId" = ANY($1) RETURNING "id"),
-          removed_mappings AS (DELETE FROM "ControlRequirementMapping" WHERE "organizationId" = ANY($1) RETURNING "id")
+          removed_mappings AS (DELETE FROM "ControlRequirementMapping" WHERE "organizationId" = ANY($1) RETURNING "id"),
+          removed_template_versions AS (DELETE FROM "TemplateVersion" WHERE "organizationId" = ANY($1) RETURNING "id"),
+          removed_templates AS (DELETE FROM "AssessmentTemplate" WHERE "organizationId" = ANY($1) RETURNING "id")
      DELETE FROM "RecordVersion" WHERE "organizationId" = ANY($1)`,
   ],
   ["statements of applicability", `DELETE FROM "StatementOfApplicability" WHERE "organizationId" = ANY($1)`],

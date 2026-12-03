@@ -238,9 +238,9 @@ describe("assessment check against the newest reviewed test (new drafts only)", 
 });
 
 describe("control testing permissions", () => {
-  it("adds four permissions, 72 in total then and 76 since G13 added four Statement of Applicability permissions", () => {
+  it("adds four permissions, 72 in total then 76 since G13 added four Statement of Applicability permissions and 79 since G14 added three template permissions", () => {
     expect(PERMISSIONS.filter((p) => ["control.planTests", "control.test", "control.reviewTest", "control.classifyDeficiency"].includes(p))).toHaveLength(4);
-    expect(PERMISSIONS).toHaveLength(76);
+    expect(PERMISSIONS).toHaveLength(79);
   });
 
   it("lets internal audit and the CISO alone finalize a deficiency classification (decision M3)", () => {

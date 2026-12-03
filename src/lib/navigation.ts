@@ -82,6 +82,31 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
+    // Blade 1 (G14). Only the template tabs work so far; the parent opens the template register
+    // until the overview is built (G18).
+    label: "Automated Risk Assessments",
+    items: [
+      {
+        label: "Automated Risk Assessments",
+        href: "/assessments/templates",
+        enabled: true,
+        permission: "template.view",
+        children: [
+          { label: "Overview", href: "/assessments", enabled: false },
+          { label: "All Assessments", href: "/assessments/all", enabled: false },
+          { label: "Assessment Templates", href: "/assessments/templates", enabled: true, permission: "template.view" },
+          { label: "Assessment Campaigns", href: "/assessments/campaigns", enabled: false },
+          { label: "Assessment Builder", href: "/assessments/builder", enabled: true, permission: "template.manage" },
+          { label: "Quantitative Analysis", href: "/assessments/quantitative", enabled: false },
+          { label: "Scheduled Assessments", href: "/assessments/scheduled", enabled: false },
+          { label: "Assessment Findings", href: "/assessments/findings", enabled: false },
+          { label: "Assessment History", href: "/assessments/history", enabled: false },
+          { label: "Configuration", href: "/assessments/configuration", enabled: false },
+        ],
+      },
+    ],
+  },
+  {
     // Blade 3 (G9). Tabs that later phases build stay disabled until then.
     label: "Policy and Control Mapping",
     items: [
@@ -111,7 +136,7 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "Governance",
     items: [
-      { label: "Approvals", href: "/approvals", enabled: true, permission: ["risk.view", "policy.approve", "framework.approveMapping", "soa.approve"] },
+      { label: "Approvals", href: "/approvals", enabled: true, permission: ["risk.view", "policy.approve", "framework.approveMapping", "soa.approve", "template.approve"] },
       { label: "Audit History", href: "/audit", enabled: true, permission: "audit.view" },
       { label: "Incident Materiality", href: "/materiality", enabled: false },
       { label: "Board Reporting", href: "/board", enabled: false },

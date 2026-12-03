@@ -21,7 +21,7 @@ async function main() {
     throw new Error("The demonstration organization already exists. Remove it first with `npm run db:remove-demo -- --confirm`.");
   }
 
-  const { organizationId, emailOf, counts, exceptionCounts, inventory, evidence, policies, frameworks, findings, controlTests, soa } = await seedDemoOrganization(db, DEMO_ORG);
+  const { organizationId, emailOf, counts, exceptionCounts, inventory, evidence, policies, frameworks, findings, controlTests, soa, templates } = await seedDemoOrganization(db, DEMO_ORG);
 
   const total = await db.risk.count({ where: { organizationId } });
   const exceptions = await db.exception.count({ where: { organizationId } });
@@ -34,6 +34,7 @@ async function main() {
   console.log(`Findings and remediation (fictional): ${findings.findings} findings (${findings.closed} closed), ${findings.actions} remediation actions (${findings.validated} validated), ${findings.exceptionPlans} exception remediation plan.`);
   console.log(`Control testing (fictional): ${controlTests.plans} test plans, ${controlTests.tests} tests (${controlTests.reviewed} reviewed), ${controlTests.deficiencies} control deficiency.`);
   console.log(`Statement of Applicability (fictional decisions on the ISO/IEC 27001:2022 identifiers, no licensed text): ${soa.entries} entries, ${soa.published} published version, ${soa.draftChanges} later draft change.`);
+  console.log(`Assessment templates (starter templates, demo decisions): ${templates.templates} templates, ${templates.published} published version, ${templates.drafts} draft, ${templates.libraryItems} library questions.`);
   console.log(`Exception states: ${Object.entries(exceptionCounts).map(([k, v]) => `${k}=${v}`).join(", ")}`);
   console.log("Development sign-in personas (no passwords; development only):");
   for (const p of PEOPLE) console.log(`  ${emailOf(p).padEnd(48)} ${p.roles.join(", ")}`);

@@ -130,6 +130,37 @@ import {
   withdrawSoa,
 } from "@/server/domains/soa/service";
 import {
+  addFindingRule,
+  addFromLibrary,
+  addQuestion,
+  addSection,
+  addStarterTemplate,
+  archiveTemplate,
+  cloneTemplate,
+  createLibraryItem,
+  createTemplate,
+  decideTemplateStep,
+  mapControl,
+  moveQuestion,
+  moveSection,
+  removeFindingRule,
+  removeQuestion,
+  removeSection,
+  retireLibraryItem,
+  saveQuestionToLibrary,
+  setCondition,
+  setScoring,
+  startNewVersion,
+  submitVersion,
+  unmapControl,
+  updateLibraryItem,
+  updateQuestion,
+  updateSection,
+  updateTemplate,
+  updateVersion,
+  withdrawVersion,
+} from "@/server/domains/assessmenttemplate/service";
+import {
   addBuiltInFramework,
   addObligationDeadline,
   checkFrameworkImport,
@@ -1152,5 +1183,99 @@ export async function soaEntryAction(entryId: string, action: keyof typeof SOA_E
 export async function decideSoaStepAction(input: Record<string, unknown>) {
   const result = await run((ctx) => decideSoaStep(ctx, input));
   if (result.ok) revalidateSoa();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+// ───────────────────────────── Assessment templates (G14) ─────────────────────────────
+
+function revalidateTemplates() {
+  revalidatePath("/assessments", "layout");
+  revalidatePath("/approvals");
+  revalidatePath("/my-work");
+}
+
+const TEMPLATE_CREATE_ACTIONS = {
+  create: createTemplate,
+  starter: addStarterTemplate,
+  clone: cloneTemplate,
+} as const;
+
+/** Create a template, add one from a starter, or clone a published version. Returns the new template's number and draft. */
+export async function createTemplateAction(action: keyof typeof TEMPLATE_CREATE_ACTIONS, input: Record<string, unknown>) {
+  if (!Object.hasOwn(TEMPLATE_CREATE_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run((ctx) => TEMPLATE_CREATE_ACTIONS[action](ctx, input));
+  if (result.ok) revalidateTemplates();
+  return result.ok ? { ok: true as const, data: { templateNumber: result.data.templateNumber, versionId: result.data.versionId } } : result;
+}
+
+const TEMPLATE_ACTIONS = {
+  update: updateTemplate,
+  archive: archiveTemplate,
+  newVersion: startNewVersion,
+} as const;
+
+/** Edit or archive a template, or start its next version. The service authorizes, validates, checks the row version and audits. */
+export async function templateAction(templateId: string, action: keyof typeof TEMPLATE_ACTIONS, input: Record<string, unknown>) {
+  if (!Object.hasOwn(TEMPLATE_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run(async (ctx) => {
+    const r = await TEMPLATE_ACTIONS[action](ctx, templateId, input);
+    return "versionId" in r ? r.versionId : null;
+  });
+  if (result.ok) revalidateTemplates();
+  return result;
+}
+
+const BUILDER_ACTIONS = {
+  updateVersion,
+  addSection,
+  updateSection,
+  moveSection,
+  removeSection,
+  addQuestion,
+  updateQuestion,
+  moveQuestion,
+  removeQuestion,
+  addFromLibrary,
+  setCondition,
+  setScoring,
+  addFindingRule,
+  removeFindingRule,
+  mapControl,
+  unmapControl,
+  saveToLibrary: saveQuestionToLibrary,
+  submit: submitVersion,
+  withdraw: withdrawVersion,
+} as const;
+
+/** One builder change to a draft version, or its submission or withdrawal. Every change names the version's row version. */
+export async function builderAction(versionId: string, action: keyof typeof BUILDER_ACTIONS, input: Record<string, unknown>) {
+  if (!Object.hasOwn(BUILDER_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run(async (ctx) => {
+    await BUILDER_ACTIONS[action](ctx, versionId, input);
+  });
+  if (result.ok) revalidateTemplates();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+/** One decision on one template publication step, bound to the record version and hash the approver was shown. */
+export async function decideTemplateStepAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => decideTemplateStep(ctx, input));
+  if (result.ok) revalidateTemplates();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+const LIBRARY_ACTIONS = {
+  update: updateLibraryItem,
+  retire: retireLibraryItem,
+} as const;
+
+/** Add a question to the library, or change or retire one. */
+export async function libraryAction(itemId: string | null, action: "create" | keyof typeof LIBRARY_ACTIONS, input: Record<string, unknown>) {
+  if (action !== "create" && !Object.hasOwn(LIBRARY_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run(async (ctx) => {
+    if (action === "create") await createLibraryItem(ctx, input);
+    else await LIBRARY_ACTIONS[action](ctx, itemId ?? "", input);
+  });
+  if (result.ok) revalidateTemplates();
   return result.ok ? { ok: true as const, data: undefined } : result;
 }
