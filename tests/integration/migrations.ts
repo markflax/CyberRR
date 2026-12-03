@@ -13,7 +13,7 @@ const MIGRATIONS_DIR = join(root, "prisma/migrations");
 const ROLLBACK_DIR = join(root, "prisma/rollback");
 
 /** Migrations that are left applied when a later rollback runs, because PostgreSQL cannot drop an enum value. */
-const KEPT_ON_ROLLBACK = new Set(["20261207000000_inventory_enums"]);
+const KEPT_ON_ROLLBACK = new Set(["20261207000000_inventory_enums", "20261208000000_evidence_subject_enums"]);
 
 const statements = (path: string) =>
   readFileSync(path, "utf8")

@@ -10,10 +10,11 @@ import { evidenceAdapter } from "@/server/platform/records/registry";
  * Evidence itself knows nothing about exceptions, controls or vendors. The module that owns a
  * record type supplies an evidence adapter as part of its record adapter in the record registry
  * (`src/server/platform/records/registry.ts`): how to find a record the caller may see, lock it,
- * say what the caller may do with its evidence, whether it is closed to changes, and which roles a
- * document can have on it. Adding a module means a new `EvidenceSubjectType` value, one nullable
- * foreign key on `EvidenceLink`, and an `evidence` adapter on that module's record adapter. The
- * evidence service does not change, and there is one registry rather than two.
+ * say what the caller may do with its evidence, whether it is closed to changes, which roles a
+ * document can have on it, and which links a caller may see in the library. Adding a module means
+ * a new `EvidenceSubjectType` value, one nullable foreign key on `EvidenceLink`, and an `evidence`
+ * adapter on that module's record adapter. The evidence service does not change, and there is one
+ * registry rather than two.
  */
 
 export interface EvidenceSubjectRef {
@@ -25,6 +26,10 @@ export interface EvidenceSubjectRef {
 export interface EvidenceSubject extends EvidenceSubjectRef {
   /** The record's human identifier, for audit labels and messages. */
   label: string;
+  /** The record's title or name, for lists of links. */
+  title: string;
+  /** Where the record's page is. */
+  href: string;
   /** A document attached to this record is never classified lower than this. */
   classification: Classification;
   /** The record no longer accepts changes to its evidence. */
@@ -43,8 +48,15 @@ export interface EvidenceSubject extends EvidenceSubjectRef {
   record: unknown;
 }
 
-/** The link columns of `EvidenceLink`: the subject type and one nullable foreign key per type. */
-export type EvidenceLinkColumns = Pick<Prisma.EvidenceLinkUncheckedCreateInput, "subjectType" | "exceptionId">;
+/** The record columns of `EvidenceLink`: one nullable foreign key per subject type. */
+export interface EvidenceLinkTarget {
+  exceptionId: string | null;
+  controlId: string | null;
+  assessmentControlId: string | null;
+}
+
+/** The link columns that point at one record: the subject type and that type's foreign key. */
+export type EvidenceLinkColumns = { subjectType: EvidenceSubjectType } & Partial<{ [K in keyof EvidenceLinkTarget]: string }>;
 
 /** The evidence part of a record adapter. */
 export interface EvidenceSubjectAdapter {
@@ -53,10 +65,14 @@ export interface EvidenceSubjectAdapter {
   /** The link columns that point at a record. */
   link(id: string): EvidenceLinkColumns;
   /** The record a stored link points at, or null when the link's column for this type is empty. */
-  idOfLink(link: { exceptionId: string | null }): string | null;
+  idOfLink(link: EvidenceLinkTarget): string | null;
   /** Whether a role is valid for this kind of record. */
   validRole(role: string): boolean;
   roles: readonly string[];
+  /** Links of this type whose record the caller can see: the library's scope filter. */
+  linkVisibilityWhere(ctx: RequestContext): Prisma.EvidenceLinkWhereInput;
+  /** Links of this type whose record is closed to changes, regardless of who is asking. */
+  frozenLinkWhere(): Prisma.EvidenceLinkWhereInput;
 }
 
 export const findSubject = (db: Db | Tx, ctx: RequestContext, type: EvidenceSubjectType, where: { id: string } | { label: string }) =>
@@ -72,16 +88,11 @@ export const rolesOf = (type: EvidenceSubjectType) => evidenceAdapter(type).role
 
 /** The Prisma filter for links that point at a record. */
 export function linkWhere(ref: EvidenceSubjectRef): Prisma.EvidenceLinkWhereInput {
-  const link = evidenceAdapter(ref.type).link(ref.id);
-  return { subjectType: link.subjectType, exceptionId: link.exceptionId };
+  return { ...evidenceAdapter(ref.type).link(ref.id) };
 }
 
 /** The record a link points at, as the adapter sees it. */
-export function subjectOfLink(
-  db: Db | Tx,
-  ctx: RequestContext,
-  link: { subjectType: EvidenceSubjectType; exceptionId: string | null },
-): Promise<EvidenceSubject> {
+export function subjectOfLink(db: Db | Tx, ctx: RequestContext, link: { subjectType: EvidenceSubjectType } & EvidenceLinkTarget): Promise<EvidenceSubject> {
   const id = evidenceAdapter(link.subjectType).idOfLink(link);
   if (!id) throw new Error("Evidence link has no record.");
   return findSubject(db, ctx, link.subjectType, { id });

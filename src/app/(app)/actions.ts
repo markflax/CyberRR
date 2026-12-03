@@ -15,7 +15,16 @@ import {
   submitAssessment,
 } from "@/server/domains/assessment/service";
 import { createControl } from "@/server/domains/control/service";
-import { addEvidenceVersion, createEvidence, supersedeEvidence, updateEvidenceControls } from "@/server/domains/evidence/service";
+import {
+  addEvidenceVersion,
+  createEvidence,
+  linkExistingEvidence,
+  reviewEvidenceVersion,
+  supersedeEvidence,
+  updateEvidenceCatalog,
+  updateEvidenceControls,
+} from "@/server/domains/evidence/service";
+import type { EvidenceSubjectType } from "@/generated/prisma/enums";
 import {
   createExceptionDraft,
   decideExceptionStep,
@@ -414,33 +423,49 @@ export async function exceptionLifecycleAction(action: ExceptionLifecycleAction,
   return result;
 }
 
-type EvidenceResult = Promise<{ subjectLabel: string }>;
+type EvidenceResult = { subjectHref: string | null; evidenceNumber: string };
 
-/** The evidence library is module-neutral; these actions serve the exception screens, so the record is always an exception. */
+/** Refreshes the record a document was changed through, and the library pages. */
+function revalidateEvidence(r: EvidenceResult) {
+  if (r.subjectHref) revalidatePath(r.subjectHref.split("?")[0] ?? r.subjectHref);
+  revalidatePath("/evidence");
+  revalidatePath(`/evidence/${r.evidenceNumber}`);
+}
 
-/** Adds a note or a link as evidence. Files are uploaded through the upload route, which takes the bytes. */
-export async function createEvidenceAction(exceptionId: string, input: Record<string, unknown>) {
-  const result = await run((ctx): EvidenceResult => createEvidence(ctx, { type: "EXCEPTION", id: exceptionId }, input));
-  if (result.ok) revalidatePath(`/exceptions/${result.data.subjectLabel}`);
+async function evidenceAction(fn: (ctx: RequestContext) => Promise<EvidenceResult>) {
+  const result = await run(fn);
+  if (result.ok) revalidateEvidence(result.data);
   return result;
 }
 
-export async function addEvidenceVersionAction(evidenceId: string, input: Record<string, unknown>) {
-  const result = await run((ctx): EvidenceResult => addEvidenceVersion(ctx, evidenceId, input));
-  if (result.ok) revalidatePath(`/exceptions/${result.data.subjectLabel}`);
-  return result;
+/** Adds a note or a link as evidence to a record. Files are uploaded through the upload routes, which take the bytes. */
+export async function createEvidenceAction(subject: { type: EvidenceSubjectType; id: string }, input: Record<string, unknown>) {
+  return evidenceAction((ctx) => createEvidence(ctx, { type: subject.type, id: subject.id }, input));
 }
 
-export async function updateEvidenceControlsAction(evidenceId: string, input: Record<string, unknown>) {
-  const result = await run((ctx): EvidenceResult => updateEvidenceControls(ctx, evidenceId, input));
-  if (result.ok) revalidatePath(`/exceptions/${result.data.subjectLabel}`);
-  return result;
+export async function addEvidenceVersionAction(evidenceId: string, input: Record<string, unknown>, scope?: { type: EvidenceSubjectType; id: string }) {
+  return evidenceAction((ctx) => addEvidenceVersion(ctx, evidenceId, input, undefined, { scope }));
 }
 
-export async function supersedeEvidenceAction(evidenceId: string, input: Record<string, unknown>) {
-  const result = await run((ctx): EvidenceResult => supersedeEvidence(ctx, evidenceId, input));
-  if (result.ok) revalidatePath(`/exceptions/${result.data.subjectLabel}`);
-  return result;
+export async function updateEvidenceControlsAction(evidenceId: string, input: Record<string, unknown>, scope?: { type: EvidenceSubjectType; id: string }) {
+  return evidenceAction((ctx) => updateEvidenceControls(ctx, evidenceId, input, new Date(), scope));
+}
+
+export async function supersedeEvidenceAction(evidenceId: string, input: Record<string, unknown>, scope?: { type: EvidenceSubjectType; id: string }) {
+  return evidenceAction((ctx) => supersedeEvidence(ctx, evidenceId, input, new Date(), scope));
+}
+
+/** Links an existing library document to another record. */
+export async function linkEvidenceAction(evidenceId: string, input: Record<string, unknown>) {
+  return evidenceAction((ctx) => linkExistingEvidence(ctx, evidenceId, input));
+}
+
+export async function updateEvidenceCatalogAction(evidenceId: string, input: Record<string, unknown>) {
+  return evidenceAction((ctx) => updateEvidenceCatalog(ctx, evidenceId, input));
+}
+
+export async function reviewEvidenceAction(evidenceId: string, input: Record<string, unknown>) {
+  return evidenceAction((ctx) => reviewEvidenceVersion(ctx, evidenceId, input));
 }
 
 /** Adds a comment to any registered record. The record's adapter decides whether the caller may see it and comment. */

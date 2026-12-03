@@ -369,16 +369,22 @@ export function processVisibilityWhere(ctx: RequestContext): Prisma.BusinessProc
 export interface EvidenceAccessFields {
   classification: Classification;
   createdById: string;
+  ownerId?: string | null;
+}
+
+/** The uploader and the named owner of a document are its parties. */
+export function isEvidenceParty(ctx: RequestContext, doc: { createdById: string; ownerId?: string | null }): boolean {
+  return doc.createdById === ctx.userId || (doc.ownerId != null && doc.ownerId === ctx.userId);
 }
 
 /**
- * A document is listed and downloadable only to someone who can view the record it is attached to
- * (checked by the module that owns the record) and either holds clearance for the document's
- * classification or added the document. Being a named party of the record does not lift a
- * document's classification.
+ * A document is listed and downloadable on a record's page only to someone who can view that
+ * record (checked by the module that owns the record) and either holds clearance for the
+ * document's classification or is a party of the document (uploaded it or is its owner). Being a
+ * named party of the record does not lift a document's classification.
  */
 export function canViewEvidence(ctx: RequestContext, doc: EvidenceAccessFields): boolean {
-  if (doc.createdById === ctx.userId) return true;
+  if (isEvidenceParty(ctx, doc)) return true;
   return visibleClassifications(ctx.roles).includes(doc.classification);
 }
 
@@ -388,5 +394,39 @@ export function canViewEvidence(ctx: RequestContext, doc: EvidenceAccessFields):
  * versions is above it.
  */
 export function evidenceVisibilityWhere(ctx: RequestContext): Prisma.EvidenceWhereInput {
-  return { OR: [{ versions: { none: { classification: { notIn: visibleClassifications(ctx.roles) } } } }, { createdById: ctx.userId }] };
+  return {
+    OR: [{ versions: { none: { classification: { notIn: visibleClassifications(ctx.roles) } } } }, { createdById: ctx.userId }, evidenceOwnedBy(ctx.userId)],
+  };
+}
+
+/**
+ * The owner clause, written so it is false rather than unknown when there is no owner: callers
+ * negate visibility to count hidden documents, and NOT over an unknown would drop the row.
+ */
+export function evidenceOwnedBy(userId: string): Prisma.EvidenceWhereInput {
+  return { AND: [{ ownerId: { not: null } }, { ownerId: userId }] };
+}
+
+/**
+ * The evidence library (plan section 5.4): a document is listed to a holder of `evidence.view` who
+ * is one of its parties, or who is cleared for it and can see at least one record it is linked to.
+ * The record check is the scope check: a document reaches the library caller only through a record
+ * their business unit, legal entity and region limits allow.
+ */
+export function canViewLibraryEvidence(ctx: RequestContext, doc: EvidenceAccessFields, linkedRecordVisible: boolean): boolean {
+  if (!can(ctx, "evidence.view")) return false;
+  if (isEvidenceParty(ctx, doc)) return true;
+  return visibleClassifications(ctx.roles).includes(doc.classification) && linkedRecordVisible;
+}
+
+/** `evidence.manage` on one document: "any" for any document the caller sees, "party" for documents they uploaded or own. */
+export function canManageEvidence(ctx: RequestContext, doc: { createdById: string; ownerId?: string | null }): boolean {
+  const scope = grantScope(ctx.roles, "evidence.manage");
+  if (scope === null) return false;
+  return scope === "any" || isEvidenceParty(ctx, doc);
+}
+
+/** Whether a set of roles is cleared for a classification without being a party, for checks on another user (an evidence owner). */
+export function rolesCleared(roles: readonly RoleKey[], classification: Classification): boolean {
+  return visibleClassifications(roles).includes(classification);
 }

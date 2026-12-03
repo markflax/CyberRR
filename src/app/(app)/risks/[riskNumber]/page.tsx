@@ -371,19 +371,24 @@ function ControlsTab({ risk, current }: { risk: RiskDetail; current: RiskDetail[
             const e = evaluated.get(control.id);
             return (
               <tr key={control.id}>
-                <td className="td"><span className="font-mono text-xs text-muted">{control.controlCode}</span> {control.name}</td>
+                <td className="td"><Link className="link font-mono text-xs" href={`/controls/${control.controlCode}`}>{control.controlCode}</Link> {control.name}</td>
                 <td className="td whitespace-nowrap">{label(control.nature)} · {label(control.automation)}</td>
                 <td className="td">{control.owner?.name ?? "—"}</td>
                 <td className="td">{e ? <StatusBadge value={e.designEffectiveness} /> : <span className="text-muted">Not evaluated</span>}</td>
                 <td className="td">{e ? <StatusBadge value={e.operatingEffectiveness} /> : <span className="text-muted">Not evaluated</span>}</td>
-                <td className="td">{e?.evidenceReference ?? <span className="text-muted">None identified</span>}</td>
+                <td className="td">
+                  {e?.evidence && <Link className="link font-mono text-xs" href={`/evidence/${e.evidence.evidenceNumber}`}>{e.evidence.evidenceNumber}</Link>}
+                  {e?.evidence && e.evidenceReference && " · "}
+                  {e?.evidenceReference}
+                  {!e?.evidence && !e?.evidenceReference && <span className="text-muted">None identified</span>}
+                </td>
               </tr>
             );
           })}
         </tbody>
       </table>
       <p className="px-3 py-2 text-xs text-muted">
-        Evidence is recorded as a reference. The evidence repository with files, review and expiry arrives in Phase 2; a reference alone does not prove effectiveness.
+        Evidence is a library item, a reference, or both. A reference alone does not prove effectiveness; library items show their review and expiry on their own page.
       </p>
     </Panel>
   );

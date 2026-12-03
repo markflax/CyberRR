@@ -9,7 +9,7 @@ import type { EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects"
  * later approvals, notifications, search and My Work) can point at is a `RecordType`, and each type
  * has exactly one adapter supplied by the domain that owns the table.
  */
-export const RECORD_TYPES = ["RISK", "EXCEPTION", "ASSET", "BUSINESS_PROCESS"] as const;
+export const RECORD_TYPES = ["RISK", "EXCEPTION", "ASSET", "BUSINESS_PROCESS", "CONTROL", "ASSESSMENT_CONTROL"] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];
 
 export interface RecordRef {
@@ -58,6 +58,8 @@ export interface RecordWhere {
   EXCEPTION: Prisma.ExceptionWhereInput;
   ASSET: Prisma.AssetWhereInput;
   BUSINESS_PROCESS: Prisma.BusinessProcessWhereInput;
+  CONTROL: Prisma.ControlWhereInput;
+  ASSESSMENT_CONTROL: Prisma.AssessmentControlWhereInput;
 }
 
 /**
@@ -81,7 +83,8 @@ export interface RecordAdapter<T extends RecordType> {
   listRelated(ctx: RequestContext, id: string): Promise<RelatedRecords>;
   /** The record's audit history, newest first. */
   activity(ctx: RequestContext, id: string, take: number): Promise<AuditEvent[]>;
-  commentArc(id: string): CommentArc;
+  /** The comment arc column; absent for record types that take no comments (the comments service refuses them). */
+  commentArc?: (id: string) => CommentArc;
   /** Present when evidence can be attached to the record type. */
   evidence?: EvidenceSubjectAdapter;
 }

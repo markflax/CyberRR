@@ -216,6 +216,7 @@ enum CounterKind {
   EXCEPTION
   ASSET
   BUSINESS_PROCESS
+  EVIDENCE
 }
 
 /// What kind of thing an inventory asset is. Applications are assets of kind APPLICATION.
@@ -304,6 +305,7 @@ model Organization {
   evidence                Evidence[]
   evidenceVersions        EvidenceVersion[]
   evidenceLinks           EvidenceLink[]
+  evidenceReviews         EvidenceReview[]
   comments                Comment[]
   assets                  Asset[]
   businessProcesses       BusinessProcess[]
@@ -425,6 +427,9 @@ model User {
   evidenceSuperseded          Evidence[]                   @relation("EvidenceSupersededBy")
   evidenceVersionsCreated     EvidenceVersion[]
   evidenceLinked              EvidenceLink[]
+  evidenceOwned               Evidence[]                   @relation("EvidenceOwner")
+  evidenceReviewed            EvidenceReview[]             @relation("EvidenceReviewer")
+  evidenceReviewsOfUploads    EvidenceReview[]             @relation("EvidenceReviewUploader")
   filesUploaded               StoredFile[]
   comments                    Comment[]
   approvalsRequested          ApprovalRequest[]            @relation("ApprovalRequester")
@@ -1029,9 +1034,10 @@ model Control {
   implementationStatus ControlImplementationStatus @default(IMPLEMENTED)
   createdAt            DateTime                    @default(now()) @db.Timestamptz(6)
 
-  risks       RiskControl[]
-  assessments AssessmentControl[]
-  exceptions  ExceptionControl[]
+  risks         RiskControl[]
+  assessments   AssessmentControl[]
+  exceptions    ExceptionControl[]
+  evidenceLinks EvidenceLink[]
 
   @@unique([organizationId, controlCode])
 }
@@ -1059,6 +1065,10 @@ model AssessmentControl {
   designEffectiveness    EffectivenessState @default(NOT_TESTED)
   operatingEffectiveness EffectivenessState @default(NOT_TESTED)
   evidenceReference      String?
+  /// The library evidence item relied on for the effectiveness assertion, next to the free-text reference.
+  evidenceId             String?
+  evidence               Evidence?          @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  evidenceLinks          EvidenceLink[]
 
   @@unique([assessmentId, controlId])
 }
@@ -1723,6 +1733,40 @@ enum FileScanStatus {
 /// column; evidence, versions and files do not change.
 enum EvidenceSubjectType {
   EXCEPTION
+  CONTROL
+  ASSESSMENT_CONTROL
+}
+
+/// What an evidence item is. Catalog field; null on documents recorded before it existed.
+enum EvidenceType {
+  POLICY_OR_STANDARD
+  PROCEDURE
+  CONFIGURATION
+  SCREENSHOT
+  REPORT
+  LOG_EXTRACT
+  TICKET_OR_RECORD
+  ATTESTATION
+  CERTIFICATION
+  TEST_RESULT
+  CONTRACT
+  OTHER
+}
+
+/// How an evidence item was obtained. Catalog field; null when not recorded.
+enum EvidenceCollectionMethod {
+  MANUAL_UPLOAD
+  SYSTEM_EXPORT
+  AUTOMATED_COLLECTION
+  ATTESTATION
+  OBSERVATION
+  INTERVIEW
+}
+
+/// The outcome of a review of one evidence version.
+enum EvidenceReviewStatus {
+  ACCEPTED
+  REJECTED
 }
 
 /// One uploaded file. Subject-agnostic: it says nothing about what it is attached to. Metadata is
@@ -1781,6 +1825,8 @@ model Evidence {
   id               String       @id @default(cuid())
   organizationId   String
   organization     Organization @relation(fields: [organizationId], references: [id])
+  /// EVD-YYYY-NNNN. Documents recorded before the catalog were numbered by the migration.
+  evidenceNumber   String
   title            String
   description      String?
   labels           String[]
@@ -1797,9 +1843,28 @@ model Evidence {
   supersededReason String?
   rowVersion       Int          @default(1)
 
-  versions EvidenceVersion[]
-  links    EvidenceLink[]
+  /// Catalog fields. All optional; a missing value is shown as not recorded.
+  evidenceType         EvidenceType?
+  sourceSystem         String?
+  collectionMethod     EvidenceCollectionMethod?
+  collectedAt          DateTime?                 @db.Timestamptz(6)
+  ownerId              String?
+  owner                User?                     @relation("EvidenceOwner", fields: [ownerId], references: [id])
+  reportingPeriodStart DateTime?                 @db.Date
+  reportingPeriodEnd   DateTime?                 @db.Date
+  /// The last day the evidence is valid. Expiry is derived when read; nothing changes on the day.
+  expiresOn            DateTime?                 @db.Date
+  /// Outcome of the latest review of the latest version; null when that version is not reviewed.
+  /// Maintained by database triggers from EvidenceReview and EvidenceVersion inserts.
+  reviewStatus         EvidenceReviewStatus?
+  reviewedVersion      Int?
 
+  versions           EvidenceVersion[]
+  links              EvidenceLink[]
+  reviews            EvidenceReview[]
+  assessmentControls AssessmentControl[]
+
+  @@unique([organizationId, evidenceNumber])
   @@index([organizationId])
 }
 
@@ -1827,32 +1892,63 @@ model EvidenceVersion {
   createdById    String
   createdBy      User                @relation(fields: [createdById], references: [id])
   createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  reviews        EvidenceReview[]
 
   @@unique([evidenceId, version])
+}
+
+/// One review of one evidence version. Append-only. The reviewer is never the person who uploaded
+/// the version (service and database); the uploader is copied here so the database can check it.
+model EvidenceReview {
+  id                  String               @id @default(cuid())
+  organizationId      String
+  organization        Organization         @relation(fields: [organizationId], references: [id])
+  evidenceId          String
+  evidence            Evidence             @relation(fields: [evidenceId], references: [id])
+  evidenceVersionId   String
+  evidenceVersion     EvidenceVersion      @relation(fields: [evidenceVersionId], references: [id])
+  versionUploadedById String
+  versionUploadedBy   User                 @relation("EvidenceReviewUploader", fields: [versionUploadedById], references: [id])
+  reviewerId          String
+  reviewer            User                 @relation("EvidenceReviewer", fields: [reviewerId], references: [id])
+  status              EvidenceReviewStatus
+  note                String?
+  reviewedAt          DateTime             @default(now()) @db.Timestamptz(6)
+
+  @@index([evidenceId])
+  @@index([evidenceVersionId])
 }
 
 /// Links a document to the record it supports. The role says what the document is for on that
 /// record (for an exception, an ExceptionDocumentKind); the module that owns the record defines
 /// the roles and validates them. Append-only for the runtime role except `required`.
 model EvidenceLink {
-  id             String              @id @default(cuid())
-  organizationId String
-  organization   Organization        @relation(fields: [organizationId], references: [id])
-  evidenceId     String
-  evidence       Evidence            @relation(fields: [evidenceId], references: [id])
-  subjectType    EvidenceSubjectType
-  exceptionId    String?
-  exception      Exception?          @relation(fields: [exceptionId], references: [id])
-  role           String
-  required       Boolean             @default(false)
+  id                  String              @id @default(cuid())
+  organizationId      String
+  organization        Organization        @relation(fields: [organizationId], references: [id])
+  evidenceId          String
+  evidence            Evidence            @relation(fields: [evidenceId], references: [id])
+  subjectType         EvidenceSubjectType
+  exceptionId         String?
+  exception           Exception?          @relation(fields: [exceptionId], references: [id])
+  controlId           String?
+  control             Control?            @relation(fields: [controlId], references: [id], onDelete: Restrict)
+  assessmentControlId String?
+  assessmentControl   AssessmentControl?  @relation(fields: [assessmentControlId], references: [id], onDelete: Restrict)
+  role                String
+  required            Boolean             @default(false)
   /// The version number of the record when the document was linked, where the record is versioned.
-  subjectVersion Int?
-  createdById    String
-  createdBy      User                @relation(fields: [createdById], references: [id])
-  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  subjectVersion      Int?
+  createdById         String
+  createdBy           User                @relation(fields: [createdById], references: [id])
+  createdAt           DateTime            @default(now()) @db.Timestamptz(6)
 
   @@unique([evidenceId, exceptionId])
+  @@unique([evidenceId, controlId])
+  @@unique([evidenceId, assessmentControlId])
   @@index([exceptionId])
+  @@index([controlId])
+  @@index([assessmentControlId])
   @@index([organizationId])
 }
 

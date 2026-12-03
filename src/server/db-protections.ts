@@ -2,8 +2,8 @@ import { getDb } from "@/server/db";
 
 /**
  * Verifies that the governance protections created by the migrations (audit protection, treatment
- * progress, methodology governance, snapshots, saved views, exception management, evidence and
- * comments) are really present in the connected database.
+ * progress, methodology governance, snapshots, saved views, exception management, evidence, evidence
+ * reviews and comments) are really present in the connected database.
  *
  * Migration history alone is not proof: a database was once found recorded as migrated while
  * holding none of these objects. The application therefore checks for them itself and refuses
@@ -11,7 +11,7 @@ import { getDb } from "@/server/db";
  *
  * When a migration adds a protection, add its name here and to the tests.
  */
-export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization"] as const;
+export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization"] as const;
 
 export const REQUIRED_CHECK_CONSTRAINTS = [
   "Risk_active_requires_owner",
@@ -84,6 +84,13 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "BusinessProcess_retirement_recorded",
   "BusinessProcess_recovery_objectives_valid",
   "BusinessProcess_provenance_complete",
+  "Evidence_number_format",
+  "Evidence_reporting_period_valid",
+  "Evidence_source_system_not_blank",
+  "Evidence_review_state_consistent",
+  "EvidenceReview_reviewer_not_uploader",
+  "EvidenceReview_rejection_explained",
+  "EvidenceReview_note_length",
 ] as const;
 
 export const REQUIRED_UNIQUE_INDEXES = [
@@ -110,6 +117,9 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "RiskAsset_riskId_assetId_key",
   "RiskProcess_riskId_processId_key",
   "ProcessAsset_processId_assetId_key",
+  "Evidence_organizationId_evidenceNumber_key",
+  "EvidenceLink_evidenceId_controlId_key",
+  "EvidenceLink_evidenceId_assessmentControlId_key",
 ] as const;
 
 export const FORBIDDEN_AUDIT_PRIVILEGES = ["UPDATE", "DELETE", "TRUNCATE"] as const;
@@ -129,6 +139,7 @@ export const APPEND_ONLY_TABLES = [
   "FileBlob",
   "FileScanResult",
   "EvidenceVersion",
+  "EvidenceReview",
   "Comment",
 ] as const;
 
