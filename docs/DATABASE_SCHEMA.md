@@ -16,6 +16,8 @@ document explains the model; it does not repeat every column.
 | `20261202210000_saved_views` | `SavedView` table. DDL generated from the schema diff; the name and query checks and the case-insensitive unique index are written by hand |
 | `20261202220000_exception_enums` | `CounterKind` value `EXCEPTION` and `ImpactDimension` value `PRIVACY`. Separate because PostgreSQL cannot use a new enum value in the transaction that adds it |
 | `20261202230000_exception_core` | exception tables and enums, the checks, indexes and trigger listed below, privilege restriction on the append-only exception tables, and a backfill of the default categories and policy v1 for existing organizations (idempotent). DDL generated from the schema diff; rules and backfill written by hand. Rollback SQL: `prisma/rollback/20261202230000_exception_core.sql` |
+| `20261203000000_exception_lifecycle_enums` | `ExceptionApprovalStepKind` values `EMERGENCY_APPROVAL` and `RETROSPECTIVE_REVIEW`. Separate for the same reason as above |
+| `20261203010000_exception_lifecycle` | renewal, review and period termination tables; suspension, revocation, closure and emergency columns on `Exception`; reassessment columns on `ExceptionRiskLink`; the checks, index and trigger change listed below; privilege restriction on the new append-only tables; exception policy version 2 for every organization (version 1 superseded). DDL generated from the schema diff; rules and policy upgrade written by hand. Rollback SQL: `prisma/rollback/20261203010000_exception_lifecycle.sql` |
 
 ## Entities
 
@@ -36,7 +38,8 @@ Organization ─┬─ LegalEntity
               │             ├─ ExceptionScopeItem · ExceptionControl ── Control · ExceptionDocument
               │             ├─ ExceptionRiskLink ── Risk
               │             ├─ ExceptionVersion ─┬─ ExceptionApprovalStep ── ExceptionApprovalDecision
-              │             │                    └─ ExceptionAuthorizationPeriod
+              │             │                    └─ ExceptionAuthorizationPeriod ── ExceptionPeriodTermination
+              │             ├─ ExceptionRenewal (version, period) · ExceptionReview
               │             └─ RiskAcceptanceRecord
               ├─ Risk ─┬─ RiskAssessment ─┬─ AssessmentImpactRating
               │        │                  ├─ AssessmentControl ── Control
@@ -73,17 +76,20 @@ Organization ─┬─ LegalEntity
 | `ApprovalRequest` | request to approve an assessment and its decision |
 | `ExceptionCategory` | exception taxonomy; `parentId` for subcategories; linked risk category (for appetite), review frequency, optional maximum duration, required fields and document kinds; retired, never deleted |
 | `ExceptionPolicyVersion` | the exception governance policy (`policy` JSON validated by `exception/policy.ts`): durations by rating, approver roles, target days; `status` and one active per organization |
-| `Exception` | the request: number (`EXC-YYYY-NNNNNN`), category, classification (default Confidential), requester and five owners, organization attributes, policy deviation, justification, scope flags, exit strategy, requested and approved dates, original and current expiration, `firstAuthorizedAt`, renewal count, `currentVersionId`, `approvedVersionId`, `policyVersionId`, wizard step, information request, `rowVersion` |
+| `Exception` | the request: number (`EXC-YYYY-NNNNNN`), category, classification (default Confidential), requester and five owners, organization attributes, policy deviation, justification, scope flags, exit strategy, requested and approved dates, original and current expiration, `firstAuthorizedAt`, renewal count, `currentVersionId`, `approvedVersionId`, `policyVersionId`, wizard step, information request, next review date, `emergency`, suspension (when, by whom, reason), revocation (when, by whom, reason), closure request (when, by whom, summary, evidence, `statusBeforeClosure`) and validation (when, by whom, note), `rowVersion` |
 | `ExceptionScopeItem` | an asset, application, service, identity or other item in scope (or explicitly excluded); free text |
 | `ExceptionRiskAssessment` | one per exception: scenario, inherent, current residual, projected residual and target inputs, scores and ratings, rationales, override rationale, confidence, appetite status and statement at submission, scoring model version, assessor |
 | `ExceptionImpactRating` | impact level per dimension for the inherent position |
 | `ExceptionControl` | a library control used as a compensating control: planned or in place, asserted design and operating effectiveness, evidence reference, mitigation rationale |
 | `ExceptionDocument` | a supporting document reference: kind, title, URL or location, classification. No file |
-| `ExceptionRiskLink` | exception to risk: relationship (created from, affects, introduces), rationale, who |
+| `ExceptionRiskLink` | exception to risk: relationship (created from, affects, introduces), rationale, who; reassessment flag with reason and time |
 | `ExceptionVersion` | immutable submitted content (`content` JSON) and its SHA-256, version number, reason. Append-only for the runtime role |
 | `ExceptionApprovalStep` | one routed step of a version: kind, sequence, eligible roles or named approver, status, target date, policy version |
 | `ExceptionApprovalDecision` | the decision on a step: approve or reject, rationale, conditions, shortened expiry, the version hash approved, and the requester, submitter and assessor copied for the database check. Append-only for the runtime role |
 | `ExceptionAuthorizationPeriod` | the dated authorization granted by a version. Append-only for the runtime role |
+| `ExceptionPeriodTermination` | the early end of one period on revocation or closure: reason, date, who, note. At most one per period; append-only for the runtime role |
+| `ExceptionRenewal` | one renewal request: sequence, status (draft, pending, approved, rejected, withdrawn, cancelled), justification, progress, previous expiry, who and when, the submitted version, the decision time and note, and the period it granted |
+| `ExceptionReview` | one periodic review: who, when, outcome, notes, the date it was due and the next review date. Append-only for the runtime role |
 | `RiskAcceptanceRecord` | formal acceptance of an exception's residual risk: who, under which authority, accepted score and rating, appetite status, scoring, exception and policy versions, conditions, validity. Append-only for the runtime role |
 | `AuditEvent` | append-only history |
 
@@ -95,9 +101,11 @@ Organization ─┬─ LegalEntity
 `ControlAutomation`, `ControlImplementationStatus`, `Confidence`, `ImpactDimension`,
 `AssessmentStage`, `Classification`, `CategoryStatus`, `ScoringLevelKind`, `CounterKind`, `ChangeStatus` (DRAFT, PENDING_APPROVAL, ACTIVE, SUPERSEDED,
 REJECTED; the current code does not use DRAFT). Exceptions add `ExceptionStatus` (15 states;
-Phase 1 uses ten), `ExceptionRequestSource`, `ExceptionScopeKind`, `ExceptionControlStatus`,
-`ExceptionApprovalStepKind`, `ExceptionStepStatus`, `ExceptionDecision`,
-`ExceptionRiskRelationship`, `ExceptionDocumentKind` and `FundingStatus`.
+SUBMITTED is defined but not used as a resting state), `ExceptionRequestSource`,
+`ExceptionScopeKind`, `ExceptionControlStatus`, `ExceptionApprovalStepKind`,
+`ExceptionStepStatus`, `ExceptionDecision`, `ExceptionRiskRelationship`,
+`ExceptionDocumentKind`, `FundingStatus`, `ExceptionRenewalStatus`, `ExceptionReviewOutcome`
+and `ExceptionTerminationReason`.
 
 `AcceptanceStatus` and `MonitoringStatus` are set on approval (an Accept strategy marks the risk
 as requiring formal acceptance) but have no workflow of their own yet; formal acceptance
@@ -144,6 +152,15 @@ records arrive in Phase 2.
 | Authorization periods and acceptance records have valid ranges | checks `ExceptionAuthorizationPeriod_range`, `RiskAcceptanceRecord_validity_range` |
 | One active exception policy per organization | check `ExceptionPolicyVersion_active_matches_status`; partial unique index `ExceptionPolicyVersion_one_active_per_org` |
 | Runtime role cannot UPDATE, DELETE or TRUNCATE exception versions, decisions, authorization periods or acceptance records | privileges revoked from `crip_app` (no trigger; the owner role can) |
+| A suspended or revoked exception records when, by whom and a reason of at least 10 characters | checks `Exception_suspension_recorded`, `Exception_revocation_recorded` |
+| An exception awaiting closure validation or closed records the closure request, its summary, evidence and previous status | check `Exception_closure_request_recorded` |
+| A closed exception was validated by someone other than the closure requester, the requester and the exception owner | check `Exception_closure_validation_segregation_of_duties` |
+| An emergency exception is never renewed and lasts at most seven days | checks `Exception_emergency_not_renewed`, `Exception_emergency_duration` |
+| The renewal count never goes down; the emergency flag never changes once authorized | trigger `exception_original_dates_immutable` (extended) |
+| A renewal has a justification and progress summary of at least 20 characters; a submitted renewal names its version; a decided one its time, and an approved one its period | checks `ExceptionRenewal_text_required`, `ExceptionRenewal_submission_recorded`, `ExceptionRenewal_decision_recorded` |
+| One open (draft or pending) renewal per exception; one termination per period | partial unique index `ExceptionRenewal_one_open_per_exception`; unique index `ExceptionPeriodTermination_periodId_key` |
+| Terminations and reviews have a note of at least 10 characters; a reassessment flag has a reason and time | checks `ExceptionPeriodTermination_note_required`, `ExceptionReview_notes_required`, `ExceptionRiskLink_reassessment_recorded` |
+| Runtime role cannot UPDATE, DELETE or TRUNCATE period terminations or reviews | privileges revoked from `crip_app` (no trigger; the owner role can) |
 | Band ranges valid; tolerance not below appetite; levels positive; counters non-negative | check constraints |
 
 Limitation: the table owner or a superuser can disable triggers. Audit history is

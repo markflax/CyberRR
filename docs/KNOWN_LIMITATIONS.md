@@ -85,12 +85,29 @@ Stated plainly so that nobody relies on something that is not there.
 
 ## Exception management
 
-Phase 1 of the plan is built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).
+Phases 1 and 2 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).
 
-- No renewal, suspension, revocation, closure or emergency path. An exception simply expires;
-  to continue, a new exception must be requested.
-- No periodic reviews. The next review date is set at approval but nothing uses it yet.
-  "Overdue Exceptions" therefore lists expired exceptions only.
+- A renewal edits the exception's working copy in place. The authorized content stays in the
+  approved version, but if the renewal is rejected or withdrawn its edits remain in the working
+  copy (the detail page then says the content shown is the latest proposed version). Starting a
+  renewal also clears the requested expiration date of the working copy.
+- Information requests are not available on a renewal; an approver rejects it with questions
+  and the requester raises a new renewal.
+- An expired exception cannot be renewed; a new request is needed. A renewal that is pending
+  when the authorization lapses can still be approved, and its period then starts on the
+  approval date.
+- Creating a new draft risk from an exception is not built (backlog E2 remainder). The
+  reassessment flag points the risk owner at an existing risk only.
+- Reassessment flags are raised when an exception is authorized or a valid exception is linked.
+  They are not re-evaluated when the exception's or the risk's ratings change by other routes,
+  and they are cleared by any approved assessment of the risk, whatever its result.
+- Closure is validated by the Cyber Risk Manager or CISO only; the Internal Auditor cannot
+  validate. Closure evidence is a text reference that the platform does not verify.
+- The non-waivable requirement list is empty by default and cannot be edited without policy
+  administration (a new policy version through a migration).
+- Revocation and suspension take effect for the whole exception; there is no partial
+  revocation of individual scope items.
+- Review-overdue status is derived when read. Nobody is notified when a review falls due.
 - Supporting documents are text references. Nothing is uploaded, versioned, hashed or scanned.
   There are no comments.
 - Compensating controls are library controls with an asserted effectiveness and an evidence
@@ -116,7 +133,9 @@ Phase 1 of the plan is built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT
 - The Privacy impact dimension is shared with risk assessments, where it is optional.
 - Demo exceptions have business dates in the past but audit events at the seed time, so their
   audit history does not match their timeline.
-- The development database has no demo exceptions until its demo organization is re-seeded.
+- The development database has the Phase 1 demo exceptions; it gets the Phase 2 demo states
+  (renewed, suspended, closed, revoked, emergency and so on) only when its demo organization is
+  re-seeded after the Phase 2 migrations are applied.
 
 ## Security
 
