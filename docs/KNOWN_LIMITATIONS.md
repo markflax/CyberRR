@@ -193,12 +193,15 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 - Accessibility has had no formal audit.
 - Tested in Chrome on a desktop only.
 - No container image and no backup procedure.
-- CI runs on GitHub (`.github/workflows/ci.yml`) but has not been observed running on GitHub
-  at the time of writing (see TESTING.md). `npm audit` reports three high-severity advisories in the
-  Prisma toolchain (`prisma`, `@prisma/config`, `effect`, a ReDoS in a template-literal
-  parser). The only fix npm offers is a downgrade to Prisma 6, which was not taken. CI fails on
-  critical advisories in production dependencies and reports the highs without failing. Whether
-  the advisory is reachable through this application's use of Prisma has not been assessed.
+- CI runs on GitHub (`.github/workflows/ci.yml`; see TESTING.md).
+- **Accepted risk (product owner, 3 December 2026):** `npm audit` reports three high-severity
+  advisories in the Prisma toolchain (`prisma` and `@prisma/config`, through `effect`
+  <= 3.22.0, advisory GHSA-7589-6fvf-x4pw, a ReDoS in the compiled regex of
+  `Schema.TemplateLiteral`). They are accepted for now. The only fix npm offers is a breaking
+  downgrade to Prisma 6.12.0, which has not been taken and is a separate decision. Whether the
+  advisory is reachable through this application's use of Prisma has not been assessed. CI fails
+  on critical advisories in production dependencies and reports the highs without failing.
+  Revisit when a Prisma 7 release depends on a fixed `effect`, or when the downgrade is decided.
 
 ## Research
 

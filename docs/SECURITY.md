@@ -148,7 +148,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 | No audit hash chain or external log shipping | a database administrator could alter history |
 | No session revocation list | a session lasts until expiry, though role and active checks apply on each request |
 | No field-level encryption | relies on database and disk encryption, which are not configured here |
-| Dependency scanning is limited, and there is no static security scanning | CI runs `npm audit`: critical advisories in production dependencies fail the build; high advisories are reported without failing. Three high advisories exist today in the Prisma toolchain (`effect` through `@prisma/config`); not assessed for reachability. No code scanning is configured |
+| Dependency scanning is limited, and there is no static security scanning | CI runs `npm audit`: critical advisories in production dependencies fail the build; high advisories are reported without failing. Three high advisories exist today in the Prisma toolchain (`effect` <= 3.22.0, GHSA-7589-6fvf-x4pw, through `@prisma/config` and `prisma`); **accepted for now by the product owner (3 December 2026)** pending a separate decision on a downgrade to Prisma 6; not assessed for reachability. No code scanning is configured |
 | No structured application logging or alerting | limited detection |
 | Entra ID path untested | may need adjustment on first real use |
 | Deactivating a user does not reassign their risks | risks can be left with an owner who cannot act; shown to the administrator, not prevented |
