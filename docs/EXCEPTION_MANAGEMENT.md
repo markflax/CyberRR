@@ -461,9 +461,17 @@ phases, and the exception module is their first consumer (see
 
 | Exception phase | Platform phase |
 |---|---|
-| E4 control testing, remediation plans | G11 (findings and remediation actions, delivered, ADR-032), G12 (control testing) |
+| E4 control testing, remediation plans | G11 (findings and remediation actions, delivered, ADR-032), G12 (control testing, delivered, ADR-033) |
 | E5 business-unit and regional scoping | G1 (delivered, ADR-022) |
 | E6 overview, saved views, snapshots and as-of validity, reports, My Work widget | G2 (saved views, delivered), G6 (My Work, delivered), G8 (overview, delivered, ADR-029), G27, G32 |
 | E7 notifications, reminders, scheduled sweep | G6 (delivered: in-app reminders; there is no sweep, because statuses are derived) |
 | E8 policy and category administration | after G5 (delivered: the Policy Library and the approval engine, ADR-026) and G10 |
 | E9 integrations, AI, audit hash chain, hardening | G20, G36 to G38, G41 |
+
+## Failed compensating control tests (G12)
+
+When a reviewed test of a control fails, every exception that requires that control as a
+compensating control and is not closed, rejected, revoked or withdrawn is flagged: the
+exception's Controls tab names the failed test. The flag stays after a passing retest; whether
+the exception is still acceptable is decided by the people reviewing it. The flag is audited on
+the exception. See [CONTROL_TESTING.md](CONTROL_TESTING.md).

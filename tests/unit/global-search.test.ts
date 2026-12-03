@@ -74,7 +74,8 @@ describe("result ordering and grouping", () => {
   });
 
   it("adds no permission: what a search shows is decided by each record type's own view permission", () => {
-    expect(PERMISSIONS).toHaveLength(68);
+    // 72 since G12 added four control testing permissions; search added none.
+    expect(PERMISSIONS).toHaveLength(72);
     expect(PERMISSIONS.some((p) => p.startsWith("search."))).toBe(false);
   });
 });

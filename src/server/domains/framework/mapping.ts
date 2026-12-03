@@ -4,7 +4,7 @@ import { MAPPING_DISCLAIMER, type Coverage } from "@/lib/frameworks";
 import { roleLabel } from "@/lib/roles";
 import { recordAudit } from "@/server/audit/audit";
 import { can, requirePermission, type RequestContext } from "@/server/authz/authorize";
-import { getDb, type Tx } from "@/server/db";
+import { getDb, type Db, type Tx } from "@/server/db";
 import { conflict, notFound, validation, workflow } from "@/server/errors";
 import { stepDecisionSchema } from "@/server/domains/policy/schemas";
 import { excludedParties, route, stepAuthority } from "@/server/platform/workflow/definition";
@@ -525,6 +525,21 @@ export async function listControlMappings(ctx: RequestContext, controlId: string
     orderBy: [{ status: "asc" }, { createdAt: "asc" }],
     select: REGISTER_SELECT,
   });
+}
+
+/**
+ * The requirements a control is mapped to by approved mappings on active framework versions, as
+ * identifiers only (never licensed titles), for the control deficiency record (G12). The caller
+ * decides who may see the result.
+ */
+export async function approvedRequirementRefs(db: Db | Tx, organizationId: string, controlId: string) {
+  const rows = await db.controlRequirementMapping.findMany({
+    where: { organizationId, controlId, status: "APPROVED", requirement: { frameworkVersion: { status: "ACTIVE" } } },
+    select: { requirement: { select: { identifier: true, frameworkVersion: { select: { label: true, framework: { select: { key: true, name: true } } } } } } },
+  });
+  return rows
+    .map((r) => ({ framework: r.requirement.frameworkVersion.framework.name, frameworkKey: r.requirement.frameworkVersion.framework.key, version: r.requirement.frameworkVersion.label, identifier: r.requirement.identifier }))
+    .sort((a, b) => a.framework.localeCompare(b.framework) || a.identifier.localeCompare(b.identifier, undefined, { numeric: true }));
 }
 
 /** Mappings for CSV export, through the register filter, capped. Audited. */

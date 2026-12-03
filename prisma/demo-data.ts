@@ -39,6 +39,7 @@ export const PEOPLE: DemoPerson[] = [
   { key: "mei", name: "Mei Sato", title: "Applications Program Manager", roles: ["TREATMENT_OWNER"] },
   { key: "olivia", name: "Olivia Grant", title: "Internal Audit Manager", roles: ["INTERNAL_AUDITOR"] },
   { key: "andre", name: "Andre Dubois", title: "Compliance Manager", roles: ["COMPLIANCE_MANAGER"] },
+  { key: "noor", name: "Noor Haddad", title: "IT Controls Tester", roles: ["CONTROL_TESTER"] },
   { key: "sarah", name: "Sarah Levine", title: "Senior Counsel", roles: ["LEGAL_REVIEWER"] },
   { key: "kofi", name: "Kofi Mensah", title: "Finance Controller", roles: ["FINANCE_REVIEWER"] },
   { key: "richard", name: "Richard Hale", title: "Board Risk Committee Member", roles: ["BOARD_VIEWER"] },

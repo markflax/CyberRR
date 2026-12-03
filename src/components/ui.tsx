@@ -127,3 +127,15 @@ export function Prose({ children }: { children: string | null | undefined }) {
   if (!children) return <span className="text-muted">Not recorded</span>;
   return <span className="whitespace-pre-wrap">{children}</span>;
 }
+
+const EFFECTIVENESS_BADGE: Record<string, string> = {
+  EFFECTIVE: RATING_CLASS.LOW,
+  PARTIALLY_EFFECTIVE: RATING_CLASS.MODERATE,
+  INEFFECTIVE: RATING_CLASS.CRITICAL,
+};
+
+/** A tested effectiveness result. A missing result renders as "Not tested", never as effective. */
+export function EffectivenessBadge({ value }: { value: string | null | undefined }) {
+  if (!value || value === "NOT_TESTED") return <Badge className={RATING_CLASS.UNKNOWN}>Not tested</Badge>;
+  return <Badge className={EFFECTIVENESS_BADGE[value] ?? "border-line bg-surface-2 text-fg"}>{label(value)}</Badge>;
+}

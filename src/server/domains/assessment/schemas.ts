@@ -39,6 +39,8 @@ export const assessmentDraftSchema = z.object({
         evidenceReference: patchText(1000),
         /** A library evidence item; undefined keeps the current one, blank or null clears it. */
         evidenceId: patchId,
+        /** Why an assertion of Effective stands although the newest reviewed test concluded Ineffective (G12). */
+        testOverrideRationale: patchText(2000),
       }),
     )
     .max(100)

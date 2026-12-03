@@ -10,6 +10,7 @@ import {
 import { getDb, type Db, type Tx } from "@/server/db";
 import { conflict, forbidden, notFound, validation, workflow } from "@/server/errors";
 import { evaluateAppetite, selectStatement, type AppetiteEvaluation } from "@/server/domains/appetite/evaluate";
+import { latestReviewedResults } from "@/server/domains/controltest/service";
 import { resolveReassessmentFlags } from "@/server/domains/exception/reassessment";
 import { allocateIdentifier } from "@/server/domains/ids";
 import { ScoringError, aggregateImpact, scoreIfComplete, type ScoringDefinition } from "@/server/domains/scoring/engine";
@@ -129,6 +130,7 @@ export async function startAssessment(ctx: RequestContext, riskId: string) {
         status: "DRAFT",
         scoringModelVersionId: definition.versionId,
         assessorId: ctx.userId,
+        controlTestCheck: true,
         scenario: previous?.scenario ?? r.riskStatement,
         inherentImpact,
         inherentScore: inherent?.score ?? null,
@@ -265,6 +267,7 @@ async function saveAssessedControls(tx: Tx, ctx: RequestContext, assessmentId: s
       operatingEffectiveness: c.operatingEffectiveness,
       evidenceReference: c.evidenceReference ?? null,
       evidenceId,
+      testOverrideRationale: c.testOverrideRationale ?? null,
     };
     const row = prev
       ? await tx.assessmentControl.update({ where: { id: prev.id }, data, select: { id: true } })
@@ -370,8 +373,16 @@ export async function saveAssessmentDraft(ctx: RequestContext, assessmentId: str
 
 // ───────────────────────────── Submit ─────────────────────────────
 
-export function factsOf(a: AssessmentWithRelations): AssessmentFacts {
+type LatestTests = ReadonlyMap<string, { testNumber: string; design: AssessmentFacts["controls"][number]["designEffectiveness"]; operating: AssessmentFacts["controls"][number]["operatingEffectiveness"] }>;
+
+/** The newest reviewed test of each control in the assessment, for the submission rule of plan section 4.3. */
+export async function latestTestsFor(db: Db | Tx, a: Pick<AssessmentWithRelations, "organizationId" | "controls">): Promise<LatestTests> {
+  return latestReviewedResults(db, a.organizationId, a.controls.map((c) => c.controlId));
+}
+
+export function factsOf(a: AssessmentWithRelations, latestTests: LatestTests = new Map()): AssessmentFacts {
   return {
+    controlTestCheck: a.controlTestCheck,
     scenario: a.scenario,
     inherentLikelihood: a.inherentLikelihood,
     inherentLikelihoodRationale: a.inherentLikelihoodRationale,
@@ -384,6 +395,8 @@ export function factsOf(a: AssessmentWithRelations): AssessmentFacts {
       operatingEffectiveness: c.operatingEffectiveness,
       evidenceReference: c.evidenceReference,
       evidenceId: c.evidenceId,
+      latestTest: latestTests.get(c.controlId) ?? null,
+      testOverrideRationale: c.testOverrideRationale,
     })),
     residualLikelihood: a.residualLikelihood,
     residualImpact: a.residualImpact,
@@ -415,7 +428,7 @@ export async function submitAssessment(ctx: RequestContext, assessmentId: string
     throw workflow(`A risk in ${label(a.risk.lifecycleStatus)} cannot be submitted for approval.`);
   }
 
-  const issues = submissionIssues(factsOf(a), todayUtc());
+  const issues = submissionIssues(factsOf(a, await latestTestsFor(db, a)), todayUtc());
   if (issues.length > 0) throw workflow("The assessment is not ready to submit.", issues);
 
   const appetite = await evaluateAppetiteForRisk(db, ctx.organizationId, a.risk.categoryId, a.residualScore);

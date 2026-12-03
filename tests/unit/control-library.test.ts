@@ -185,16 +185,19 @@ describe("Policy and Control Mapping navigation (Blade 3)", () => {
 
   it("enables only the tabs that work, each with its permission", () => {
     expect(parent.children.filter((c) => c.enabled).map((c) => [c.href, c.permission])).toEqual([
+      ["/controls/overview", "control.view"],
       ["/policies", "policy.view"],
       ["/controls", "control.view"],
       ["/frameworks", "framework.view"],
       ["/frameworks/mapping", "framework.view"],
+      ["/controls/tests", "control.view"],
       ["/evidence", "evidence.view"],
+      ["/controls/deficiencies", "finding.view"],
       ["/policies/exceptions", "exception.view"],
       ["/obligations", "framework.view"],
       ["/controls/history", "audit.view"],
     ]);
-    for (const later of ["/controls/overview", "/soa", "/controls/assessments", "/controls/tests", "/controls/deficiencies"]) {
+    for (const later of ["/soa", "/controls/assessments"]) {
       expect(child(later)?.enabled, later).toBe(false);
     }
   });
@@ -209,6 +212,8 @@ describe("Policy and Control Mapping navigation (Blade 3)", () => {
       "Control",
       "ControlLibrary",
       "ControlRequirementMapping",
+      "ControlTest",
+      "ControlTestRegister",
       "Evidence",
       "EvidenceLibrary",
       "Framework",

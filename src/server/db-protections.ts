@@ -11,7 +11,7 @@ import { getDb } from "@/server/db";
  *
  * When a migration adds a protection, add its name here and to the tests.
  */
-export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization", "workflow_definition_integrity", "record_version_same_organization", "workflow_instance_integrity", "approval_step_integrity", "approval_decision_integrity", "approval_delegation_integrity", "policy_document_integrity", "policy_version_integrity", "policy_version_business_unit_integrity", "policy_version_region_integrity", "policy_control_same_organization", "workflow_instance_policy_version", "exception_deviated_policy_version", "job_run_integrity", "notification_integrity", "notification_delivery_same_organization", "user_notification_preference_same_organization", "policy_acknowledgement_campaign_integrity", "policy_acknowledgement_integrity", "control_integrity", "control_applicability_same_organization", "control_compensation_same_organization", "framework_integrity", "framework_version_integrity", "framework_requirement_integrity", "requirement_succession_integrity", "framework_applicability_integrity", "control_mapping_integrity", "workflow_instance_control_mapping", "obligation_detail_integrity", "obligation_deadline_integrity", "finding_integrity", "finding_link_integrity", "remediation_action_integrity", "remediation_due_date_change_integrity", "remediation_dependency_integrity"] as const;
+export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization", "workflow_definition_integrity", "record_version_same_organization", "workflow_instance_integrity", "approval_step_integrity", "approval_decision_integrity", "approval_delegation_integrity", "policy_document_integrity", "policy_version_integrity", "policy_version_business_unit_integrity", "policy_version_region_integrity", "policy_control_same_organization", "workflow_instance_policy_version", "exception_deviated_policy_version", "job_run_integrity", "notification_integrity", "notification_delivery_same_organization", "user_notification_preference_same_organization", "policy_acknowledgement_campaign_integrity", "policy_acknowledgement_integrity", "control_integrity", "control_applicability_same_organization", "control_compensation_same_organization", "framework_integrity", "framework_version_integrity", "framework_requirement_integrity", "requirement_succession_integrity", "framework_applicability_integrity", "control_mapping_integrity", "workflow_instance_control_mapping", "obligation_detail_integrity", "obligation_deadline_integrity", "finding_integrity", "finding_link_integrity", "remediation_action_integrity", "remediation_due_date_change_integrity", "remediation_dependency_integrity", "control_test_plan_integrity", "control_test_integrity", "control_test_result_integrity", "control_deficiency_integrity", "exception_control_failed_test", "finding_deficiency_kept", "finding_link_deficiency_control"] as const;
 
 export const REQUIRED_CHECK_CONSTRAINTS = [
   "Risk_active_requires_owner",
@@ -159,6 +159,24 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "RemediationAction_cancellation_requires_reason",
   "RemediationDueDateChange_real_change_with_reason",
   "RemediationDependency_not_self",
+  "ControlTestPlan_tests_an_aspect",
+  "ControlTestPlan_frequency_schedulable",
+  "ControlTestPlan_text_valid",
+  "ControlTestPlan_retirement_matches_status",
+  "ControlTest_number_format",
+  "ControlTest_period_valid",
+  "ControlTest_sample_valid",
+  "ControlTest_conclusions_valid",
+  "ControlTest_submission_complete",
+  "ControlTest_deficiency_documented",
+  "ControlTest_reviewer_independent",
+  "ControlTest_review_matches_status",
+  "ControlTest_cancellation_requires_reason",
+  "ControlTestResult_reviewer_independent",
+  "ControlDeficiencyDetail_final_complete",
+  "ControlDeficiencyDetail_proposal_complete",
+  "ControlDeficiencyDetail_retest_matches",
+  "ControlDeficiencyDetail_snapshots_are_arrays",
 ] as const;
 
 export const REQUIRED_UNIQUE_INDEXES = [
@@ -229,6 +247,11 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "FindingLink_one_proposal_per_risk",
   "RemediationAction_organizationId_actionNumber_key",
   "RemediationDependency_actionId_dependsOnId_key",
+  "ControlTestPlan_one_active_per_control",
+  "ControlTest_organizationId_testNumber_key",
+  "ControlTestResult_testId_key",
+  "ControlDeficiencyDetail_findingId_key",
+  "ControlDeficiencyDetail_testId_key",
 ] as const;
 
 export const FORBIDDEN_AUDIT_PRIVILEGES = ["UPDATE", "DELETE", "TRUNCATE"] as const;
@@ -255,6 +278,7 @@ export const APPEND_ONLY_TABLES = [
   "FrameworkRequirement",
   "RequirementSuccession",
   "RemediationDueDateChange",
+  "ControlTestResult",
 ] as const;
 
 /** Tables the runtime role may update but never delete from or truncate. */
@@ -284,6 +308,9 @@ export const NO_DELETE_TABLES = [
   "ObligationDeadline",
   "Finding",
   "RemediationAction",
+  "ControlTestPlan",
+  "ControlTest",
+  "ControlDeficiencyDetail",
 ] as const;
 
 export interface ProtectionState {

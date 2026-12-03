@@ -1603,3 +1603,97 @@ first action (closure is a judgment).
 **Consequence.** G12 builds control testing on findings of kind control deficiency and on
 remediation actions; G16 adds assessment findings with the Proposed status; G23 adds vendor
 findings. The server action body limit stays at 2 MB from G10; G11 does not need more.
+
+## ADR-033: Control testing and deficiencies (platform phase G12)
+
+**Status:** accepted. Implements G12 of the platform plan (sections 4.3, 5.6 and G12) and the
+exception rule E4. Details in [CONTROL_TESTING.md](CONTROL_TESTING.md).
+
+**Context.** Control effectiveness was only ever asserted: by assessors in the risk wizard and by
+requesters on exceptions. Nothing recorded how a control was tested, by whom, or whether someone
+independent agreed. G11 left the control deficiency kind of finding without its detail table, and
+the exception rule "a failed required compensating control flags the exception" waited for tests.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261215000000_control_testing_enums` adds the
+   `ControlTestStatus` and `DeficiencyClassification` types and the `CONTROL_TEST` identifier
+   counter (kept on rollback, like earlier enum migrations). `20261215000100_control_testing` adds
+   `ControlTestPlan`, `ControlTest`, `ControlTestResult` and `ControlDeficiencyDetail`, and four
+   nullable or defaulted columns: `AssessmentControl.testOverrideRationale`,
+   `RiskAssessment.controlTestCheck`, `ExceptionControl.failedTestId` and
+   `ExceptionControl.testFailureFlaggedAt`. No existing row changes meaning. The rollback drops the
+   tables, columns, triggers and functions and keeps the identifier counters.
+2. **Design and operation are separate.** A test concludes on each separately (Effective,
+   Partially effective, Ineffective or Not tested). The overall result is a project default rule,
+   versioned `effectiveness-rollup-v1` and stored on each result: the worse of the two, and Not
+   tested when either side is not tested. Pages show the two columns, and the overall only labelled
+   as the project rule. A control that has never been tested is counted as not tested, never as
+   effective and never as zero.
+3. **Independence in three places.** The control's operator never tests it; the reviewer is never
+   the tester or the operator. The pure rules (`testerBlocker`, `reviewerBlocker`) decide what the
+   page offers and what the service accepts; check constraints (`ControlTest_reviewer_independent`,
+   `ControlTestResult_reviewer_independent`) and the `control_test_integrity` trigger refuse the
+   same in the database. The trigger compares with the control's operator at the time of writing.
+4. **Results are append-only.** Concluding a review writes one `ControlTestResult` row, which the
+   runtime role cannot update, delete or truncate. Reviewed and cancelled tests are frozen by the
+   trigger. Plans, tests and deficiency details are never deleted by the runtime role.
+5. **A failing review creates the deficiency, under the reviewer's authority.** A test fails when
+   either conclusion is Ineffective or Partially effective. Concluding it creates, in the same
+   transaction: a finding of kind control deficiency with source control test, linked to the
+   control; its `ControlDeficiencyDetail` (root cause and impact from the test, affected framework
+   requirements from the control's approved mappings on active versions, compensating controls
+   from the library, retest requirement, proposed classification); a remediation action; and the
+   exception flags. These are created under `control.reviewTest`, not `finding.create` or
+   `remediation.manage`: the review is the decision, and requiring the reviewer to also hold
+   finding permissions would block internal audit, who may not record findings by hand. The
+   finding owner is the control owner, or the remediation owner when the control has none (the
+   CISO is never a default owner). The finding is Internal.
+6. **Snapshots, not live links.** Affected requirements and compensating controls are stored as
+   JSON snapshots at the moment the deficiency is found, immutable by trigger, because the
+   classification and the remediation are judged against what was true then. Live mappings remain
+   on the control.
+7. **Classification follows decision M3.** Anyone with `control.test` may propose deficiency,
+   significant deficiency or material weakness; only `control.classifyDeficiency` (internal audit
+   and the CISO) finalizes it, with a rationale, never the person who performed the test (service
+   and trigger). A final classification never changes.
+8. **Retest before closure.** A deficiency requires a retest unless the reviewer unticks it. While
+   one is pending, the finding cannot be closed even with every action validated. The next
+   reviewed test of the control that passes (every tested aspect Effective) satisfies the retest,
+   audited on the finding.
+9. **Required compensating controls flag exceptions (E4).** When a failing review concerns a
+   control that is a required compensating control on an exception that is not closed, rejected,
+   revoked or withdrawn (drafts and expired exceptions included), the exception control records the failed test
+   and every linked risk not already flagged is flagged for reassessment, audited on the
+   exception and the risk. The flag stays as history; a later passing test does not clear it,
+   because whether the exception remains acceptable is a person's decision.
+10. **Due dates come from the plan.** The next test is due one frequency interval after the end of
+    the period of the newest reviewed test under the active plan, or on the plan's first due date
+    before there is one; continuous and event-driven controls are not scheduled. Tests outside a
+    plan do not move the schedule. Overdue is past the due day; due soon is within 30 days.
+11. **The assessment check applies to new drafts only.** The wizard shows each control's newest
+    reviewed test beside the assertion. `assessment/rules.ts` refuses submission when an assertion
+    of Effective contradicts a newer Ineffective conclusion, unless a rationale of at least ten
+    characters is given. Only drafts started after G12 (`controlTestCheck = true`) are checked, so
+    no draft or approved assessment changes meaning; approved assessments are never recalculated.
+12. **Four permissions (72).** `control.planTests`, `control.test`, `control.reviewTest` and
+    `control.classifyDeficiency`. The CISO holds all four; the cyber risk manager and the
+    compliance manager plan, test and review; internal audit plans, tests, reviews and classifies
+    (internal audit was a read-only role until now: the authz test records the exception); the
+    control tester tests. Control owners and external roles get none. `control.export` covers the
+    test register and `finding.export` the deficiency register.
+13. **Navigation.** Overview (`/controls/overview`) and Control Testing (`/controls/tests`) are
+    enabled under Policy and Control Mapping with `control.view`, and Control Deficiencies
+    (`/controls/deficiencies`) with `finding.view`. Controls gain Testing and Deficiencies tabs;
+    a test has Overview, Review and History (ADR-011).
+
+**Alternatives not taken.** Deriving control effectiveness on the control record from the latest
+test (assertions and tests are different evidence; the wizard shows both). Recalculating open or
+approved assessments when a test fails (the plan forbids it; the exception and risk flags ask a
+person to reassess). Requiring `finding.create` from reviewers. Clearing the exception flag on a
+passing retest. One merged effectiveness percentage.
+
+**Consequence.** G13 (Statement of Applicability) can show tested status per requirement through
+mappings; G15 (control assessments) reuses the plan and review pattern. No reminders are sent for
+due tests (`NOTIFY_EMAIL_ENABLED` and `NOTIFY_TEAMS_ENABLED` stay off) and the server action body
+limit stays at 2 MB.

@@ -37,6 +37,8 @@ const MODULE_PERMISSION: Record<ViewModule, Permission> = {
   controls: "control.view",
   findings: "finding.view",
   remediation: "finding.view",
+  controltests: "control.view",
+  deficiencies: "finding.view",
 };
 
 export interface SavedViewSummary {

@@ -3,15 +3,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { RemediationPanel } from "@/app/(app)/remediation/_components/RemediationPanel";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { DeficiencyClassificationForm } from "@/components/ControlTestForms";
 import { FindingLinkForm, FindingStatusForm, FindingUnlinkButton } from "@/components/FindingForms";
 import { EventsPanel } from "@/components/record/EventsPanel";
 import { RecordHeader, RecordTabs, SummaryItem as Summary } from "@/components/record/RecordHeader";
 import { Alert, Badge, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, StatusBadge } from "@/components/ui";
+import { CLASSIFICATION_LABEL } from "@/lib/controltests";
 import { FINDING_SOURCE_LABEL } from "@/lib/findings";
 import { fmtDate, fmtDateTime, label, RATING_CLASS } from "@/lib/format";
 import { currentTab } from "@/lib/record-tabs";
 import { getContext } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
+import { getDeficiencyPanel, type DeficiencyPanel as DeficiencyPanelData } from "@/server/domains/finding/deficiency";
 import { getFindingDetail, getFindingFormOptions, listFindingActivity, type FindingDetail } from "@/server/domains/finding/service";
 import { listRemediationFor } from "@/server/domains/remediation/service";
 import { FINDING_TABS } from "../tabs";
@@ -40,6 +43,7 @@ export default async function FindingDetailPage({ params, searchParams }: Props)
   const actions = await listRemediationFor(ctx, { findingId: f.id });
   const unfinished = actions.filter((a) => a.status !== "VALIDATED" && a.status !== "CANCELLED").length;
   const risks = detail.links.rows.filter((l) => l.risk);
+  const deficiency = f.kind === "DEFICIENCY" ? await getDeficiencyPanel(ctx, f) : null;
 
   return (
     <>
@@ -83,7 +87,12 @@ export default async function FindingDetailPage({ params, searchParams }: Props)
       />
       <RecordTabs label="Finding sections" tabs={FINDING_TABS} current={tab} basePath={`/findings/${f.findingNumber}`} />
 
-      {tab === "overview" && <OverviewTab detail={detail} />}
+      {tab === "overview" && (
+        <>
+          {deficiency && <DeficiencyPanel findingId={f.id} panel={deficiency} />}
+          <OverviewTab detail={detail} />
+        </>
+      )}
       {tab === "relationships" && <RelationshipsTab detail={detail} />}
       {tab === "remediation" && (
         <RemediationPanel
@@ -97,6 +106,55 @@ export default async function FindingDetailPage({ params, searchParams }: Props)
       )}
       {tab === "history" && <EventsPanel events={await listFindingActivity(ctx, f.id)} />}
     </>
+  );
+}
+
+function DeficiencyPanel({ findingId, panel }: { findingId: string; panel: DeficiencyPanelData }) {
+  const { detail: d, can } = panel;
+  return (
+    <Panel title="Control deficiency" className="mb-3" actions={`Found by ${d.test.testNumber}`}>
+      <dl>
+        <Field name="Control">
+          {can.seeControl ? (
+            <Link className="link font-mono text-xs" href={`/controls/${d.control.controlCode}?tab=testing`}>
+              {d.control.controlCode}
+            </Link>
+          ) : (
+            <span className="font-mono text-xs">{d.control.controlCode}</span>
+          )}{" "}
+          {d.control.name}
+        </Field>
+        <Field name="Test">
+          <Link className="link font-mono text-xs" href={`/controls/tests/${d.test.testNumber}`}>
+            {d.test.testNumber}
+          </Link>{" "}
+          design {label(d.test.designConclusion).toLowerCase()}, operation {label(d.test.operatingConclusion).toLowerCase()}
+        </Field>
+        <Field name="Affected requirements">
+          {d.affectedRequirements.length === 0
+            ? "No approved mapping to an active framework version when the deficiency was found"
+            : d.affectedRequirements.map((r) => `${r.framework} ${r.version} ${r.identifier}`).join("; ")}
+        </Field>
+        <Field name="Compensating controls">{d.compensatingControls.length === 0 ? "None recorded when the deficiency was found" : d.compensatingControls.map((c) => `${c.controlCode} ${c.name}`).join("; ")}</Field>
+        <Field name="Retest">{!d.retestRequired ? "Not required" : d.retestTest ? `Passed by ${d.retestTest.testNumber} on ${fmtDate(d.retestSatisfiedAt)}` : "Required: the deficiency stays open until a later reviewed test passes"}</Field>
+        <Field name="Proposed classification">{d.proposedClassification ? `${CLASSIFICATION_LABEL[d.proposedClassification]}${d.proposedBy ? ` (by ${d.proposedBy.name})` : ""}` : <NotRecorded />}</Field>
+        <Field name="Final classification">
+          {d.finalClassification ? (
+            <>
+              {CLASSIFICATION_LABEL[d.finalClassification]} — by {d.finalizedBy?.name}, {fmtDateTime(d.finalizedAt)}: {d.finalRationale}
+            </>
+          ) : (
+            <span className="font-medium text-moderate">Not finalized. Internal audit or the CISO finalizes it.</span>
+          )}
+        </Field>
+      </dl>
+      {(can.propose || can.finalize) && (
+        <div className="grid gap-3 p-3 md:grid-cols-2">
+          {can.propose && <DeficiencyClassificationForm findingId={findingId} rowVersion={d.rowVersion} mode="propose" current={d.proposedClassification} />}
+          {can.finalize && <DeficiencyClassificationForm findingId={findingId} rowVersion={d.rowVersion} mode="finalize" current={d.proposedClassification} />}
+        </div>
+      )}
+    </Panel>
   );
 }
 

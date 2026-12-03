@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 68 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 72 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
@@ -65,6 +65,17 @@ performed. A dependency audit runs in CI (see the gaps table).
   and transition trigger). The original due date is immutable and due-date changes are
   append-only for the runtime role; findings and actions cannot be deleted by it. Proposing a risk
   needs `risk.create` and authority on the source, and creates a Draft with no score.
+- Control testing (G12, ADR-033): `control.planTests` and `control.reviewTest` (CISO, Cyber Risk
+  Manager, Compliance Manager, Internal Auditor), `control.test` (the same and Control Tester) and
+  `control.classifyDeficiency` (CISO, Internal Auditor). The control's operator never tests it, and
+  the reviewer is never the tester or the operator (service, CHECK constraints and trigger). Test
+  results are append-only for the runtime role, reviewed and cancelled tests are frozen by trigger,
+  and plans, tests and deficiency details cannot be deleted by it. A failing review creates the
+  deficiency finding and its remediation action under `control.reviewTest`; the finding is
+  Internal and follows the finding visibility rules, and a test whose deficiency the caller cannot
+  see says only that one exists. The tester cannot finalize the classification of a deficiency they
+  found (service and trigger), and a final classification cannot change. The deficiency keeps its
+  kind, source and control link (service and triggers).
 - Methodology and appetite: `methodology.edit` (CISO, Cyber Risk Manager) proposes; `methodology.approve`
   (CISO) decides. A proposer cannot decide their own change, in the service or in the database.
 - Each grant has a scope: any record, or only records where the user is a named party (owner,
@@ -327,6 +338,9 @@ performed. A dependency audit runs in CI (see the gaps table).
 | Policy audit events hold changed field values | audit viewers (`audit.view`) see a restricted policy's changed fields through event values, as with risk titles; the policy text itself is recorded only as its length |
 | Workflow definition hashes are not recomputed by the database | the service writes the SHA-256 of the canonical JSON; the database checks its format only, so the migration role could store a definition whose hash does not match |
 | Reminders depend on an external schedule | if `npm run jobs:run` is not scheduled or fails, nobody is reminded of approvals, expiries or reviews; My Work and the derived states stay correct, and the Scheduled Jobs page shows when it last ran |
+| Control test independence is checked against the current operator | a control whose operator changes after a test was recorded keeps that test; the reviewer check uses the operator at review time, and the result records tester and reviewer |
+| Test working papers are an unverified reference | the reviewer must write what they checked, but the platform cannot confirm the papers exist; evidence library items are not attached to tests yet |
+| Control test audit events hold test text | audit viewers (`audit.view`) see procedures and results through event values, as with risk titles |
 | Email and Teams adapters are untested against Microsoft Graph | they are off by default; turning one on sends notification titles and links (identifiers and dates) to Microsoft 365, which needs the owner's approval (plan decision M10) |
 | Notification titles name record identifiers | an identifier stays in a person's inbox after they lose access to the record; it reveals that the record exists, not its content, and the link re-checks access |
 | A delegation is not revoked when either person loses the role or is deactivated | the decision trigger and the engine still require the delegator to hold an eligible role and the decider to be active at the time of the decision, so it cannot be used, but it stays listed as in force until it ends or is revoked |

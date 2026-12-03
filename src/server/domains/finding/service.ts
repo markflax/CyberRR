@@ -27,6 +27,7 @@ import { allocateIdentifier } from "@/server/domains/ids";
 import { findVisibleAssetByNumber } from "@/server/domains/inventory/service";
 import { findVisibleRiskByNumber } from "@/server/domains/risk/service";
 import { parse, todayUtc, toDate } from "@/server/validation";
+import { isControlDeficiency, retestPending } from "./deficiency";
 import { findingCloseBlocker, identifiedOnBlocker, statusOnReopen, targetDateBlocker } from "./rules";
 import {
   findingCloseSchema,
@@ -242,6 +243,11 @@ export async function updateFinding(ctx: RequestContext, findingId: string, raw:
   requireOnFinding(ctx, "finding.manage", current);
   if (current.status === "CLOSED") throw workflow("A closed finding cannot be edited. Reopen it first.");
   const input = parse(findingUpdateSchema, raw);
+  if (current.kind === "DEFICIENCY" && (await isControlDeficiency(db, current.id))) {
+    if (input.kind !== "DEFICIENCY" || input.source !== "CONTROL_TEST" || (input.sourceReference ?? null) !== current.sourceReference) {
+      throw validation("A control deficiency keeps its kind, source and test reference.", [{ path: "kind", message: "A control deficiency stays a control-test deficiency." }]);
+    }
+  }
   const dates = assertDates(input, now);
   const next = fieldsOf(input, dates);
   const change = diff(current as unknown as Record<string, unknown>, next);
@@ -270,7 +276,7 @@ export async function closeFinding(ctx: RequestContext, findingId: string, raw: 
     requireOnFinding(ctx, "finding.manage", finding);
     if (finding.rowVersion !== input.rowVersion) throw stale();
     const statuses = (await tx.remediationAction.findMany({ where: { findingId: finding.id }, select: { status: true } })).map((a) => a.status);
-    const blocker = findingCloseBlocker(finding.status, statuses);
+    const blocker = findingCloseBlocker(finding.status, statuses, await retestPending(tx, finding.id));
     if (blocker) throw workflow(blocker);
     await tx.finding.update({
       where: { id: finding.id },
@@ -374,6 +380,7 @@ export async function unlinkFinding(ctx: RequestContext, findingId: string, raw:
     const link = await tx.findingLink.findFirst({ where: { id: input.linkId, findingId: finding.id } });
     if (!link) throw notFound("Link");
     if (link.relation === "PROPOSED_RISK") throw workflow("The link to the risk proposed from this finding is kept.");
+    if (link.controlId && (await isControlDeficiency(tx, finding.id))?.controlId === link.controlId) throw workflow("A control deficiency keeps its link to the deficient control.");
     await tx.findingLink.delete({ where: { id: link.id } });
     await tx.finding.update({ where: { id: finding.id }, data: { rowVersion: { increment: 1 } } });
     await recordAudit(tx, ctx, {

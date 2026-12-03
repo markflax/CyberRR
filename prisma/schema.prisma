@@ -279,6 +279,7 @@ enum CounterKind {
   POLICY
   FINDING
   REMEDIATION
+  CONTROL_TEST
 }
 
 /// What kind of thing an inventory asset is. Applications are assets of kind APPLICATION.
@@ -407,6 +408,10 @@ model Organization {
   remediationActions       RemediationAction[]
   remediationDueChanges    RemediationDueDateChange[]
   remediationDependencies  RemediationDependency[]
+  controlTestPlans         ControlTestPlan[]
+  controlTests             ControlTest[]
+  controlTestResults       ControlTestResult[]
+  controlDeficiencies      ControlDeficiencyDetail[]
 }
 
 model LegalEntity {
@@ -601,6 +606,15 @@ model User {
   remediationValidated        RemediationAction[]             @relation("RemediationValidatedBy")
   remediationDueDateChanges   RemediationDueDateChange[]
   remediationDependencies     RemediationDependency[]
+  testPlansAssigned           ControlTestPlan[]               @relation("ControlTestPlanTester")
+  testPlansCreated            ControlTestPlan[]               @relation("ControlTestPlanCreatedBy")
+  testPlansRetired            ControlTestPlan[]               @relation("ControlTestPlanRetiredBy")
+  controlTestsPerformed       ControlTest[]                   @relation("ControlTestTester")
+  controlTestsReviewed        ControlTest[]                   @relation("ControlTestReviewer")
+  testResultsPerformed        ControlTestResult[]             @relation("ControlTestResultTester")
+  testResultsReviewed         ControlTestResult[]             @relation("ControlTestResultReviewer")
+  deficienciesProposed        ControlDeficiencyDetail[]       @relation("DeficiencyProposedBy")
+  deficienciesFinalized       ControlDeficiencyDetail[]       @relation("DeficiencyFinalizedBy")
 
   @@index([organizationId, isActive])
 }
@@ -1161,6 +1175,10 @@ model RiskAssessment {
   approvedById  String?
   approvedBy    User?     @relation("AssessmentApprover", fields: [approvedById], references: [id])
 
+  /// True for assessments started from G12 on: their assertions are checked against reviewed control
+  /// tests at submission. Drafts started before G12 are not, so no draft changes its rules midway.
+  controlTestCheck Boolean @default(false)
+
   rowVersion Int      @default(1)
   createdAt  DateTime @default(now()) @db.Timestamptz(6)
   updatedAt  DateTime @updatedAt @db.Timestamptz(6)
@@ -1241,6 +1259,10 @@ model Control {
   compensates         ControlCompensation[]       @relation("CompensatingControl")
   requirementMappings ControlRequirementMapping[]
   findingLinks        FindingLink[]
+  testPlans           ControlTestPlan[]
+  tests               ControlTest[]
+  testResults         ControlTestResult[]
+  deficiencies        ControlDeficiencyDetail[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -1330,6 +1352,8 @@ model AssessmentControl {
   /// The library evidence item relied on for the effectiveness assertion, next to the free-text reference.
   evidenceId             String?
   evidence               Evidence?          @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  /// Why an assertion of Effective stands although the control's newest reviewed test concluded Ineffective (G12).
+  testOverrideRationale  String?
   evidenceLinks          EvidenceLink[]
 
   @@unique([assessmentId, controlId])
@@ -1963,6 +1987,10 @@ model ExceptionControl {
   designEffectiveness    EffectivenessState     @default(NOT_TESTED)
   operatingEffectiveness EffectivenessState     @default(NOT_TESTED)
   evidenceReference      String?
+  /// The reviewed test that last found this required compensating control deficient (G12).
+  failedTestId           String?
+  failedTest             ControlTest?           @relation("ExceptionControlFailedTest", fields: [failedTestId], references: [id], onDelete: Restrict)
+  testFailureFlaggedAt   DateTime?              @db.Timestamptz(6)
 
   @@unique([exceptionId, controlId])
 }
@@ -3445,6 +3473,8 @@ model Finding {
 
   links       FindingLink[]
   remediation RemediationAction[]
+  deficiency  ControlDeficiencyDetail?
+  testResults ControlTestResult[]
 
   @@unique([organizationId, findingNumber])
   @@index([organizationId, status, severity])
@@ -3571,4 +3601,180 @@ model RemediationDependency {
 
   @@unique([actionId, dependsOnId])
   @@index([dependsOnId])
+}
+
+// ─────────────────────────── Control testing (G12) ───────────────────────────
+
+enum ControlTestStatus {
+  DRAFT
+  PENDING_REVIEW
+  REVIEWED
+  CANCELLED
+}
+
+/// SOX deficiency classification. Proposed by the tester; finalized only by holders of
+/// `control.classifyDeficiency` (internal audit or CISO, plan decision M3).
+enum DeficiencyClassification {
+  DEFICIENCY
+  SIGNIFICANT_DEFICIENCY
+  MATERIAL_WEAKNESS
+}
+
+/// How and how often a control is tested. One active plan per control (partial unique index).
+/// Test due dates are derived from the frequency and the newest test, never stored.
+model ControlTestPlan {
+  id               String           @id @default(cuid())
+  organizationId   String
+  organization     Organization     @relation(fields: [organizationId], references: [id])
+  controlId        String
+  control          Control          @relation(fields: [controlId], references: [id])
+  frequency        ControlFrequency
+  procedure        String
+  population       String?
+  samplingMethod   String?
+  sampleSize       Int?
+  testsDesign      Boolean          @default(true)
+  testsOperating   Boolean          @default(true)
+  /// When the first test under this plan is due.
+  firstDueOn       DateTime         @db.Date
+  testerId         String?
+  tester           User?            @relation("ControlTestPlanTester", fields: [testerId], references: [id])
+  isActive         Boolean          @default(true)
+  retiredAt        DateTime?        @db.Timestamptz(6)
+  retiredById      String?
+  retiredBy        User?            @relation("ControlTestPlanRetiredBy", fields: [retiredById], references: [id])
+  retirementReason String?
+  createdById      String
+  createdBy        User             @relation("ControlTestPlanCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(6)
+  rowVersion       Int              @default(1)
+
+  tests ControlTest[]
+
+  @@index([organizationId, isActive])
+  @@index([controlId])
+}
+
+/// One test of a control (`TST-YYYY-NNNN`). Design and operating conclusions are recorded
+/// separately. The tester drafts and submits it; an independent reviewer, who is neither the tester
+/// nor the control's operator (service, check constraint and trigger), concludes it. A reviewed test
+/// never changes; its result is kept in ControlTestResult.
+model ControlTest {
+  id                     String                    @id @default(cuid())
+  organizationId         String
+  organization           Organization              @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier, never reused. Example: TST-2026-0001.
+  testNumber             String
+  controlId              String
+  control                Control                   @relation(fields: [controlId], references: [id])
+  planId                 String?
+  plan                   ControlTestPlan?          @relation(fields: [planId], references: [id])
+  status                 ControlTestStatus         @default(DRAFT)
+  periodStart            DateTime                  @db.Date
+  periodEnd              DateTime                  @db.Date
+  procedurePerformed     String
+  populationDescription  String?
+  sampleSize             Int?
+  sampleSelection        String?
+  /// Sample items that did not meet the expected result.
+  exceptionsFound        Int?
+  expectedResult         String
+  actualResult           String?
+  designConclusion       EffectivenessState        @default(NOT_TESTED)
+  operatingConclusion    EffectivenessState        @default(NOT_TESTED)
+  /// Where the working papers are, as a reference. Not a stored document.
+  evidenceReference      String?
+  deficiencySeverity     FindingSeverity?
+  deficiencyRootCause    String?
+  deficiencyImpact       String?
+  proposedClassification DeficiencyClassification?
+  testerId               String
+  tester                 User                      @relation("ControlTestTester", fields: [testerId], references: [id])
+  submittedAt            DateTime?                 @db.Timestamptz(6)
+  reviewerId             String?
+  reviewer               User?                     @relation("ControlTestReviewer", fields: [reviewerId], references: [id])
+  reviewedAt             DateTime?                 @db.Timestamptz(6)
+  reviewNotes            String?
+  /// Why the reviewer last sent the test back. Kept until the test is reviewed.
+  returnReason           String?
+  cancellationReason     String?
+  createdAt              DateTime                  @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime                  @updatedAt @db.Timestamptz(6)
+  rowVersion             Int                       @default(1)
+
+  result                  ControlTestResult?
+  deficiency              ControlDeficiencyDetail?  @relation("DeficiencyTest")
+  retestsSatisfied        ControlDeficiencyDetail[] @relation("DeficiencyRetest")
+  failedExceptionControls ExceptionControl[]        @relation("ExceptionControlFailedTest")
+
+  @@unique([organizationId, testNumber])
+  @@index([organizationId, status])
+  @@index([controlId, status])
+}
+
+/// The concluded result of a reviewed test. Append-only for the runtime role. The overall result is
+/// the project's roll-up rule (`ruleVersion`) applied to the design and operating results.
+model ControlTestResult {
+  id                  String             @id @default(cuid())
+  organizationId      String
+  organization        Organization       @relation(fields: [organizationId], references: [id])
+  testId              String             @unique
+  test                ControlTest        @relation(fields: [testId], references: [id])
+  controlId           String
+  control             Control            @relation(fields: [controlId], references: [id])
+  designResult        EffectivenessState
+  operatingResult     EffectivenessState
+  overallResult       EffectivenessState
+  ruleVersion         String
+  periodEnd           DateTime           @db.Date
+  testerId            String
+  tester              User               @relation("ControlTestResultTester", fields: [testerId], references: [id])
+  reviewerId          String
+  reviewer            User               @relation("ControlTestResultReviewer", fields: [reviewerId], references: [id])
+  reviewedAt          DateTime           @db.Timestamptz(6)
+  deficiencyFindingId String?
+  deficiencyFinding   Finding?           @relation(fields: [deficiencyFindingId], references: [id])
+  createdAt           DateTime           @default(now()) @db.Timestamptz(6)
+
+  @@index([controlId, reviewedAt])
+  @@index([organizationId, reviewedAt])
+}
+
+/// The control deficiency detail of a finding of kind DEFICIENCY created by a failed test: the
+/// requirements affected through approved mappings and the compensating controls, both as recorded
+/// when the deficiency was found, the retest requirement, and the SOX classification.
+model ControlDeficiencyDetail {
+  id                     String                    @id @default(cuid())
+  organizationId         String
+  organization           Organization              @relation(fields: [organizationId], references: [id])
+  findingId              String                    @unique
+  finding                Finding                   @relation(fields: [findingId], references: [id])
+  controlId              String
+  control                Control                   @relation(fields: [controlId], references: [id])
+  testId                 String                    @unique
+  test                   ControlTest               @relation("DeficiencyTest", fields: [testId], references: [id])
+  /// Requirement identifiers of approved mappings, as `{ framework, version, identifier }`. Never licensed titles.
+  affectedRequirements   Json
+  /// Compensating controls recorded for the control, as `{ controlCode, name }`.
+  compensatingControls   Json
+  retestRequired         Boolean                   @default(true)
+  /// The later reviewed test that found the control effective again.
+  retestTestId           String?
+  retestTest             ControlTest?              @relation("DeficiencyRetest", fields: [retestTestId], references: [id])
+  retestSatisfiedAt      DateTime?                 @db.Timestamptz(6)
+  proposedClassification DeficiencyClassification?
+  proposedById           String?
+  proposedBy             User?                     @relation("DeficiencyProposedBy", fields: [proposedById], references: [id])
+  proposedAt             DateTime?                 @db.Timestamptz(6)
+  finalClassification    DeficiencyClassification?
+  finalizedById          String?
+  finalizedBy            User?                     @relation("DeficiencyFinalizedBy", fields: [finalizedById], references: [id])
+  finalizedAt            DateTime?                 @db.Timestamptz(6)
+  finalRationale         String?
+  createdAt              DateTime                  @default(now()) @db.Timestamptz(6)
+  rowVersion             Int                       @default(1)
+
+  @@index([organizationId, finalClassification])
+  @@index([controlId])
 }

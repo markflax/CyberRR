@@ -232,6 +232,29 @@ See [FINDINGS_AND_REMEDIATION.md](FINDINGS_AND_REMEDIATION.md).
   caller owns it, whose parent the caller cannot see, has no parent ID. Requires
   `finding.export`. Audited as `remediation.exported`.
 
+## Control testing and deficiencies
+
+See [CONTROL_TESTING.md](CONTROL_TESTING.md).
+
+- `GET /api/v1/controls/tests/export`: CSV of the filtered control test register (query
+  parameters `q`, `status`, `controlCode`, `testerId`, `mine`, `awaitingMyReview`, `failed`,
+  `sort`, `dir`), named `control-tests-YYYY-MM-DD.csv`: test ID, control ID and name, status,
+  period, design and operating conclusions, the overall result under the project rule (or
+  `NOT_REVIEWED`), sample size, exceptions found, working papers reference, tester, reviewer,
+  review date and the deficiency ID (`RECORDED` when the caller cannot see that finding). Requires
+  `control.export`. Audited as `control_test.exported`.
+- `GET /api/v1/controls/deficiencies/export`: CSV of the filtered control deficiency register
+  (query parameters `q`, `status`, `notClosed`, `severity`, `classification`, `unclassified`,
+  `retestPending`, `controlCode`, `sort`, `dir`), named `control-deficiencies-YYYY-MM-DD.csv`:
+  deficiency ID, title, control and test IDs, severity, status, proposed and final classification
+  (`NOT_FINALIZED` until finalized), whether a retest is required and the test that passed it,
+  owner, identified and target dates, root cause and impact. Rows are the deficiency findings the
+  caller may see. Requires `finding.view` and `finding.export`. Audited as
+  `finding.deficiencies_exported`.
+
+Tests, plans, reviews and classifications are made through the application's pages and server
+actions only.
+
 Findings, links, proposed risks and remediation changes are made through the application's pages
 and server actions only; there is no API for them.
 

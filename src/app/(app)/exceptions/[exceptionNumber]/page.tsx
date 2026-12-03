@@ -462,7 +462,14 @@ function ControlsTab({ ex }: { ex: ExceptionDetail }) {
               <tbody>
                 {ex.controls.map((c) => (
                   <tr key={c.id}>
-                    <td className="td"><span className="font-mono text-xs">{c.control.controlCode}</span> {c.control.name}</td>
+                    <td className="td">
+                      <span className="font-mono text-xs">{c.control.controlCode}</span> {c.control.name}
+                      {c.failedTest && (
+                        <p className="mt-1 text-xs font-medium text-critical" data-testid={`failed-test-${c.control.controlCode}`}>
+                          Failed control test {c.failedTest.testNumber}, reviewed {fmtDate(c.testFailureFlaggedAt)}. Reassess whether this exception is still acceptable.
+                        </p>
+                      )}
+                    </td>
                     <td className="td">{c.status === "IN_PLACE" ? "In place" : "Planned"}</td>
                     <td className="td">{c.required ? "Yes" : "No"}</td>
                     <td className="td">{label(c.designEffectiveness)}</td>

@@ -69,7 +69,15 @@ actions within its clearance and scope. The CISO, Cyber Risk Manager and Complia
 edit, link, close and export findings and add, manage and validate remediation actions; Security
 Analysts and Risk Assessors record findings and change the ones they own or recorded; the Internal
 Auditor exports. An action's owner can start it and report it complete, whatever their role.
-Control Testers and auditors cannot record findings yet.
+Control Testers and auditors cannot record findings by hand.
+
+Control testing (ADR-033): `control.planTests` (CISO, Cyber Risk Manager, Compliance Manager,
+Internal Auditor) sets test plans; `control.test` (the same and the Control Tester) records and
+submits tests; `control.reviewTest` (CISO, Cyber Risk Manager, Compliance Manager, Internal
+Auditor) reviews them and so creates deficiency findings; `control.classifyDeficiency` (CISO,
+Internal Auditor) finalizes a deficiency's classification. Nobody tests or reviews a control they
+operate, and nobody reviews their own test or finalizes a deficiency they found. See
+[CONTROL_TESTING.md](CONTROL_TESTING.md).
 
 In the interface System Administrator is shown as "Platform administrator" and Security Analyst as "Risk analyst". The role keys, and so audit history, are unchanged.
 
@@ -240,14 +248,18 @@ acknowledgement campaign asking everyone to acknowledge the policy in force, a p
 shipped framework catalogs with applicability recorded, seven control mappings (five approved,
 one in review, one draft) and a scheduled SEC disclosure deadline, three findings (one with two
 dependent actions in progress, a control deficiency whose action is validated and which is closed,
-one open) and a remediation plan action on an active exception. The seed creates no
+one open) and a remediation plan action on an active exception, and fictional control testing:
+three test plans (one overdue), three tests by the IT controls tester Noor Haddad (one passing and
+reviewed, one failing and reviewed, which recorded a control deficiency with its remediation
+action and a proposed classification, and one awaiting review). The seed creates no
 notifications; run `npm run jobs:run` after seeding to create them. Demo exceptions are created through the services
 with an earlier date passed as "now", so their submitted, approved, effective and expiry dates
 can be in the past; their audit events carry the real seed time.
 
 Removal deletes only organizations flagged `isDemo = true`, in one transaction, using the
 migration role. It deletes notifications with their deliveries, preferences, job runs and policy
-acknowledgement campaigns first; remediation dependencies, due-date changes and actions, then
+acknowledgement campaigns first; control test results and deficiency details after the approval
+requests, and tests and test plans before treatment due-date changes; remediation dependencies, due-date changes and actions, then
 finding links and findings, after the approval requests; then evidence reviews and links, and clears assessed controls' library evidence, before the evidence itself; obligation deadlines and details; approval decisions, steps, runs and delegations, then policy applicability, control links, versions with their record versions together with control mappings (they reference each other's record versions), framework applicability, successions, requirements, versions and frameworks, policy documents and workflow definitions, after the exceptions that may name a policy version; exception records and inventory records before risks, controls and users, and access
 scope assignments before role assignments; to remove
 exception versions it first clears each exception's version references and sets its status to

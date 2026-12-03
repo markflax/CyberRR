@@ -10,6 +10,7 @@ import {
   decideApproval,
   evaluateAppetiteForRisk,
   factsOf,
+  latestTestsFor,
   saveAssessmentDraft,
   startAssessment,
   submitAssessment,
@@ -127,6 +128,18 @@ import {
 } from "@/server/domains/framework/service";
 import { closeFinding, createFinding, linkFinding, reopenFinding, unlinkFinding, updateFinding } from "@/server/domains/finding/service";
 import { proposeRiskFromException, proposeRiskFromFinding } from "@/server/domains/finding/proposal";
+import { finalizeDeficiencyClassification, proposeDeficiencyClassification } from "@/server/domains/finding/deficiency";
+import {
+  cancelControlTest,
+  createControlTest,
+  createTestPlan,
+  retireTestPlan,
+  returnControlTest,
+  reviewControlTest,
+  submitControlTest,
+  updateControlTest,
+  updateTestPlan,
+} from "@/server/domains/controltest/service";
 import {
   addRemediationDependency,
   createRemediationAction,
@@ -245,7 +258,7 @@ export async function saveDraftAction(assessmentId: string, patch: Record<string
       targetScore: draft.targetScore,
       targetRating: draft.targetRating,
       appetite: { status: appetite.status, explanation: appetite.explanation },
-      issues: submissionIssues(factsOf(draft), todayUtc()),
+      issues: submissionIssues(factsOf(draft, await latestTestsFor(getDb(), draft)), todayUtc()),
     };
   });
 }
@@ -1000,5 +1013,73 @@ export async function remediationAction(actionId: string, action: keyof typeof R
   if (!Object.hasOwn(REMEDIATION_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
   const result = await run((ctx) => REMEDIATION_ACTIONS[action](ctx, actionId, input));
   if (result.ok) revalidateFindings();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+// ───────────────────────────── Control testing (G12) ─────────────────────────────
+
+function revalidateControlTesting() {
+  revalidatePath("/controls", "layout");
+  revalidateFindings();
+}
+
+export async function createControlTestAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createControlTest(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidateControlTesting();
+  redirect(`/controls/tests/${result.data.testNumber}`);
+}
+
+export async function updateControlTestAction(testId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => updateControlTest(ctx, testId, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidateControlTesting();
+  redirect(`/controls/tests/${result.data.testNumber}`);
+}
+
+const CONTROL_TEST_ACTIONS = {
+  submit: (ctx: RequestContext, id: string, input: Record<string, unknown>) => submitControlTest(ctx, id, input),
+  return: (ctx: RequestContext, id: string, input: Record<string, unknown>) => returnControlTest(ctx, id, input),
+  cancel: (ctx: RequestContext, id: string, input: Record<string, unknown>) => cancelControlTest(ctx, id, input),
+  review: (ctx: RequestContext, id: string, input: Record<string, unknown>) => reviewControlTest(ctx, id, input),
+} as const;
+
+/** Submit, return, cancel or conclude a control test. The service authorizes, validates, checks the row version and audits. */
+export async function controlTestAction(testId: string, action: keyof typeof CONTROL_TEST_ACTIONS, input: Record<string, unknown>) {
+  if (!Object.hasOwn(CONTROL_TEST_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run(async (ctx) => {
+    await CONTROL_TEST_ACTIONS[action](ctx, testId, input);
+  });
+  if (result.ok) revalidateControlTesting();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function saveTestPlanAction(target: { controlId: string } | { planId: string }, _prev: FormState, formData: FormData): Promise<FormState> {
+  const input = formObject(formData);
+  const result = await run(async (ctx) => {
+    if ("planId" in target) await updateTestPlan(ctx, String(target.planId), input);
+    else await createTestPlan(ctx, String(target.controlId), input);
+  });
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidateControlTesting();
+  return null;
+}
+
+export async function retireTestPlanAction(planId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => retireTestPlan(ctx, planId, input));
+  if (result.ok) revalidateControlTesting();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+const DEFICIENCY_ACTIONS = {
+  propose: (ctx: RequestContext, id: string, input: Record<string, unknown>) => proposeDeficiencyClassification(ctx, id, input),
+  finalize: (ctx: RequestContext, id: string, input: Record<string, unknown>) => finalizeDeficiencyClassification(ctx, id, input),
+} as const;
+
+/** Propose or finalize the classification of a control deficiency. */
+export async function deficiencyAction(findingId: string, action: keyof typeof DEFICIENCY_ACTIONS, input: Record<string, unknown>) {
+  if (!Object.hasOwn(DEFICIENCY_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run((ctx) => DEFICIENCY_ACTIONS[action](ctx, findingId, input));
+  if (result.ok) revalidateControlTesting();
   return result.ok ? { ok: true as const, data: undefined } : result;
 }

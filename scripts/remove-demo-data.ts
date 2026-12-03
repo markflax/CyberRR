@@ -31,6 +31,8 @@ const SUSPENDED_TRIGGERS: [table: string, trigger: string][] = [
 const STEPS: [label: string, sql: string][] = [
   ["audit events", `DELETE FROM "AuditEvent" WHERE "organizationId" = ANY($1)`],
   ["approval requests", `DELETE FROM "ApprovalRequest" WHERE "organizationId" = ANY($1)`],
+  ["control test results", `DELETE FROM "ControlTestResult" WHERE "organizationId" = ANY($1)`],
+  ["control deficiency details", `DELETE FROM "ControlDeficiencyDetail" WHERE "organizationId" = ANY($1)`],
   ["remediation dependencies", `DELETE FROM "RemediationDependency" WHERE "organizationId" = ANY($1)`],
   ["remediation due date changes", `DELETE FROM "RemediationDueDateChange" WHERE "organizationId" = ANY($1)`],
   ["remediation actions", `DELETE FROM "RemediationAction" WHERE "organizationId" = ANY($1)`],
@@ -100,6 +102,8 @@ const STEPS: [label: string, sql: string][] = [
   ["exception category links", `UPDATE "ExceptionCategory" SET "parentId" = NULL WHERE "organizationId" = ANY($1)`],
   ["exception categories", `DELETE FROM "ExceptionCategory" WHERE "organizationId" = ANY($1)`],
   ["import batches", `DELETE FROM "ImportBatch" WHERE "organizationId" = ANY($1)`],
+  ["control tests", `DELETE FROM "ControlTest" WHERE "organizationId" = ANY($1)`],
+  ["control test plans", `DELETE FROM "ControlTestPlan" WHERE "organizationId" = ANY($1)`],
   ["treatment due date changes", `DELETE FROM "TreatmentDueDateChange" WHERE "organizationId" = ANY($1)`],
   ["treatments", `DELETE FROM "RiskTreatment" WHERE "organizationId" = ANY($1)`],
   ["assessment controls", `DELETE FROM "AssessmentControl" WHERE "assessmentId" IN (SELECT "id" FROM "RiskAssessment" WHERE "organizationId" = ANY($1))`],

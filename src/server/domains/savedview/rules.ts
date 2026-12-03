@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { canonicalColumns, type RegisterColumn } from "@/lib/register";
 import { CONTROL_COLUMNS, CONTROL_SORT_FIELDS, controlFilterSchema } from "@/server/domains/control/schemas";
+import { DEFICIENCY_COLUMNS, DEFICIENCY_SORT_FIELDS, deficiencyFilterSchema, TEST_COLUMNS, TEST_SORT_FIELDS, testFilterSchema } from "@/server/domains/controltest/schemas";
 import { EVIDENCE_COLUMNS, EVIDENCE_SORT_FIELDS, evidenceFilterSchema } from "@/server/domains/evidence/schemas";
 import { FINDING_COLUMNS, FINDING_SORT_FIELDS, findingFilterSchema, REMEDIATION_COLUMNS, REMEDIATION_SORT_FIELDS, remediationFilterSchema } from "@/server/domains/finding/schemas";
 import { EXCEPTION_COLUMNS, EXCEPTION_SORT_FIELDS, exceptionFilterSchema } from "@/server/domains/exception/schemas";
@@ -96,6 +97,20 @@ const MODULES = {
     defaultDir: "asc",
     columns: REMEDIATION_COLUMNS,
     path: "/remediation",
+  },
+  controltests: {
+    shape: testFilterSchema.extend(sortAndDir(TEST_SORT_FIELDS)),
+    defaultSort: "testNumber",
+    defaultDir: "desc",
+    columns: TEST_COLUMNS,
+    path: "/controls/tests",
+  },
+  deficiencies: {
+    shape: deficiencyFilterSchema.extend(sortAndDir(DEFICIENCY_SORT_FIELDS)),
+    defaultSort: "findingNumber",
+    defaultDir: "desc",
+    columns: DEFICIENCY_COLUMNS,
+    path: "/controls/deficiencies",
   },
 } as const satisfies Record<string, ModuleRules>;
 

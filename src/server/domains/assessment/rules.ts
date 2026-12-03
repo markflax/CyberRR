@@ -13,6 +13,11 @@ export interface AssessmentFacts {
   inherentImpactRatingCount: number;
   inherentImpactRationale: string | null;
   inherentScore: number | null;
+  /**
+   * True for assessments started from G12 on. Only these are checked against reviewed control tests,
+   * so a draft started earlier keeps the rules it started under and no past assertion changes.
+   */
+  controlTestCheck?: boolean;
   controls: {
     controlCode: string;
     designEffectiveness: EffectivenessState;
@@ -20,6 +25,10 @@ export interface AssessmentFacts {
     evidenceReference: string | null;
     /** The evidence library item relied on, when one is selected. Either this or the reference identifies the evidence. */
     evidenceId?: string | null;
+    /** The newest reviewed test of the control, when it has one. */
+    latestTest?: { testNumber: string; design: EffectivenessState; operating: EffectivenessState } | null;
+    /** Why an assertion of Effective stands although the newest reviewed test concluded Ineffective. */
+    testOverrideRationale?: string | null;
   }[];
   residualLikelihood: number | null;
   residualImpact: number | null;
@@ -48,6 +57,19 @@ export function hasRiskReducingControl(controls: AssessmentFacts["controls"]): b
   return controls.some((c) => POSITIVE.includes(c.designEffectiveness) && POSITIVE.includes(c.operatingEffectiveness));
 }
 
+/**
+ * The aspects ("design", "operation") in which a control is asserted Effective while its newest
+ * reviewed test concluded Ineffective (plan section 4.3).
+ */
+export function testContradictions(c: AssessmentFacts["controls"][number]): ("design" | "operation")[] {
+  const t = c.latestTest;
+  if (!t) return [];
+  const out: ("design" | "operation")[] = [];
+  if (c.designEffectiveness === "EFFECTIVE" && t.design === "INEFFECTIVE") out.push("design");
+  if (c.operatingEffectiveness === "EFFECTIVE" && t.operating === "INEFFECTIVE") out.push("operation");
+  return out;
+}
+
 /** Problems preventing submission, each tagged with the wizard step that resolves it. An empty list means ready. */
 export function submissionIssues(a: AssessmentFacts, today: Date): FieldIssue[] {
   const issues: FieldIssue[] = [];
@@ -64,6 +86,13 @@ export function submissionIssues(a: AssessmentFacts, today: Date): FieldIssue[] 
     const asserted = POSITIVE.includes(c.designEffectiveness) || POSITIVE.includes(c.operatingEffectiveness);
     if (asserted && !filled(c.evidenceReference) && !c.evidenceId) {
       add(7, `Control ${c.controlCode} is asserted as effective or partially effective; identify the supporting evidence (a library item or a reference).`);
+    }
+    const contradicted = a.controlTestCheck ? testContradictions(c) : [];
+    if (contradicted.length > 0 && !filled(c.testOverrideRationale ?? null, 10)) {
+      add(
+        7,
+        `Control ${c.controlCode} is asserted as effective in ${contradicted.join(" and ")}, but its newest reviewed test ${c.latestTest?.testNumber ?? ""} concluded ineffective. Revise the assertion or explain why it stands (at least 10 characters).`,
+      );
     }
   }
 

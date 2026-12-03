@@ -292,6 +292,41 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
           </Panel>
         )}
 
+        {work.controlTests && (
+          <Panel title="My control tests" actions={<span className="text-muted">{work.controlTests.drafts} drafts · {work.controlTests.awaitingReview} for me to review</span>}>
+            <div data-testid="my-control-tests">
+              {work.controlTests.rows.length === 0 ? (
+                <p className="px-3 py-2 text-muted">You have no control test to finish or review.</p>
+              ) : (
+                <>
+                  <Table headers={["Test", "Control", "Status", "Period", "Tester"]}>
+                    {work.controlTests.rows.map((t) => (
+                      <tr key={t.id} data-test={t.testNumber} className="hover:bg-surface-2">
+                        <td className="td whitespace-nowrap">
+                          <Link className="link font-mono text-xs" href={`/controls/tests/${t.testNumber}`}>
+                            {t.testNumber}
+                          </Link>
+                        </td>
+                        <td className="td min-w-56">
+                          <span className="font-mono text-xs">{t.control.controlCode}</span> {t.control.name}
+                        </td>
+                        <td className="td">
+                          <StatusBadge value={t.status} />
+                        </td>
+                        <td className="td whitespace-nowrap">
+                          {fmtDate(t.periodStart)} to {fmtDate(t.periodEnd)}
+                        </td>
+                        <td className="td whitespace-nowrap">{t.tester.name}</td>
+                      </tr>
+                    ))}
+                  </Table>
+                  <More shown={work.controlTests.rows.length} total={work.controlTests.drafts + work.controlTests.awaitingReview} />
+                </>
+              )}
+            </div>
+          </Panel>
+        )}
+
         {ws && (
           <>
             <Panel
