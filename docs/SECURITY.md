@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 36 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 37 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks and exceptions inside that scope, plus records they are named on.
@@ -48,8 +48,22 @@ performed. A dependency audit runs in CI (see the gaps table).
 - System Administrator cannot assess or approve risk.
 - Saved views are private to their owner. Every query is restricted to the caller's organization
   and user id, another person's view is reported as not found, and creating or deleting one is
-  audited. A view holds filters only and carries no access: the register query it triggers runs
-  under the caller's own visibility and clearance.
+  audited. A view holds filters and a column selection only and carries no access: the register
+  query it triggers runs under the caller's own visibility and clearance. Each view belongs to one
+  register (risks or exceptions), needs that register's view permission and is validated with that
+  register's filters (ADR-023).
+- Record registry (ADR-023): shared features (evidence, comments, related records, search) ask
+  `platform/records/registry.ts` whether a person may see a record, and the registry answers with
+  the owning domain's own visibility function, so scope, clearance, party access and organization
+  isolation are applied the same way everywhere. An unknown record type is refused at validation;
+  an unseen record is not found. Related-record panels list only visible records and count the
+  rest; the exception's Related Records tab now hides linked risks the viewer cannot see (it
+  previously listed them).
+- Comments: append-only for the runtime role, audited (length only, not the text), on exactly one
+  record of the comment's organization (database check and trigger), corrections only of a
+  comment on the same record. `risk.comment`: any for the CISO, cyber risk manager and risk
+  approver; named parties for the risk analyst, business risk owner and risk assessor; nobody else.
+  `exception.comment` is unchanged. Reading comments follows the record's visibility.
 - My Workspace reads through the domain services, so it shows no record, assessment, approval or
   treatment that the register, the approvals page or the risk page would not show to the same
   person. Approvals offered for decision use the same segregation-of-duties function as the

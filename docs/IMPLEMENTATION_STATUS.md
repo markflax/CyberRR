@@ -10,8 +10,9 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 |---|---|
 | G0: CI, baseline documentation, platform ADR (ADR-021) | delivered: GitHub Actions workflow, documentation corrected, plan and specification saved in `docs/` |
 | G1: new roles and business-unit, legal entity and region access | delivered: six roles, `UserScopeAssignment`, scope on risks, exceptions, exports, counts and the dashboard (ADR-022) |
-| G2: shared record kit | next |
-| G3 to G41 | not started; see section 8 of the plan |
+| G2: shared record kit | delivered: one record registry absorbing the evidence subject adapters, shared comments (now also on risks, `risk.comment`), standard detail tabs, shared record and register components, column chooser, saved views per register with exception register views (ADR-023) |
+| G3: organization context and inventory | next |
+| G4 to G41 | not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -22,11 +23,11 @@ folded into the platform plan.
 |---|---|
 | Application shell | authenticated layout, navigation with unbuilt modules hidden and expandable groups shown by permission, breadcrumbs |
 | Authentication | next-auth sessions; development sign-in outside production |
-| Authorization | 22 roles, 36 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks and exceptions |
+| Authorization | 22 roles, 37 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks and exceptions |
 | Organization hierarchy | legal entities, regions, business units as risk attributes and filters |
 | Risk register | create, edit (with concurrency check), standardized statement, identifiers, search, filters, sort, paging |
 | Ownership | explicit owner assignment; owner required to leave Draft (service and database) |
-| Risk detail | overview, assessment, controls, treatment, approvals, activity tabs |
+| Risk detail | overview, assessment, controls, treatment, approvals, exceptions and activity tabs; append-only comments merged into the activity history |
 | Assessment wizard | 13 steps, saved drafts, live submission checks shared with the server |
 | Scoring engine | versioned 5×5, explanations, independent inherent, residual and target |
 | Controls | library; per-assessment design and operating effectiveness with evidence reference |
@@ -41,7 +42,8 @@ folded into the platform plan.
 | Import | CSV of risks: template, line-by-line check of every row, all-or-nothing import, file hash guard against changed or repeated files, imported risks Draft and unassessed, batch record and audit events |
 | Methodology and appetite change | propose a scoring change (labels, definitions, three thresholds) or an appetite statement (enterprise or per category); a different person approves or rejects (CISO only); activation supersedes the one in force; the preview of an appetite change is simulated and writes nothing; database checks on status, separation of duties and one active or pending per scope |
 | Position snapshots | on-demand capture of the dashboard figures and every non-archived risk, in one repeatable-read transaction with its audit event; append-only for the runtime role; list, detail, comparison of two snapshots or a snapshot with the current register; metrics compared only when computed with the same definitions; capture refused when the caller cannot see the whole register |
-| Saved views | a person saves the register's filters and sort order under a name (up to 25, unique ignoring case), applies it with one click, and deletes it; private to its owner; creating and deleting are audited; a stored view is validated again when read and applying it runs the register query under the caller's own access |
+| Saved views | on the risk register and the exception register: a person saves the register's filters, sort order and columns under a name (up to 25 per register, unique per register ignoring case), applies it with one click, and deletes it; private to its owner; creating and deleting are audited; a stored view is validated again with its register's rules when read and applying it runs the register query under the caller's own access |
+| Shared record kit | record registry and access dispatcher for risks and exceptions (evidence, comments and related records go through it); shared comments with corrections; standard detail tabs checked in code; shared header, tabs, related-records and activity panels; shared filter panel, results table, column chooser (columns kept in the address and in saved views) and export button; the exception Related Records tab hides risks the viewer cannot see and counts them |
 | My Workspace | `/workspace`, open to every role that can view the register: my risks (owner, sponsor or risk manager; open risks only; unassessed and outside-appetite counts), my assessments (in progress, awaiting approval, returned), my approvals (waiting for my decision, using the approval rule including segregation of duties; submitted by me), my treatments (owned and unfinished with overdue and due-soon marking; completed work waiting for my validation, excluding work I own or reported); each list shows 25 rows and the full count; reads only through domain services |
 | Exception management (Phase 1) | see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md): request from scratch or from a risk; seven-step guided form with saved drafts and live submission checks shared with the server; four independently assessed positions scored by the engine; compensating controls from the library; immutable versions with SHA-256; routed approval (security concurrence, then acceptance by the named risk owner with a tier approver by rating or tolerance); segregation of duties and one decision per person per version (service and database); information requests and resubmission; rejection and withdrawal; no backdating; validity and expiry derived from dates when read; authorization periods and risk acceptance records (append-only); register with filters, sort, paging and CSV export; My Exceptions, My Approvals with a navigation count, Expiring, Overdue, Risk Acceptance Records and exception audit history; Exceptions tab and Request exception action on risks; 19 default categories with 4 subcategories and policy v1 for every organization |
 | Exception management (Phase 2) | renewal as a new approved version (no automatic extension, no backdating after a lapse, history and cumulative age kept, CISO escalation from the third renewal) with a Renewal Requests list; suspension and reinstatement (expiry unchanged); revocation by the CISO with period termination; closure with independent validation (service and database); emergency path (CISO-only approval, 72-hour limit, mandatory retrospective review that revokes on rejection, no renewal); periodic reviews with review-overdue status and filters; reassessment flags on linked risks, cleared by an approved risk assessment; non-waivable requirements in the policy (empty by default); policy v2 and workflow `exception-v2` |
@@ -121,6 +123,12 @@ application, because the protections check refuses requests until the new constr
 privileges are present. Whether the development demo organization has the Phase 2 and Phase 3
 demo states depends on whether it was removed and re-seeded after the migrations; doing that
 needs the owner's approval. The test database is migrated and seeded by the test setup.
+
+The G2 migration (`20261206000000_record_kit`) is additive: existing saved views become risk
+register views with the default columns, and existing comments keep their exception. Apply it
+with `npm run db:deploy` and regenerate the client with `npm run db:generate`; the protections
+check refuses requests until its trigger, checks and unique index are present. No re-seed is
+needed; the demo data has no comments.
 
 ## Repository
 

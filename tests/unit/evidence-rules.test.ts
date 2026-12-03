@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classificationAtLeast, supersedeBlocker } from "@/server/domains/evidence/rules";
-import { mergeActivity } from "@/server/domains/exception/activity";
+import { mergeActivity } from "@/server/platform/records/activity";
 import {
   EVIDENCE_FROZEN_STATUSES,
   evidenceCompleteness,

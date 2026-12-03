@@ -67,10 +67,30 @@ Stated plainly so that nobody relies on something that is not there.
 ## Saved views and My Workspace
 
 - Saved views are personal. There are no shared or team views, no default view, no renaming
-  (delete and save again), and at most 25 per person. They apply to the register only, not to
-  the dashboard, approvals or audit pages, and there is no API for them.
-- A view stores filters, not a result, so it shows the register as it is when opened. If a
-  filter the view uses is later retired, the view is listed as not usable and must be deleted.
+  (delete and save again), and at most 25 per person per register. They exist for the risk
+  register and the full exception register only, not the exception preset lists, the dashboard,
+  approvals or audit pages, and there is no API for them.
+- A view stores filters and columns, not a result, so it shows the register as it is when
+  opened. If a filter or column the view uses is later retired, the view is listed as not usable
+  and must be deleted.
+- Column choice changes what the register shows, not the CSV export, which always has every
+  column. Columns cannot be reordered or resized.
+
+## Shared record kit (G2)
+
+- The record registry covers risks and exceptions. Controls, treatments, assessments and the
+  later modules are not registered yet, so they have no shared comments or related-record panels.
+- Registry search and related-record listing have no screen of their own until global search
+  (G7) and My Work (G6); the detail pages use the related records of their own domain.
+- Comments are plain text. There are no mentions, notifications, attachments on comments,
+  threads or reactions. A correction is shown as a new comment marked as a correction; the
+  original stays.
+- Comment text is not in the audit event (its length is), so the comment table is the only copy;
+  it is append-only for the runtime role, not tamper-proof against the schema owner.
+- No bulk actions on registers: none is safe yet (reassign and remind need My Work and
+  notifications).
+- Risks have no Evidence tab yet; the standard Evidence heading is left out until evidence can
+  be attached to risks (G4).
 - The audit event for a saved view includes the filters, including any search text.
 - My Workspace shows 25 rows per list with complete counts, and no way yet to page further or
   to open the full list as a pre-filtered register. The approvals list reads at most the 500
@@ -134,7 +154,7 @@ Phases 1 to 3 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MAN
 - Policy v1 and the categories are fixed; there is no administration screen. Approval routing
   has no privacy, legal, compliance, finance or committee steps.
 - Access is by role, clearance and party. Business-unit and regional scoping is not built (D5).
-- No overview dashboard, charts, reports, saved views for the exception register, snapshots or
+- No overview dashboard, charts, reports, snapshots or
   "valid on date D" history view. Expiring and overdue lists reflect today only.
 - No notifications. Approvers see waiting steps only in My Approvals and the menu count. Target
   dates for approval steps are shown, not enforced.

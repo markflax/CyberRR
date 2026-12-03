@@ -33,6 +33,7 @@ export const PERMISSIONS = [
   "risk.close",
   "risk.reopen",
   "risk.export",
+  "risk.comment",
   "control.manage",
   "audit.view",
   "methodology.edit",

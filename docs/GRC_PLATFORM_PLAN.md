@@ -105,7 +105,7 @@ Mitigations are in section 13.
 ### 2.3 Authentication, roles and permissions
 
 - **Sign-in:** next-auth 4. `RequestContext` is rebuilt from the database on every request. Entra ID sign-in exists but has never been tested against a real tenant. Development sign-in is impossible in production.
-- **Roles and permissions:** 16 roles and **36 permissions** in a flat, exhaustively tested table (`permissions.ts`). `IMPLEMENTATION_STATUS.md` says 28, so the documentation has drifted. Scope is `any` or `party`, with a confidentiality clearance per role.
+- **Roles and permissions:** 16 roles and **37 permissions** in a flat, exhaustively tested table (`permissions.ts`). `IMPLEMENTATION_STATUS.md` says 28, so the documentation has drifted. Scope is `any` or `party`, with a confidentiality clearance per role.
 - **Records you cannot see:** reported as not found.
 - **Not yet built:**
   - business-unit, legal entity and geographic scoping (exception plan D5, deferred)
@@ -546,6 +546,7 @@ These come from the repository rules:
   - integration: a view never grants access; the registry refuses an unknown type; comments are append-only
   - e2e: the risk and exception registers behave exactly as before; save and apply an exception view
 - Criteria: 1 (shared UX baseline), 11.
+- **Delivered** (see ADR-023 in `DECISION_LOG.md`). Differences from this text: the evidence subject adapters are absorbed into the record adapters (`domains/<domain>/record.ts`) and `subjects.ts` dispatches through the registry; comments also apply to risks, which needed a `Comment.riskId` arc, a `risk.comment` permission and a same-organization trigger in the migration; saved view names are unique per user and register (the unique index was replaced); the exception Related Records tab now hides risks the viewer cannot see; the bulk-action bar is not built because no bulk action is safe yet (ADR-011); registry search and `listRelated` have no screen until G6 and G7; the migration is `20261206000000_record_kit` with a rollback and the record-preservation test in `tests/integration/record-kit.test.ts`.
 
 **G3. Organization context and inventory**
 - Scope:

@@ -19,6 +19,9 @@ document explains the model; it does not repeat every column.
 | `20261203000000_exception_lifecycle_enums` | `ExceptionApprovalStepKind` values `EMERGENCY_APPROVAL` and `RETROSPECTIVE_REVIEW`. Separate for the same reason as above |
 | `20261203010000_exception_lifecycle` | renewal, review and period termination tables; suspension, revocation, closure and emergency columns on `Exception`; reassessment columns on `ExceptionRiskLink`; the checks, index and trigger change listed below; privilege restriction on the new append-only tables; exception policy version 2 for every organization (version 1 superseded). DDL generated from the schema diff; rules and policy upgrade written by hand. Rollback SQL: `prisma/rollback/20261203010000_exception_lifecycle.sql` |
 | `20261204000000_evidence_library` | shared file store and evidence library: `StoredFile`, `FileBlob`, `FileScanResult`, `Evidence`, `EvidenceVersion`, `EvidenceLink` (typed nullable subject keys, `exceptionId` the only one now) and `Comment` (exclusive-arc subject), their checks, triggers and privilege restrictions. DDL generated from the schema diff; rules written by hand. Rollback SQL: `prisma/rollback/20261204000000_evidence_library.sql` |
+| `20261205000000_platform_role_enums` | six `RoleKey` values for the platform roles (G1). Enum only, separate for the same reason as above |
+| `20261205000100_user_scope` | `UserScopeAssignment`, its exactly-one-unit and no-self-change checks and same-organization trigger (G1) |
+| `20261206000000_record_kit` | shared record kit (G2, ADR-023): `SavedView.module` (default `risks`, so existing views become risk register views) and `SavedView.columns` (default empty, meaning the register's default columns); `Comment.riskId` as a second arc of the comment subject; the checks, trigger and unique index listed below; the comment subject check widened to two arcs and the correction trigger extended to risks. DDL generated from the schema diff; rules written by hand. Rollback SQL: `prisma/rollback/20261206000000_record_kit.sql` (it deletes risk comments and non-risk views) |
 
 ## Entities
 
@@ -34,12 +37,12 @@ Organization ─┬─ LegalEntity
               │                                       └─ RatingBand
               ├─ AppetiteStatement
               ├─ Control
-              ├─ SavedView (one user's private views)
+              ├─ SavedView (one user's private views of one register)
               ├─ StoredFile ─┬─ FileBlob
               │              └─ FileScanResult
               ├─ Evidence ─┬─ EvidenceVersion ── StoredFile
               │            └─ EvidenceLink ── Exception
-              ├─ Comment (exclusive-arc subject; Exception only so far)
+              ├─ Comment (exclusive-arc subject: Risk or Exception)
               ├─ ExceptionCategory (tree) · ExceptionPolicyVersion
               ├─ Exception ─┬─ ExceptionRiskAssessment ── ExceptionImpactRating
               │             ├─ ExceptionScopeItem · ExceptionControl ── Control · ExceptionDocument
@@ -79,10 +82,10 @@ Organization ─┬─ LegalEntity
 | `ImportBatch` | one accepted CSV import: file name, SHA-256 of the file, row count, who and when. Unique per organization and file hash |
 | `PositionSnapshot` | one captured position: label (unique per organization), time, who, `metricsVersion` (identifies the metric definitions), `metrics` (key to value) and risk count. Append-only for the runtime role |
 | `PositionSnapshotRisk` | one non-archived risk as it stood at capture: number, title, category name, lifecycle, residual score and rating, appetite status, treatment strategy. Unique per snapshot and risk number; append-only for the runtime role |
-| `SavedView` | a user's private saved register view: name (unique per user ignoring case), `query` (canonical register filters, sort and direction as strings). Read and deleted only by its owner through the service |
+| `SavedView` | a user's private saved register view: `module` (the register: `risks` or `exceptions`), name (unique per user and register ignoring case), `query` (canonical register filters, sort and direction as strings, validated with that register's filters), `columns` (canonical column selection; empty for the default columns). Read and deleted only by its owner through the service; validated again on every read |
 | `StoredFile`, `FileBlob`, `FileScanResult` | an uploaded file's metadata (SHA-256, size, sniffed type, sanitized name, backend, random key), its bytes (PostgreSQL backend) and scan results. Subject-agnostic and append-only for the runtime role |
 | `Evidence`, `EvidenceVersion`, `EvidenceLink` | a titled evidence document with labels, legal hold and retention date; append-only versions holding exactly one of a file, a note or a link, with SHA-256 and classification; links to a subject (`subjectType` plus one nullable key per subject, `exceptionId` only so far) with a role (the document purpose) and a required flag |
-| `Comment` | append-only discussion with an exclusive-arc subject and an optional reference to the comment it corrects |
+| `Comment` | append-only discussion with an exclusive-arc subject (`riskId` or `exceptionId`) and an optional reference to the comment it corrects. Written and read through the record registry (`platform/comments/service.ts`) |
 | `UserScopeAssignment` | one row per business unit, legal entity or region a user is limited to (exactly one set, checked); no rows means organization-wide. Replaced as a set by the scope service; a trigger refuses units or users from another organization and a check refuses a person setting their own scope |
 | `ApprovalRequest` | request to approve an assessment and its decision |
 | `ExceptionCategory` | exception taxonomy; `parentId` for subcategories; linked risk category (for appetite), review frequency, optional maximum duration, required fields and document kinds; retired, never deleted |
@@ -137,7 +140,8 @@ records arrive in Phase 2.
 | An evidence version's classification cannot fall below the previous version's | trigger `evidence_version_classification` |
 | An evidence link names the subject its `subjectType` says, and exactly that one; evidence and links keep the evidence's organization | check `EvidenceLink_subject_matches_type`, triggers `evidence_integrity`, `evidence_link_integrity` |
 | A legal hold has a reason; a superseded document records who and why | checks `Evidence_legal_hold_reason`, `Evidence_supersession_recorded` |
-| A comment has exactly one subject and may only correct a comment on the same subject | check `Comment_exactly_one_subject`, trigger `comment_corrects_same_subject` |
+| A comment has exactly one subject (a risk or an exception) and may only correct a comment on the same subject | check `Comment_exactly_one_subject`, trigger `comment_corrects_same_subject` |
+| A comment's risk or exception is in the comment's organization | trigger `comment_subject_same_organization` |
 | A risk outside Draft has an owner | check `Risk_active_requires_owner` |
 | An approved or superseded assessment has a rationale | check `RiskAssessment_approved_requires_rationale` |
 | The approver is not the assessor or the submitter | check `RiskAssessment_approved_segregation_of_duties` |
@@ -158,7 +162,8 @@ records arrive in Phase 2.
 | A rejected change records who rejected it, when, and that it was not the proposer | checks `ScoringModelVersion_rejection_recorded`, `AppetiteStatement_rejection_recorded` |
 | One open (draft or submitted) assessment per risk | partial unique index |
 | A saved view has a real name (1 to 80 characters after trimming) and an object as its query | checks `SavedView_name_not_blank`, `SavedView_query_is_object` |
-| A user's saved view names are unique ignoring case | unique index `SavedView_userId_lower_name_key` on `(userId, lower(name))` |
+| A user's saved view names are unique per register ignoring case | unique index `SavedView_userId_module_lower_name_key` on `(userId, module, lower(name))` (replaced `SavedView_userId_lower_name_key` in G2) |
+| A saved view's register is a lower-case key; its columns are a list of at most 40 non-null keys | checks `SavedView_module_format`, `SavedView_columns_valid` |
 | An authorized exception (approved and later states) carries its approved version, approval time, effective date, original and current expiration and first authorization time | check `Exception_authorized_requires_dates` |
 | Exception expiry is not before its effective date (requested and approved) | check `Exception_expiry_after_effective` |
 | Without a renewal, the current expiration is not later than the original | check `Exception_original_expiry_preserved` |

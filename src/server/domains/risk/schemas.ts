@@ -7,6 +7,7 @@ import {
   RiskRating,
   TreatmentStrategy,
 } from "@/generated/prisma/enums";
+import type { RegisterColumn } from "@/lib/register";
 import { isoDate, optionalId, optionalText, text } from "@/server/validation";
 
 const enumValues = <T extends Record<string, string>>(e: T) => Object.values(e) as [T[keyof T], ...T[keyof T][]];
@@ -66,6 +67,20 @@ export const SORT_FIELDS = [
   "createdAt",
   "updatedAt",
 ] as const;
+
+/** The register's columns in display order. The risk ID is always shown; the rest can be chosen per view. */
+export const RISK_COLUMNS = [
+  { key: "riskNumber", label: "Risk ID", sort: "riskNumber", firstDir: "asc", required: true },
+  { key: "title", label: "Title", sort: "title", firstDir: "asc" },
+  { key: "category", label: "Category" },
+  { key: "owner", label: "Owner" },
+  { key: "inherent", label: "Inherent", sort: "inherentScore" },
+  { key: "residual", label: "Residual", sort: "residualScore" },
+  { key: "target", label: "Target", sort: "targetScore" },
+  { key: "appetite", label: "Appetite" },
+  { key: "lifecycle", label: "Lifecycle", sort: "lifecycleStatus" },
+  { key: "nextReview", label: "Next review", sort: "nextReviewDate" },
+] as const satisfies readonly RegisterColumn<(typeof SORT_FIELDS)[number]>[];
 
 /** Register filters. Shared by the list, the CSV export, the API and every dashboard drill-down. */
 export const riskFilterSchema = z.object({

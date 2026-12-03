@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_SAVED_VIEWS_PER_USER,
+  VIEW_MODULES,
   createViewSchema,
   currentViewQuery,
+  isViewModule,
+  sameColumns,
   sameQuery,
+  viewColumnsSchemaFor,
   viewIdSchema,
   viewNameSchema,
+  viewPath,
   viewQuerySchema,
+  viewQuerySchemaFor,
 } from "@/server/domains/savedview/rules";
 
 describe("saved view name", () => {
@@ -88,13 +94,61 @@ describe("saved view query", () => {
 describe("creating a view", () => {
   it("needs a name and canonicalizes the query", () => {
     const parsed = createViewSchema.parse({ name: " Open breaches ", query: { appetiteStatus: "OUTSIDE_TOLERANCE", page: "2" } });
-    expect(parsed).toEqual({ name: "Open breaches", query: { appetiteStatus: "OUTSIDE_TOLERANCE" } });
+    expect(parsed).toEqual({ module: "risks", name: "Open breaches", query: { appetiteStatus: "OUTSIDE_TOLERANCE" }, columns: [] });
     expect(createViewSchema.safeParse({ query: {} }).success).toBe(false);
   });
 
   it("does not accept an organization or user in the input", () => {
     const parsed = createViewSchema.parse({ name: "Mine", query: {}, organizationId: "o1", userId: "u1" });
-    expect(parsed).toEqual({ name: "Mine", query: {} });
+    expect(parsed).toEqual({ module: "risks", name: "Mine", query: {}, columns: [] });
+  });
+
+  it("validates the query with the chosen register's own filters", () => {
+    const parsed = createViewSchema.parse({ module: "exceptions", name: "Emergencies", query: { emergency: "true", status: "ACTIVE", sort: "title", dir: "asc" } });
+    expect(parsed).toEqual({ module: "exceptions", name: "Emergencies", query: { dir: "asc", emergency: "1", sort: "title", status: "ACTIVE" }, columns: [] });
+    // A risk filter is not an exception filter: it is dropped, not carried into the view.
+    expect(createViewSchema.parse({ module: "exceptions", name: "Owners", query: { noOwner: "1" } }).query).toEqual({});
+    const bad = createViewSchema.safeParse({ module: "exceptions", name: "Bad", query: { status: "MONITORING" } });
+    expect(bad.success).toBe(false);
+    expect(bad.error?.issues[0]?.path[0]).toBe("query");
+  });
+
+  it("refuses a register that does not exist", () => {
+    expect(createViewSchema.safeParse({ module: "assets", name: "Mine", query: {} }).success).toBe(false);
+    expect(createViewSchema.safeParse({ module: "RISKS", name: "Mine", query: {} }).success).toBe(false);
+  });
+
+  it("stores a canonical column selection and refuses unknown columns", () => {
+    expect(createViewSchema.parse({ name: "Narrow", query: {}, columns: ["residual", "title"] }).columns).toEqual(["riskNumber", "title", "residual"]);
+    const bad = createViewSchema.safeParse({ name: "Bad", query: {}, columns: ["password"] });
+    expect(bad.success).toBe(false);
+    expect(bad.error?.issues[0]?.path[0]).toBe("columns");
+  });
+});
+
+describe("registers that keep views", () => {
+  it("knows the risk and exception registers and where they are", () => {
+    expect(VIEW_MODULES).toEqual(["risks", "exceptions"]);
+    expect(viewPath("risks")).toBe("/risks");
+    expect(viewPath("exceptions")).toBe("/exceptions/register");
+    expect(isViewModule("exceptions")).toBe(true);
+    expect(isViewModule("controls")).toBe(false);
+  });
+
+  it("leaves out each register's own default sort", () => {
+    expect(viewQuerySchemaFor("exceptions").parse({ sort: "exceptionNumber", dir: "desc" })).toEqual({});
+    expect(viewQuerySchemaFor("exceptions").parse({ sort: "residualScore" })).toEqual({ sort: "residualScore" });
+    expect(viewQuerySchemaFor("exceptions").safeParse({ sort: "riskNumber" }).success).toBe(false);
+  });
+
+  it("keeps columns empty for the default set and in register order otherwise", () => {
+    const risks = viewColumnsSchemaFor("risks");
+    expect(risks.parse(undefined)).toEqual([]);
+    expect(risks.parse(["nextReview", "owner"])).toEqual(["riskNumber", "owner", "nextReview"]);
+    expect(risks.safeParse(Array.from({ length: 41 }, () => "title")).success).toBe(false);
+    expect(viewColumnsSchemaFor("exceptions").safeParse(["inherent"]).success).toBe(false);
+    expect(sameColumns(["a", "b"], ["a", "b"])).toBe(true);
+    expect(sameColumns(["a", "b"], ["b", "a"])).toBe(false);
   });
 });
 

@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   addEvidenceVersionAction,
-  addExceptionCommentAction,
   createEvidenceAction,
   supersedeEvidenceAction,
   updateEvidenceControlsAction,
@@ -320,35 +319,5 @@ export function EvidenceDocumentActions(p: DocumentProps) {
       )}
       {error && <Alert tone="error">{error}</Alert>}
     </div>
-  );
-}
-
-/** Adds a comment to the exception. Comments cannot be edited or removed. */
-export function ExceptionCommentForm({ exceptionId }: { exceptionId: string }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [body, setBody] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <form
-      className="space-y-2 p-3"
-      aria-label="Add a comment"
-      onSubmit={(e) => {
-        e.preventDefault();
-        startTransition(async () => {
-          setError(null);
-          const result = await addExceptionCommentAction(exceptionId, { body });
-          if (!result.ok) return setError(describe(result));
-          setBody("");
-          router.refresh();
-        });
-      }}
-    >
-      <label className="label" htmlFor="exception-comment">Comment</label>
-      <textarea id="exception-comment" rows={3} className="input" value={body} onChange={(e) => setBody(e.target.value)} />
-      <p className="hint">Comments are part of the record. They cannot be edited or removed; to correct one, add another.</p>
-      {error && <Alert tone="error">{error}</Alert>}
-      <button type="submit" className="btn btn-primary" disabled={pending}>{pending ? "Posting…" : "Post comment"}</button>
-    </form>
   );
 }

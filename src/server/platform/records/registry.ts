@@ -1,0 +1,90 @@
+import { z } from "zod";
+import type { EvidenceSubjectType } from "@/generated/prisma/enums";
+import type { RequestContext } from "@/server/authz/authorize";
+import type { Db, Tx } from "@/server/db";
+import type { EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects";
+import { exceptionRecords } from "@/server/domains/exception/record";
+import { riskRecords } from "@/server/domains/risk/record";
+import { notFound } from "@/server/errors";
+import { parse } from "@/server/validation";
+import { RECORD_TYPES, type RecordAdapter, type RecordHandle, type RecordRef, type RecordType, type RelatedRecords } from "./types";
+
+/**
+ * The record registry and access dispatcher (GRC platform plan, section 5.1).
+ *
+ * This is the single place where shared services ask "can this person see this record". Each
+ * record type maps to the adapter of the domain that owns it; a shared service calls the adapter
+ * and never reads the owning table. A record type without an adapter, or an evidence subject type
+ * whose record type has no evidence adapter, is a type error.
+ */
+
+/** Which record type each evidence subject type is. Every `EvidenceSubjectType` value must appear. */
+const EVIDENCE_SUBJECT_RECORDS = { EXCEPTION: "EXCEPTION" } as const satisfies Record<EvidenceSubjectType, RecordType>;
+type EvidenceRecordType = (typeof EVIDENCE_SUBJECT_RECORDS)[EvidenceSubjectType];
+
+type Registry = { [T in RecordType]: RecordAdapter<T> & (T extends EvidenceRecordType ? { evidence: EvidenceSubjectAdapter } : unknown) };
+
+const REGISTRY: Registry = {
+  RISK: riskRecords,
+  EXCEPTION: exceptionRecords,
+};
+
+export const recordTypeSchema = z.enum(RECORD_TYPES);
+
+/** A record reference from input. An unknown type or a malformed id is refused at the boundary. */
+export const recordRefSchema = z.object({
+  type: recordTypeSchema,
+  id: z.string().trim().min(1).max(64),
+});
+
+export function isRecordType(value: unknown): value is RecordType {
+  return recordTypeSchema.safeParse(value).success;
+}
+
+/** The adapter for a record type. Refuses a type that is not registered. */
+export function adapterFor<T extends RecordType>(type: T): Registry[T] {
+  if (!isRecordType(type)) throw notFound("Record");
+  return REGISTRY[type];
+}
+
+/** The evidence part of the adapter for an evidence subject type. */
+export function evidenceAdapter(type: EvidenceSubjectType): EvidenceSubjectAdapter {
+  const recordType = EVIDENCE_SUBJECT_RECORDS[type];
+  if (!recordType) throw notFound("Record");
+  return REGISTRY[recordType].evidence;
+}
+
+/** Parses an untrusted record reference. */
+export function parseRecordRef(raw: unknown): RecordRef {
+  return parse(recordRefSchema, raw);
+}
+
+/** The record, if the caller may see it. Otherwise, and for an unknown type, not found. */
+export async function findRecord(db: Db | Tx, ctx: RequestContext, raw: unknown): Promise<RecordHandle> {
+  const ref = parseRecordRef(raw);
+  return adapterFor(ref.type).find(db, ctx, ref.id);
+}
+
+export async function canViewRecord(ctx: RequestContext, raw: unknown): Promise<boolean> {
+  const parsed = recordRefSchema.safeParse(raw);
+  if (!parsed.success) return false;
+  return adapterFor(parsed.data.type).canView(ctx, parsed.data.id);
+}
+
+export async function listRelatedRecords(ctx: RequestContext, raw: unknown): Promise<RelatedRecords> {
+  const ref = parseRecordRef(raw);
+  return adapterFor(ref.type).listRelated(ctx, ref.id);
+}
+
+export const SEARCH_LIMIT = 10;
+const searchQuerySchema = z.string().trim().min(2).max(200);
+
+/**
+ * Records of the given types that match the query, each type through its own register filter and
+ * visibility. Records the caller cannot see are never returned or counted.
+ */
+export async function searchRecords(ctx: RequestContext, rawQuery: unknown, types: readonly RecordType[] = RECORD_TYPES, limit = SEARCH_LIMIT) {
+  const q = parse(searchQuerySchema, rawQuery);
+  const results = await Promise.all(types.map((type) => adapterFor(type).search(ctx, q, limit)));
+  return results.flat();
+}

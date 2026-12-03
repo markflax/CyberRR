@@ -11,12 +11,15 @@ import {
   supersedeEvidence,
   updateEvidenceControls,
 } from "@/server/domains/evidence/service";
-import { addExceptionComment, listExceptionComments } from "@/server/domains/exception/comments";
+import { addComment, listComments } from "@/server/platform/comments/service";
 import { createExceptionDraft, listExceptionActivity, withdrawException } from "@/server/domains/exception/service";
 import { createControl } from "@/server/domains/control/service";
 import type { MalwareScanner } from "@/server/files/scanner";
 import { uploadFile } from "@/server/files/upload";
 import { createTestOrg } from "./helpers";
+
+const addExceptionComment = (ctx: RequestContext, exceptionId: string, input: Record<string, unknown>) => addComment(ctx, { type: "EXCEPTION", id: exceptionId }, input);
+const listExceptionComments = (ctx: RequestContext, exceptionId: string) => listComments(ctx, { type: "EXCEPTION", id: exceptionId });
 
 type Org = Awaited<ReturnType<typeof createTestOrg>>;
 

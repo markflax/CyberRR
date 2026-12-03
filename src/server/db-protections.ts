@@ -2,8 +2,8 @@ import { getDb } from "@/server/db";
 
 /**
  * Verifies that the governance protections created by the migrations (audit protection, treatment
- * progress, methodology governance, snapshots, saved views and exception management) are really
- * present in the connected database.
+ * progress, methodology governance, snapshots, saved views, exception management, evidence and
+ * comments) are really present in the connected database.
  *
  * Migration history alone is not proof: a database was once found recorded as migrated while
  * holding none of these objects. The application therefore checks for them itself and refuses
@@ -11,7 +11,7 @@ import { getDb } from "@/server/db";
  *
  * When a migration adds a protection, add its name here and to the tests.
  */
-export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject"] as const;
+export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization"] as const;
 
 export const REQUIRED_CHECK_CONSTRAINTS = [
   "Risk_active_requires_owner",
@@ -36,6 +36,8 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "PositionSnapshot_label_not_blank",
   "SavedView_name_not_blank",
   "SavedView_query_is_object",
+  "SavedView_module_format",
+  "SavedView_columns_valid",
   "Exception_title_not_blank",
   "Exception_authorized_requires_dates",
   "Exception_expiry_after_effective",
@@ -83,7 +85,7 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "RiskAssessment_one_open_per_risk",
   "PositionSnapshot_organizationId_label_key",
   "PositionSnapshotRisk_snapshotId_riskNumber_key",
-  "SavedView_userId_lower_name_key",
+  "SavedView_userId_module_lower_name_key",
   "Exception_organizationId_exceptionNumber_key",
   "ExceptionVersion_exceptionId_version_key",
   "ExceptionApprovalStep_exceptionVersionId_kind_key",

@@ -14,7 +14,7 @@ L (a week or more). Nothing here has been started unless noted.
 | 5 | Done (CSV): risk import | | follow-ups: Excel and JSON; update existing risks by risk number; column mapping screen; larger files as background jobs |
 | 6 | Done: methodology and appetite change by proposal | | follow-ups: withdraw a pending proposal by its proposer; structured appetite statements linked to thresholds; approval tiers by impact; paged appetite preview for large registers |
 | 7 | Done (on demand): point-in-time snapshots | | follow-ups: scheduled capture (needs a job runner, see ADR-016); trends across many snapshots; show change since the last snapshot on the dashboard; snapshot API endpoints; export a comparison; restrict snapshot rows by classification so a lower-cleared role can view them |
-| 8 | Done (personal): saved views and My Workspace | | follow-ups: shared or team views with their own permission; rename a view; a default view; saved views and workspace data through the API; workspace counts in the navigation; link the workspace lists to pre-filtered register views; notifications when work arrives (Phase 2) |
+| 8 | Done (personal): saved views and My Workspace; saved views per register with columns, including the exception register (platform phase G2, ADR-023) | | follow-ups: views on the exception preset lists; shared or team views with their own permission; rename a view; a default view; saved views and workspace data through the API; workspace counts in the navigation; link the workspace lists to pre-filtered register views; notifications when work arrives (Phase 2) |
 | 9 | Excel export; printable risk report | S | same authorization and audit as CSV |
 | 10 | Command palette; additional register layouts | S | convenience |
 
@@ -46,7 +46,8 @@ L (a week or more). Nothing here has been started unless noted.
 | — E3 evidence: done in Phase 3 (versions, upload with type and size checks, hashing, optional malware scanning, append-only comments). Remaining: object storage backend, retention enforcement, comment-correction control | S |
 | — E4 compensating control testing history and remediation plans with tasks: platform phases G11 (findings and remediation actions) and G12 (control testing) | L |
 | — E5 business-unit and regional scoping of exception access (D5): done in platform phase G1 for risks and exceptions (ADR-022); every new module applies it as it is built | M |
-| — E6 exception overview dashboard, charts, saved views for the exception register, snapshots and as-of validity, reports, printable exception report, My Workspace widget: platform phases G2, G6, G8, G27 and G32 | L |
+| — E6 exception overview dashboard, charts, snapshots and as-of validity, reports, printable exception report, My Workspace widget: platform phases G6, G8, G27 and G32. Saved views for the exception register: done in G2 (ADR-023) | L |
+| — G2 shared record kit follow-ups: a correction control for comments in the interface (the service and database support corrections); register more record types as their modules are built; bulk actions once a safe one exists (reassign, remind, after G6); column reordering; a column choice for the CSV export | M |
 | — E7 notifications, expiry and review reminders, idempotent sweep, delegation and escalation: platform phase G6 | L |
 | — E8 policy and category administration (propose and approve, as ADR-015): a small exception PR after G5; the policy library and framework catalogs are G5 and G10 | M |
 | — E9 integrations, AI assistance behind a flag, audit hash chain, performance and accessibility review: platform phases G20, G36 to G38 and G41 | L |

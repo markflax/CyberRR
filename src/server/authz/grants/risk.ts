@@ -4,7 +4,7 @@ import type { Grants } from "./types";
 
 type RiskPermission = Extract<Permission, `risk.${string}`>;
 
-/** `risk.*`: viewing, creating, assessing, approving and exporting risks. */
+/** `risk.*`: viewing, creating, assessing, approving, exporting and commenting on risks. */
 export const RISK_GRANTS: Partial<Record<RoleKey, Grants<RiskPermission>>> = {
   SYSTEM_ADMINISTRATOR: {
     "risk.view": "any",
@@ -23,6 +23,7 @@ export const RISK_GRANTS: Partial<Record<RoleKey, Grants<RiskPermission>>> = {
     "risk.close": "any",
     "risk.reopen": "any",
     "risk.export": "any",
+    "risk.comment": "any",
   },
   CYBER_RISK_MANAGER: {
     "risk.view": "any",
@@ -35,6 +36,7 @@ export const RISK_GRANTS: Partial<Record<RoleKey, Grants<RiskPermission>>> = {
     "risk.escalate": "any",
     "risk.reopen": "any",
     "risk.export": "any",
+    "risk.comment": "any",
   },
   SECURITY_ANALYST: {
     "risk.view": "any",
@@ -42,6 +44,7 @@ export const RISK_GRANTS: Partial<Record<RoleKey, Grants<RiskPermission>>> = {
     "risk.edit": "party",
     "risk.assess": "party",
     "risk.export": "any",
+    "risk.comment": "party",
   },
   BUSINESS_RISK_OWNER: {
     "risk.view": "any",
@@ -51,6 +54,7 @@ export const RISK_GRANTS: Partial<Record<RoleKey, Grants<RiskPermission>>> = {
     "risk.accept": "party",
     "risk.escalate": "party",
     "risk.export": "any",
+    "risk.comment": "party",
   },
   CONTROL_OWNER: {
     "risk.view": "any",
@@ -63,12 +67,14 @@ export const RISK_GRANTS: Partial<Record<RoleKey, Grants<RiskPermission>>> = {
     "risk.create": "any",
     "risk.assess": "any",
     "risk.export": "any",
+    "risk.comment": "party",
   },
   RISK_APPROVER: {
     "risk.view": "any",
     "risk.review": "any",
     "risk.approve": "any",
     "risk.export": "any",
+    "risk.comment": "any",
   },
   INTERNAL_AUDITOR: {
     "risk.view": "any",
