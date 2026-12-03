@@ -157,8 +157,10 @@ its last approved position until reassessed.
 
 Each assessment records the `ScoringModelVersion` it was scored under. Approved assessments are
 immutable. Changing the methodology means creating a new version; existing assessments keep
-their original scores and are not recalculated. Phase 1 has no screen for creating a new
-version; the methodology page is read-only.
+their original scores and are not recalculated. A new version is proposed by the Cyber Risk
+Manager or CISO and takes effect only when a different person (the CISO) approves it; the
+methodology page shows the proposal, and the version in force is superseded, not edited (ADR-015).
+A scoring change cannot alter the number of levels or the top score.
 
 ## 11. What this methodology does not do yet
 

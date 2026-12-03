@@ -34,6 +34,11 @@ Organization ─┬─ LegalEntity
               ├─ AppetiteStatement
               ├─ Control
               ├─ SavedView (one user's private views)
+              ├─ StoredFile ─┬─ FileBlob
+              │              └─ FileScanResult
+              ├─ Evidence ─┬─ EvidenceVersion ── StoredFile
+              │            └─ EvidenceLink ── Exception
+              ├─ Comment (exclusive-arc subject; Exception only so far)
               ├─ ExceptionCategory (tree) · ExceptionPolicyVersion
               ├─ Exception ─┬─ ExceptionRiskAssessment ── ExceptionImpactRating
               │             ├─ ExceptionScopeItem · ExceptionControl ── Control · ExceptionDocument
@@ -74,6 +79,9 @@ Organization ─┬─ LegalEntity
 | `PositionSnapshot` | one captured position: label (unique per organization), time, who, `metricsVersion` (identifies the metric definitions), `metrics` (key to value) and risk count. Append-only for the runtime role |
 | `PositionSnapshotRisk` | one non-archived risk as it stood at capture: number, title, category name, lifecycle, residual score and rating, appetite status, treatment strategy. Unique per snapshot and risk number; append-only for the runtime role |
 | `SavedView` | a user's private saved register view: name (unique per user ignoring case), `query` (canonical register filters, sort and direction as strings). Read and deleted only by its owner through the service |
+| `StoredFile`, `FileBlob`, `FileScanResult` | an uploaded file's metadata (SHA-256, size, sniffed type, sanitized name, backend, random key), its bytes (PostgreSQL backend) and scan results. Subject-agnostic and append-only for the runtime role |
+| `Evidence`, `EvidenceVersion`, `EvidenceLink` | a titled evidence document with labels, legal hold and retention date; append-only versions holding exactly one of a file, a note or a link, with SHA-256 and classification; links to a subject (`subjectType` plus one nullable key per subject, `exceptionId` only so far) with a role (the document purpose) and a required flag |
+| `Comment` | append-only discussion with an exclusive-arc subject and an optional reference to the comment it corrects |
 | `ApprovalRequest` | request to approve an assessment and its decision |
 | `ExceptionCategory` | exception taxonomy; `parentId` for subcategories; linked risk category (for appetite), review frequency, optional maximum duration, required fields and document kinds; retired, never deleted |
 | `ExceptionPolicyVersion` | the exception governance policy (`policy` JSON validated by `exception/policy.ts`): durations by rating, approver roles, target days; `status` and one active per organization |
@@ -106,7 +114,8 @@ SUBMITTED is defined but not used as a resting state), `ExceptionRequestSource`,
 `ExceptionScopeKind`, `ExceptionControlStatus`, `ExceptionApprovalStepKind`,
 `ExceptionStepStatus`, `ExceptionDecision`, `ExceptionRiskRelationship`,
 `ExceptionDocumentKind`, `FundingStatus`, `ExceptionRenewalStatus`, `ExceptionReviewOutcome`
-and `ExceptionTerminationReason`.
+and `ExceptionTerminationReason`. The evidence layer adds `EvidenceContentKind`,
+`FileStorageBackend`, `FileScanStatus` and `EvidenceSubjectType`.
 
 `AcceptanceStatus` and `MonitoringStatus` are set on approval (an Accept strategy marks the risk
 as requiring formal acceptance) but have no workflow of their own yet; formal acceptance

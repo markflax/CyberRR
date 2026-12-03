@@ -650,3 +650,48 @@ are append-only for the runtime role, and `Evidence` and `EvidenceLink` cannot b
 all are listed in `src/server/db-protections.ts` and checked at start-up. Nothing in the file
 layer is deleted, so retention enforcement and removal are a later, deliberate feature. The
 development database needs `npm run db:deploy` for migration `20261204000000_evidence_library`.
+
+## ADR-021: Integrated GRC platform on shared services
+
+**Status:** accepted by the product owner on 2 December 2026, decisions M1 to M11 at the
+recommended defaults. Detail is in [GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md); the requirement
+is in [GRC_PLATFORM_SPEC.md](GRC_PLATFORM_SPEC.md).
+
+**Context.** The owner asked for five further areas (automated risk assessments, third-party
+risk, policy and control mapping, compliance dashboards and reporting, AI and analytics) that
+use the existing register, controls, evidence and approvals rather than sitting beside them.
+
+**Decision.** The new areas are built as one platform on shared services, in phases G0 to G41,
+each phase one pull request that leaves `main` green. Nine principles apply to every phase:
+
+1. One system of record per concept (a control, evidence item, finding, remediation action,
+   vendor, policy or framework requirement exists once); tabs are presets over one register.
+2. Domains own their tables and are reached through exported service functions.
+3. Rules are pure and unit tested; a wizard preview and the server use the same function.
+4. Judgments are never derived (residual is assessed; mapping coverage is not compliance; a
+   tier recommendation is not a tier; an AI suggestion is a draft; an external rating is an
+   observation).
+5. Unknown is not zero: unassessed, untested, unmapped, unverified and unavailable stay visible.
+6. Every approved record is reconstructable from an immutable snapshot with a hash.
+7. Correctness never depends on a job; jobs only remind, create tasks and capture snapshots.
+8. Provenance on every fact that did not come from a person in the app; simulated data cannot
+   be mistaken for real data.
+9. Nothing is enabled before it works (ADR-011 applies to every tab, connector and AI feature).
+
+The exception plan's phases E4 to E9 are folded into the matching G phases (plan 6.1; the
+mapping is in PRODUCT_BACKLOG.md and EXCEPTION_MANAGEMENT.md). Exception Phase 3 (ADR-020) is
+the shared evidence layer and is not rebuilt.
+
+**Amendments to earlier decisions, made in the phases named, each with its own entry then.**
+ADR-010 (workflow and approval tiers defined in code) is amended by configurable, versioned
+workflow definitions changed by proposal and approval (M5). ADR-016 (no scheduler) is amended by
+an idempotent job CLI under a named system identity (M6, G6). Neither changes today.
+
+**Alternatives not taken.** A separate application per area (duplicates controls, evidence and
+approvals, and breaks one audit trail). A generic workflow engine (a bounded configurable
+approval model is enough). Enabling placeholder navigation before a module works (ADR-011).
+
+**Consequence.** G0 adds CI, this record and corrected documentation, with no application code
+or migration. Later phases add tables only through additive migrations that keep existing
+records valid. Each phase's acceptance criteria are tracked in the plan against the spec's 16
+criteria.

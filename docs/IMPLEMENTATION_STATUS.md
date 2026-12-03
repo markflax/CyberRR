@@ -1,7 +1,19 @@
 # Implementation Status
 
-Milestone 1: Phase 1 first vertical slice. "Verified" means covered by automated tests that
-passed on the last run recorded in [TESTING.md](TESTING.md).
+What is built on `main`. "Verified" means covered by automated tests that passed on the last
+run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phase by phase in
+[GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md); progress is in the next section.
+
+## Platform expansion progress
+
+| Phase | Status |
+|---|---|
+| G0: CI, baseline documentation, platform ADR (ADR-021) | delivered: GitHub Actions workflow, documentation corrected, plan and specification saved in `docs/` |
+| G1: new roles and business-unit, legal entity and region access | next |
+| G2 to G41 | not started; see section 8 of the plan |
+
+Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
+folded into the platform plan.
 
 ## Delivered and verified
 
@@ -9,7 +21,7 @@ passed on the last run recorded in [TESTING.md](TESTING.md).
 |---|---|
 | Application shell | authenticated layout, navigation with unbuilt modules hidden and expandable groups shown by permission, breadcrumbs |
 | Authentication | next-auth sessions; development sign-in outside production |
-| Authorization | 16 roles, 28 permissions, record scope, classification clearance, organization isolation |
+| Authorization | 16 roles, 36 permissions, record scope, classification clearance, organization isolation |
 | Organization hierarchy | legal entities, regions, business units as risk attributes and filters |
 | Risk register | create, edit (with concurrency check), standardized statement, identifiers, search, filters, sort, paging |
 | Ownership | explicit owner assignment; owner required to leave Draft (service and database) |
@@ -63,12 +75,16 @@ passed on the last run recorded in [TESTING.md](TESTING.md).
 
 ## Later phases
 
-Exception management Phases 4 to 9 (remediation plans, scoping, overview
-dashboard, notifications, administration, integrations): see
-[EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).
+The remaining exception management phases are folded into the platform plan (section 6.1 of
+[GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md)): control testing and remediation to G11 and G12,
+business-unit scoping to G1, overview dashboard and reports to G8 and G27 to G32,
+notifications and scheduled processing to G6, integrations and AI to G20 and G36 to G38.
 
-Not started: control testing, evidence collection and expiry for other modules (the file store and evidence library exist; only exceptions use them), framework mapping in the product, POA&M, configurable workflow, notifications, indicators, integrations, incident materiality,
-quantification, board reporting.
+Not started: control testing, evidence collection and expiry for other modules (the file store and
+evidence library exist; only exceptions use them), framework mapping in the product, POA&M,
+configurable workflow, notifications, indicators, integrations, incident materiality,
+quantification, board reporting, and the five platform blades (assessments, third-party risk,
+policy and control mapping, dashboards and reporting, AI and analytics).
 
 ## State of the development database
 
@@ -97,13 +113,16 @@ demo organization was removed and re-seeded on 2 December 2026: 54 risks, 26 exc
 risk acceptance records and 793 audit events.
 
 The Phase 2 migrations (`20261203000000_exception_lifecycle_enums`,
-`20261203010000_exception_lifecycle`) are not applied to the development database while Phase 2
-is unmerged. They are additive; after merging, run `npm run db:deploy` before starting the
+`20261203010000_exception_lifecycle`) and the Phase 3 migration
+(`20261204000000_evidence_library`) were not applied to that development database when this
+section was last written. They are additive. Run `npm run db:deploy` before starting the
 application, because the protections check refuses requests until the new constraints and
-privileges are present. The development demo organization then has policy version 2 but none of
-the Phase 2 demo states; adding them means removing and re-seeding it, which needs the owner's
-approval. The test database has the full Phase 2 demo seed.
+privileges are present. Whether the development demo organization has the Phase 2 and Phase 3
+demo states depends on whether it was removed and re-seeded after the migrations; doing that
+needs the owner's approval. The test database is migrated and seeded by the test setup.
 
 ## Repository
 
-No commits have been made yet.
+Source: `github.com/markflax/CyberRR`, branch `main`. Changes arrive by pull request, and
+GitHub Actions (`.github/workflows/ci.yml`) runs the checks listed in [TESTING.md](TESTING.md) on every pull
+request and on every push to `main`.

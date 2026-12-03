@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The PostgreSQL service is a throwaway container on the runner. Its superuser password is not a
+# secret. scripts/dev-db-setup.sh creates the application roles and databases from it and writes
+# generated credentials to .env on the runner, exactly as it does on a developer machine.
+env:
+  PGHOST: localhost
+  PGPORT: "5432"
+  PGUSER: postgres
+  PGPASSWORD: postgres
+
+jobs:
+  verify:
+    name: Lint, typecheck, tests, build, audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Create database roles and databases
+        run: bash scripts/dev-db-setup.sh
+      - run: npm run db:generate
+      - name: Lint, typecheck, unit and integration tests
+        run: npm run verify
+      - name: Production build
+        run: npm run build
+      - name: Dependency audit (fails on critical advisories in production dependencies)
+        run: npm audit --omit=dev --audit-level=critical
+      - name: Dependency audit (all dependencies, high and above; informational)
+        continue-on-error: true
+        run: npm audit --audit-level=high
+
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PLAYWRIGHT_CHANNEL: chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Create database roles and databases
+        run: bash scripts/dev-db-setup.sh
+      - run: npm run db:generate
+      - name: Migrate the test database
+        # Playwright waits for /api/v1/health before its global setup runs, and health needs the
+        # schema and its protections, so the migration cannot wait for the global setup.
+        run: >-
+          node --env-file=.env -e "require('node:child_process').execFileSync('npx',
+          ['prisma','migrate','deploy'],{stdio:'inherit',env:{...process.env,
+          MIGRATION_DATABASE_URL:process.env.TEST_MIGRATION_DATABASE_URL,
+          DATABASE_URL:process.env.TEST_MIGRATION_DATABASE_URL}})"
+      - name: Playwright suite (installed Chrome)
+        run: npm run test:e2e
+      - name: Upload Playwright results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            test-results
+            playwright-report
+          if-no-files-found: ignore
+          retention-days: 7

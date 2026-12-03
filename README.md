@@ -100,6 +100,10 @@ the browser tests with an installed browser:
 PLAYWRIGHT_CHANNEL=chrome npm run test:e2e   # or msedge
 ```
 
+GitHub Actions (`.github/workflows/ci.yml`) runs `verify`, the production build, `npm audit`
+and the browser tests on every pull request and push to `main`. See
+[docs/TESTING.md](docs/TESTING.md).
+
 ## Documentation
 
 | Document | Contents |
@@ -115,4 +119,5 @@ PLAYWRIGHT_CHANNEL=chrome npm run test:e2e   # or msedge
 | [DEPLOYMENT](docs/DEPLOYMENT.md), [INTEGRATIONS](docs/INTEGRATIONS.md) | not yet deployed; none built |
 | [DECISION_LOG](docs/DECISION_LOG.md) | architecture decision records |
 | [IMPLEMENTATION_STATUS](docs/IMPLEMENTATION_STATUS.md), [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md), [PRODUCT_BACKLOG](docs/PRODUCT_BACKLOG.md) | where things stand |
+| [GRC_PLATFORM_SPEC](docs/GRC_PLATFORM_SPEC.md), [GRC_PLATFORM_PLAN](docs/GRC_PLATFORM_PLAN.md), [EXCEPTION_MANAGEMENT](docs/EXCEPTION_MANAGEMENT.md) | platform expansion requirement and phased plan; exception module |
 | [RESEARCH_AND_BENCHMARKS](docs/RESEARCH_AND_BENCHMARKS.md), [FRAMEWORK_TRACEABILITY](docs/FRAMEWORK_TRACEABILITY.md) | sources and framework mapping |

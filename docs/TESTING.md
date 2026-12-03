@@ -179,6 +179,27 @@ renewal, and is revoked when the cyber risk manager rejects its retrospective re
    audit history; cannot change their own roles; a risk manager cannot reach user administration.
 5. Unauthenticated requests are redirected or refused; the health check answers.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
+
+- Job `verify`: PostgreSQL 16 service container, `scripts/dev-db-setup.sh` to create both roles
+  and both databases (it writes a `.env` with random credentials inside the runner; the
+  workflow holds no application secrets), `npm ci`, `npm run db:generate`, `npm run verify`,
+  `npm run build`, then `npm audit`.
+- Job `e2e`: the same database setup, a `prisma migrate deploy` of the test database (Playwright
+  waits for `/api/v1/health`, which needs the schema, before its global setup would migrate), then `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` with the
+  Chrome on the runner image. Test results and the Playwright report are uploaded when it fails.
+- `npm audit --omit=dev --audit-level=critical` fails the job. `npm audit --audit-level=high`
+  is reported and does not fail it, because three high advisories in the Prisma toolchain have
+  no non-breaking fix (see KNOWN_LIMITATIONS.md).
+- Actions are pinned by major version tag, not commit SHA.
+- The workflow's first run on GitHub is the first evidence that it works there; it was
+  validated only by the same commands run on a development machine.
+
+The repository must make `verify` and `e2e` required status checks in branch protection for
+them to block a merge; that is a repository setting, not part of the workflow.
+
 ## Last recorded run
 
 On the development machine, after the final code change of this milestone:
@@ -187,12 +208,12 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 392 passed, 0 failed, 20 files |
+| Vitest, unit | 398 passed, 0 failed, 21 files |
 | Vitest, integration | 225 passed, 0 failed, 11 files |
 | Playwright with installed Chrome | 20 passed, 0 failed |
 | `next build` | succeeded |
 
-These are from the exception management Phase 3 change (evidence, 3 December 2026). It added
+Counts are from platform phase G0 (CI, documentation, ADR-021; it adds `docs-consistency.test.ts` with 6 tests and no application code). The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
 unit tests for the file policy, scanner protocol, Markdown renderer, cross-site check and
 evidence rules (and evidence cases in `exception-authz.test.ts` and `db-protections.test.ts`),
 the integration file `evidence.test.ts` (files, refused files, scanner stubs, hash tamper
