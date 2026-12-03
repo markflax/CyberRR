@@ -15,14 +15,13 @@ import { getDb } from "@/server/db";
 import { listExceptionsForAsset } from "@/server/domains/exception/service";
 import { label as words } from "@/lib/format";
 import type { RecordAdapter, RelatedRecord } from "@/server/platform/records/types";
+import { searchVisible } from "@/server/platform/search/match";
 import {
   findVisibleAsset,
   findVisibleProcess,
   listAssetActivity,
-  listAssets,
   listAssetsForProcess,
   listProcessActivity,
-  listProcesses,
   listProcessesForAsset,
   listRisksForAsset,
   listRisksForProcess,
@@ -56,9 +55,11 @@ export const assetRecords: RecordAdapter<"ASSET"> = {
     return !!asset && canViewAsset(ctx, asset);
   },
   visibilityWhere: assetVisibilityWhere,
-  async search(ctx, q, limit) {
+  async search(ctx, query, limit) {
     if (!can(ctx, "inventory.view")) return [];
-    const { rows } = await listAssets(ctx, { q, pageSize: limit });
+    const rows = await searchVisible("Asset", ctx.organizationId, query, limit, (ids) =>
+      getDb().asset.findMany({ where: { AND: [assetVisibilityWhere(ctx), { id: { in: ids } }] }, select: { id: true, assetNumber: true, name: true, classification: true } }),
+    );
     return rows.map((r) => ({ type: "ASSET", id: r.id, label: r.assetNumber, title: r.name, href: assetHref(r.assetNumber), classification: r.classification }));
   },
   async listRelated(ctx, id) {
@@ -105,9 +106,14 @@ export const processRecords: RecordAdapter<"BUSINESS_PROCESS"> = {
     return !!process && canViewProcess(ctx, process);
   },
   visibilityWhere: processVisibilityWhere,
-  async search(ctx, q, limit) {
+  async search(ctx, query, limit) {
     if (!can(ctx, "inventory.view")) return [];
-    const { rows } = await listProcesses(ctx, { q, pageSize: limit });
+    const rows = await searchVisible("BusinessProcess", ctx.organizationId, query, limit, (ids) =>
+      getDb().businessProcess.findMany({
+        where: { AND: [processVisibilityWhere(ctx), { id: { in: ids } }] },
+        select: { id: true, processNumber: true, name: true, classification: true },
+      }),
+    );
     return rows.map((r) => ({ type: "BUSINESS_PROCESS", id: r.id, label: r.processNumber, title: r.name, href: processHref(r.processNumber), classification: r.classification }));
   },
   async listRelated(ctx, id) {

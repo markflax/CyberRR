@@ -1204,3 +1204,68 @@ tables have their own segregation-of-duties constraints).
 Work shows the same work live regardless. Rolling back the delegation migration keeps decisions
 taken under a delegation but drops the record of whose authority was used; the audit events keep
 it.
+
+## ADR-028: Global search with PostgreSQL full-text search through the record registry (platform phase G7)
+
+**Status:** accepted. Builds on ADR-023 (record registry); extends ADR-025 (evidence library).
+
+**Context.** Section 5.8 of the platform plan asks for one search across every built record type,
+using PostgreSQL's built-in full-text search with no extension and no new dependency, fanned out
+through each registry adapter, never returning hidden records or counts of them, entered from a
+keyboard-accessible command palette, and not audited but never logging the query. Until G7 the
+header held a form that only searched the risk register.
+
+**Decisions.**
+
+1. **Generated search vectors.** Risks, exceptions, controls, policies, evidence, assets and
+   business processes each gain `searchVector tsvector GENERATED ALWAYS AS (...) STORED` and a
+   GIN index (migration `20261211000000_search_vectors`). The expression calls one IMMUTABLE SQL
+   function, `search_document(primary, secondary)`: the identifier and title get weight A, the
+   descriptive text weight B. No trigger, and the application never writes the column; the
+   runtime role is refused if it tries. Processes are indexed too, because they were already a
+   registry type.
+2. **The `simple` configuration, with punctuation as a word break.** Identifiers, names and
+   product terms matter more than English stemming, and stemming or stop words would make a
+   search for an identifier unpredictable. `search_document` turns every run of characters that
+   is not a letter or digit into a space before `to_tsvector('simple', ...)`, so `CYB-2026-0001`
+   is the words `cyb`, `2026`, `0001` rather than a hyphenated word with a signed number.
+3. **Queries are words, never operators.** `parseSearchQuery` (pure, unit tested) keeps only
+   runs of letters and digits after NFKC normalization, at most 8 distinct words of 64
+   characters from 200 characters of input, and builds `word:* & word:*` itself. Text-search
+   operators, quotes and backslashes cannot reach `to_tsquery`, and the result is passed as a
+   bound parameter. Table and column names come from a fixed map, never from input.
+4. **Matching in SQL, visibility in each domain.** Each adapter ranks candidates in its table for
+   the caller's organization (an exact identifier first, then `ts_rank`, then newest identifier)
+   and keeps only the ones its own visibility rule, the same Prisma filter its list uses, lets
+   the caller see. Candidates are read 200 at a time, up to 1,000 per type, until five visible
+   rows are found, so hidden records cannot crowd out visible ones. Nothing is counted, so a
+   result never reveals how many hidden records matched.
+5. **Evidence becomes a registry record type.** `EVIDENCE` gains an adapter (find, view, related
+   records, activity, search) over the evidence library's own visibility rule, so search fans out
+   through the registry for every type the plan names, rather than a side path for evidence.
+6. **A POST route, not a server action or GET.** The palette fetches `POST /api/v1/search`
+   through `apiHandler` (session, cross-site check, typed errors). Server actions run one at a
+   time per client, which would queue keystrokes behind each other; a GET would put the query in
+   URLs, history and access logs. The body is limited to 2 KB.
+7. **No permission, no audit.** What a search returns is decided by each type's own view
+   permission and visibility; a person who may see nothing gets no groups. No `search.*`
+   permission is added (still 53). Searches are not audited, as the plan specifies, and the
+   query is not written to logs or audit values.
+8. **The palette replaces the header risk search.** The header button and Ctrl+K or Cmd+K open
+   a modal dialog with a combobox. It lists the pages the person's menu already offers, and from
+   two characters the records search finds, grouped by type, showing only the identifier, title
+   and classification the register would show. The risk register's own search box still uses its
+   existing substring filter; only global and registry search use full-text search.
+
+**Alternatives not taken.** `pg_trgm` or another extension (the plan rules out extensions, and
+substring matching over long text would need its own indexes). An external search engine (a
+second copy of confidential data outside the database's access rules). A trigger-maintained
+vector (more moving parts than a generated column for the same result). Counting hidden matches
+to show "more results you cannot see" (discloses existence). Filtering candidates in SQL by
+joining each domain's visibility rule into one query (each rule already exists as a Prisma
+filter in its owning service; duplicating it in SQL would let the two drift).
+
+**Consequence.** Rolling back the migration drops the columns, indexes and function and keeps
+every record; global search then fails, so the application must be rolled back with it. A new
+record type joins search by adding the column in a migration and implementing its adapter's
+`search`.

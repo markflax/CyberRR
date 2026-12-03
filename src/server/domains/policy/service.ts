@@ -659,16 +659,6 @@ export async function exportPolicies(ctx: RequestContext, rawFilters: unknown, l
   return rows.map((r) => flattenRow(r, now));
 }
 
-export async function searchPolicies(ctx: RequestContext, q: string, limit: number) {
-  if (!can(ctx, "policy.view")) return [];
-  return getDb().policyDocument.findMany({
-    where: { AND: [policyVisibilityWhere(ctx), { OR: [{ policyNumber: { contains: q, mode: "insensitive" } }, { title: { contains: q, mode: "insensitive" } }] }] },
-    select: { id: true, policyNumber: true, title: true, classification: true },
-    orderBy: { policyNumber: "asc" },
-    take: limit,
-  });
-}
-
 // ───────────────────────────── Detail ─────────────────────────────
 
 const RUN_SELECT = {

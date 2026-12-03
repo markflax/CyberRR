@@ -1,11 +1,12 @@
 "use client";
 
 import clsx from "clsx";
-import { Bell, ChevronDown, ChevronRight, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { CommandPalette } from "./CommandPalette";
 
 interface NavLink {
   label: string;
@@ -60,6 +61,9 @@ export function Shell({
   const pathname = usePathname();
   const router = useRouter();
   const collapsed = useSyncExternalStore(subscribe, readCollapsed, () => false);
+  const pages = groups.flatMap((g) =>
+    g.items.flatMap((item) => [{ label: item.label, href: item.href }, ...(item.children ?? []).map((c) => ({ label: `${item.label} › ${c.label}`, href: c.href }))]),
+  ).filter((p, i, all) => all.findIndex((q) => q.href === p.href) === i);
 
   function toggleTheme() {
     const next = !document.documentElement.classList.contains("dark");
@@ -115,10 +119,7 @@ export function Shell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex h-11 items-center gap-3 border-b border-line bg-surface px-3">
-          <form action="/risks" role="search" className="relative w-full max-w-sm">
-            <Search size={14} className="pointer-events-none absolute left-2 top-2 text-muted" aria-hidden />
-            <input name="q" type="search" aria-label="Search risks by identifier, title or statement" placeholder="Search risks…" className="input h-7 pl-7" />
-          </form>
+          <CommandPalette pages={pages} />
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden text-right leading-tight sm:block">
               <span className="block font-medium">{user.name}</span>

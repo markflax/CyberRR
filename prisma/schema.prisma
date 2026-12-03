@@ -592,11 +592,16 @@ model Asset {
   scopeItems ExceptionScopeItem[]
   comments   Comment[]
 
+  /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
+  /// application. The default repeats the generation expression only so that schema diffs match.
+  searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"assetNumber\", ''::text) || ' '::text) || COALESCE(name, ''::text)), COALESCE(description, ''::text))"))
+
   @@unique([organizationId, assetNumber])
   @@index([organizationId, status, kind])
   @@index([organizationId, businessUnitId])
   @@index([organizationId, regionId])
   @@index([organizationId, crownJewel])
+  @@index([searchVector], type: Gin)
 }
 
 /// A business process. Recovery objectives are the values the owner stated, in minutes; they are
@@ -649,10 +654,15 @@ model BusinessProcess {
   riskLinks RiskProcess[]
   comments  Comment[]
 
+  /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
+  /// application. The default repeats the generation expression only so that schema diffs match.
+  searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"processNumber\", ''::text) || ' '::text) || COALESCE(name, ''::text)), COALESCE(description, ''::text))"))
+
   @@unique([organizationId, processNumber])
   @@index([organizationId, status, criticality])
   @@index([organizationId, businessUnitId])
   @@index([organizationId, regionId])
+  @@index([searchVector], type: Gin)
 }
 
 /// A business process depends on an asset. Changes are audited on the process.
@@ -944,6 +954,10 @@ model Risk {
   assetLinks     RiskAsset[]
   processLinks   RiskProcess[]
 
+  /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
+  /// application. The default repeats the generation expression only so that schema diffs match.
+  searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"riskNumber\", ''::text) || ' '::text) || COALESCE(title, ''::text)), ((((COALESCE(\"executiveSummary\", ''::text) || ' '::text) || COALESCE(\"riskStatement\", ''::text)) || ' '::text) || COALESCE(description, ''::text)))"))
+
   @@unique([organizationId, riskNumber])
   @@index([organizationId, isArchived, lifecycleStatus])
   @@index([organizationId, isArchived, residualRating])
@@ -954,6 +968,7 @@ model Risk {
   @@index([organizationId, businessUnitId])
   @@index([organizationId, regionId])
   @@index([organizationId, createdAt])
+  @@index([searchVector], type: Gin)
 }
 
 model RiskAssessment {
@@ -1081,7 +1096,12 @@ model Control {
   evidenceLinks EvidenceLink[]
   policies      PolicyControl[]
 
+  /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
+  /// application. The default repeats the generation expression only so that schema diffs match.
+  searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"controlCode\", ''::text) || ' '::text) || COALESCE(name, ''::text)), ((COALESCE(description, ''::text) || ' '::text) || COALESCE(objective, ''::text)))"))
+
   @@unique([organizationId, controlCode])
+  @@index([searchVector], type: Gin)
 }
 
 model RiskControl {
@@ -1624,6 +1644,10 @@ model Exception {
   evidenceLinks EvidenceLink[]
   comments      Comment[]
 
+  /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
+  /// application. The default repeats the generation expression only so that schema diffs match.
+  searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"exceptionNumber\", ''::text) || ' '::text) || COALESCE(title, ''::text)), COALESCE(description, ''::text))"))
+
   @@unique([organizationId, exceptionNumber])
   @@index([deviatedPolicyVersionId])
   @@index([organizationId, status])
@@ -1635,6 +1659,7 @@ model Exception {
   @@index([organizationId, exceptionOwnerId])
   @@index([organizationId, riskOwnerId])
   @@index([organizationId, createdAt])
+  @@index([searchVector], type: Gin)
 }
 
 /// The risk assessment of an exception, scored with the organization's methodology version.
@@ -1911,8 +1936,13 @@ model Evidence {
   reviews            EvidenceReview[]
   assessmentControls AssessmentControl[]
 
+  /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
+  /// application. The default repeats the generation expression only so that schema diffs match.
+  searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"evidenceNumber\", ''::text) || ' '::text) || COALESCE(title, ''::text)), ((COALESCE(description, ''::text) || ' '::text) || COALESCE(\"sourceSystem\", ''::text)))"))
+
   @@unique([organizationId, evidenceNumber])
   @@index([organizationId])
+  @@index([searchVector], type: Gin)
 }
 
 /// One immutable version of a document: exactly one of a stored file, a Markdown note or an
@@ -2555,9 +2585,14 @@ model PolicyDocument {
   versions PolicyVersion[]
   controls PolicyControl[]
 
+  /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
+  /// application. The default repeats the generation expression only so that schema diffs match.
+  searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"policyNumber\", ''::text) || ' '::text) || COALESCE(title, ''::text)), NULL::text)"))
+
   @@unique([organizationId, policyNumber])
   @@index([organizationId, documentType])
   @@index([organizationId, ownerId])
+  @@index([searchVector], type: Gin)
 }
 
 /// One version of a policy document. Its content is editable only as a draft; submission snapshots

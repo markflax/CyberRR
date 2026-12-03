@@ -50,6 +50,7 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/server/domains/control` | controls library service, the control record adapter (`record.ts`) and its evidence roles (`evidence-rules.ts`) |
 | `src/server/domains/dashboard` | metric definitions and dashboard queries |
 | `src/server/platform/records` | record registry and access dispatcher (ADR-023): one adapter per record type, supplied by the owning domain (`domains/<domain>/record.ts`); activity merging (pure) |
+| `src/server/platform/search` | global search (ADR-028): query parsing, rank order and grouping (pure, `query.ts`), ranked candidate matching against each table's generated `searchVector` (`match.ts`), and the service that fans out through the record registry (`service.ts`), served by `POST /api/v1/search`. See [GLOBAL_SEARCH.md](GLOBAL_SEARCH.md) |
 | `src/server/platform/comments` | shared append-only comments on any registered record, and a record's merged timeline |
 | `src/server/domains/organization` | legal entity, region and business unit administration (ADR-024) |
 | `src/server/domains/inventory` | assets and business processes: rules (pure), input schemas and register filters, service (records, retirement, links to risks and between processes and assets, exports), asset CSV import, record adapters. See [INVENTORY.md](INVENTORY.md) |
@@ -61,7 +62,7 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/server/domains/job` | the Scheduled Jobs page's read of jobs and runs (`job.view`) |
 | `src/server/jobs` | the job runner (`runner.ts`: one run per organization, a PostgreSQL session advisory lock per job, the read-only per-person context, one `SYSTEM` audit event per run) and the reminders job (`reminders.ts`), started by `scripts/run-jobs.ts` (ADR-027) |
 | `src/server/files` | subject-agnostic file layer: store (PostgreSQL), malware scanner, content sniffing, size policy, upload (ADR-020) |
-| `src/server/domains/evidence` | evidence library: documents, versions, catalog, reviews, links to subjects through the evidence part of the record registry's adapters (`subjects.ts` dispatches through the registry), reuse across records, library register and export; rules (pure: classification floor, expiry, review blocker, completeness by role). See [EVIDENCE_LIBRARY.md](EVIDENCE_LIBRARY.md) |
+| `src/server/domains/evidence` | evidence library: documents, versions, catalog, reviews, links to subjects through the evidence part of the record registry's adapters (`subjects.ts` dispatches through the registry), reuse across records, library register and export; rules (pure: classification floor, expiry, review blocker, completeness by role); the evidence document record adapter (`record.ts`). See [EVIDENCE_LIBRARY.md](EVIDENCE_LIBRARY.md) |
 | `src/server/platform/workflow` | workflow and approval engine (ADR-026): definition schema, validation against a record type's descriptor and routing (pure, `definition.ts`), the record type registry (`registry.ts`), definition proposals and decisions (`definitions.ts`), and the runtime (`engine.ts`: record versions, runs, steps, decisions, ending runs) that runs inside the calling domain's transaction |
 | `src/server/domains/policy` | Policy Library: material content, routing facts, submission rules, evidence freeze and review due (pure, `rules.ts`), the policy record type descriptor and default definition (`workflow.ts`), input schemas, service, record adapters for documents and versions (`record.ts`). See [POLICY_LIBRARY.md](POLICY_LIBRARY.md) |
 | `src/server/canonical.ts` | canonical JSON and SHA-256 of record content (sorted keys) |
@@ -120,7 +121,8 @@ API handlers map them to 401, 403, 404, 409 and 422.
   read another domain's table. They ask `platform/records/registry.ts`, which dispatches to the
   owning domain's adapter, so "can this person see this record" has one answer per record type
   and scope, clearance and party access apply everywhere. A record type without an adapter does
-  not compile (ADR-023).
+  not compile (ADR-023). Global search asks each adapter for matches; the adapter ranks them with
+  PostgreSQL full-text search and keeps only what its own visibility filter allows (ADR-028).
 - **One record and register kit.** Detail pages use the shared header, tab bar (checked against
   the standard tabs by `defineRecordTabs`), related-records panel and activity panel; registers use
   the shared filter panel, results table, column chooser and saved views. Filters, sort, page and

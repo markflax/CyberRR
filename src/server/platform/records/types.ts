@@ -3,13 +3,14 @@ import type { Classification } from "@/generated/prisma/enums";
 import type { RequestContext } from "@/server/authz/authorize";
 import type { Db, Tx } from "@/server/db";
 import type { EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects";
+import type { SearchQuery } from "@/server/platform/search/query";
 
 /**
  * The record registry's vocabulary. Every kind of record that a shared service (comments, evidence,
  * later approvals, notifications, search and My Work) can point at is a `RecordType`, and each type
  * has exactly one adapter supplied by the domain that owns the table.
  */
-export const RECORD_TYPES = ["RISK", "EXCEPTION", "ASSET", "BUSINESS_PROCESS", "CONTROL", "ASSESSMENT_CONTROL", "POLICY_DOCUMENT", "POLICY_VERSION"] as const;
+export const RECORD_TYPES = ["RISK", "EXCEPTION", "ASSET", "BUSINESS_PROCESS", "CONTROL", "ASSESSMENT_CONTROL", "POLICY_DOCUMENT", "POLICY_VERSION", "EVIDENCE"] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];
 
 export interface RecordRef {
@@ -62,6 +63,7 @@ export interface RecordWhere {
   ASSESSMENT_CONTROL: Prisma.AssessmentControlWhereInput;
   POLICY_DOCUMENT: Prisma.PolicyDocumentWhereInput;
   POLICY_VERSION: Prisma.PolicyVersionWhereInput;
+  EVIDENCE: Prisma.EvidenceWhereInput;
 }
 
 /**
@@ -80,8 +82,11 @@ export interface RecordAdapter<T extends RecordType> {
   canView(ctx: RequestContext, id: string): Promise<boolean>;
   /** Filter on the owning table equivalent to `canView`, for lists and counts. */
   visibilityWhere(ctx: RequestContext): RecordWhere[T];
-  /** Records matching a free-text query, through the register's own filter and visibility. */
-  search(ctx: RequestContext, q: string, limit: number): Promise<RecordSummary[]>;
+  /**
+   * Records matching a parsed global search query, best first, read through the same visibility
+   * filter as the type's register. Hidden records are neither returned nor counted.
+   */
+  search(ctx: RequestContext, query: SearchQuery, limit: number): Promise<RecordSummary[]>;
   listRelated(ctx: RequestContext, id: string): Promise<RelatedRecords>;
   /** The record's audit history, newest first. */
   activity(ctx: RequestContext, id: string, take: number): Promise<AuditEvent[]>;

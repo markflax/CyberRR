@@ -341,6 +341,34 @@ in G21); what they check is unchanged.
   for "My Work" instead of "My Workspace" because the page was renamed. Neither change loosens what
   is checked.
 
+## Global search (platform phase G7)
+
+- `tests/unit/global-search.test.ts`: query parsing (identifiers split into prefix terms, the
+  exact identifier kept for ranking, letters in any script, compatibility forms folded, repeated
+  words dropped regardless of case, the limits of eight terms and 64 characters, nothing to search
+  for); hostile input (quotes, SQL, text-search operators, backslashes, control characters,
+  emoji) producing only letters, digits, `:*` and `&`; rank ordering; grouping in a fixed order
+  with empty groups left out and no counts; every searchable registry type has a group; no new
+  permission (53).
+- `tests/integration/global-search.test.ts`: finding records by full, partial and lowercase
+  identifier, word prefix and description, with the exact identifier first; extra words narrow
+  the result; all seven types grouped in order, with row fields limited to what the register
+  shows; five per type; a changed title found by its new words only. Clearance in every type
+  (hidden records neither returned nor reflected in any field), a search that reads past hidden
+  candidates so they cannot crowd out visible ones, business-unit scope with named parties still
+  seeing their records, other organizations never returned (also by exact identifier), an
+  external auditor getting nothing; hostile queries treated as plain words, punctuation-only
+  queries, validation refusals; the runtime role unable to write `searchVector`; rollback and
+  re-apply of the migration keeping every record and rebuilding the vectors and indexes.
+- `tests/e2e/global-search.spec.ts`: a risk manager opens the palette with Ctrl+K, types a
+  Restricted demo risk's number, sees it selected with its title and classification, presses
+  Enter and lands on the risk; words find several types and the arrow keys move the selection;
+  Escape closes. A read-only user opening the palette from the header gets "No records you can
+  see match this search" for the same number and title, sees only the pages their menu offers,
+  and the API returns nothing for the number, refuses invalid, oversized, cross-site and
+  header-less requests, and sends `no-store`.
+- No existing test was changed.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
@@ -370,12 +398,12 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 646 passed, 0 failed, 28 files |
-| Vitest, integration | 362 passed, 0 failed, 18 files |
-| Playwright with installed Chrome | 32 passed, 0 failed |
+| Vitest, unit | 655 passed, 0 failed, 29 files |
+| Vitest, integration | 373 passed, 0 failed, 19 files |
+| Playwright with installed Chrome | 34 passed, 0 failed |
 | `next build` | succeeded |
 
-Counts are from platform phase G6 (scheduler, notifications and My Work, ADR-027), which added `tests/unit/my-work.test.ts`, `tests/integration/my-work.test.ts` and `tests/e2e/my-work.spec.ts`. Platform phase G5 (workflow and approval engine with the Policy Library, ADR-026) added `tests/unit/workflow-definition.test.ts`, `tests/unit/policy-library.test.ts`, `tests/integration/policy-library.test.ts` and `tests/e2e/policy-library.spec.ts` (described in the G5 section above) and changed `authz.test.ts`, `saved-view.test.ts` and `db-protections.test.ts` for the new permissions, register and protections; none was loosened. Platform phase G4 (shared evidence library, ADR-025) added `tests/unit/evidence-library.test.ts` (classification floor, expiry boundaries, review blocker, completeness by role, library filters and saved views), `tests/integration/evidence-library.test.ts` (catalog and numbering, reuse across two controls and an exception, refused links without access to either side, wrong organization, scope and clearance, stale `rowVersion`, the hidden-link count, export, download IDOR, reviewer separation of duties in the service and the database, append-only reviews, the expiry boundary, library evidence on assessed controls, the classification floor, frozen documents, and the rollback with record preservation) and `tests/e2e/evidence-library.spec.ts` (upload once, link to a second control and an exception, review by someone else; a read-only user without export). It changed `authz.test.ts` to state the new evidence grants exactly, `exception-authz.test.ts` for the owner clause in the evidence filter, and `saved-view.test.ts` and `governance.test.ts` for the evidence register and library evidence on assessed controls; none was loosened. Platform phase G3 (organization context and inventory, ADR-024) added `tests/unit/inventory.test.ts`, `tests/integration/inventory.test.ts`, `tests/integration/organization.test.ts` and `tests/e2e/inventory.spec.ts`. Platform phase G2 (shared record kit, ADR-023) added `tests/unit/record-kit.test.ts`, `tests/integration/record-kit.test.ts` and `tests/e2e/record-kit.spec.ts` and extended `saved-view.test.ts`. Platform phase G0 added `docs-consistency.test.ts` with 6 tests and no application code. The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
+Counts are from platform phase G7 (global search, ADR-028), which added `tests/unit/global-search.test.ts`, `tests/integration/global-search.test.ts` and `tests/e2e/global-search.spec.ts` and changed no existing test. Platform phase G6 (scheduler, notifications and My Work, ADR-027) added `tests/unit/my-work.test.ts`, `tests/integration/my-work.test.ts` and `tests/e2e/my-work.spec.ts`. Platform phase G5 (workflow and approval engine with the Policy Library, ADR-026) added `tests/unit/workflow-definition.test.ts`, `tests/unit/policy-library.test.ts`, `tests/integration/policy-library.test.ts` and `tests/e2e/policy-library.spec.ts` (described in the G5 section above) and changed `authz.test.ts`, `saved-view.test.ts` and `db-protections.test.ts` for the new permissions, register and protections; none was loosened. Platform phase G4 (shared evidence library, ADR-025) added `tests/unit/evidence-library.test.ts` (classification floor, expiry boundaries, review blocker, completeness by role, library filters and saved views), `tests/integration/evidence-library.test.ts` (catalog and numbering, reuse across two controls and an exception, refused links without access to either side, wrong organization, scope and clearance, stale `rowVersion`, the hidden-link count, export, download IDOR, reviewer separation of duties in the service and the database, append-only reviews, the expiry boundary, library evidence on assessed controls, the classification floor, frozen documents, and the rollback with record preservation) and `tests/e2e/evidence-library.spec.ts` (upload once, link to a second control and an exception, review by someone else; a read-only user without export). It changed `authz.test.ts` to state the new evidence grants exactly, `exception-authz.test.ts` for the owner clause in the evidence filter, and `saved-view.test.ts` and `governance.test.ts` for the evidence register and library evidence on assessed controls; none was loosened. Platform phase G3 (organization context and inventory, ADR-024) added `tests/unit/inventory.test.ts`, `tests/integration/inventory.test.ts`, `tests/integration/organization.test.ts` and `tests/e2e/inventory.spec.ts`. Platform phase G2 (shared record kit, ADR-023) added `tests/unit/record-kit.test.ts`, `tests/integration/record-kit.test.ts` and `tests/e2e/record-kit.spec.ts` and extended `saved-view.test.ts`. Platform phase G0 added `docs-consistency.test.ts` with 6 tests and no application code. The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
 unit tests for the file policy, scanner protocol, Markdown renderer, cross-site check and
 evidence rules (and evidence cases in `exception-authz.test.ts` and `db-protections.test.ts`),
 the integration file `evidence.test.ts` (files, refused files, scanner stubs, hash tamper

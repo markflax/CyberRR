@@ -3,8 +3,9 @@ import { getDb } from "@/server/db";
 import { AppError, notFound } from "@/server/errors";
 import type { EvidenceSubject, EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects";
 import type { RecordAdapter, RecordHandle } from "@/server/platform/records/types";
+import { searchVisible } from "@/server/platform/search/match";
 import { CONTROL_EVIDENCE_ROLES, MAX_EVIDENCE_PER_CONTROL } from "./evidence-rules";
-import { findControlForEvidence, getControlDetail, listControlActivity, lockControlForEvidence, searchControls, type EvidenceControlRecord } from "./service";
+import { findControlForEvidence, getControlDetail, listControlActivity, lockControlForEvidence, type EvidenceControlRecord } from "./service";
 
 /**
  * The controls library's adapter in the record registry. Controls carry no classification of their
@@ -83,8 +84,11 @@ export const controlRecords: RecordAdapter<"CONTROL"> & { evidence: EvidenceSubj
     }
   },
   visibilityWhere: (ctx: RequestContext) => (can(ctx, "risk.view") ? { organizationId: ctx.organizationId } : { id: "__none__" }),
-  async search(ctx, q, limit) {
-    const rows = await searchControls(ctx, q, limit);
+  async search(ctx, query, limit) {
+    if (!can(ctx, "risk.view")) return [];
+    const rows = await searchVisible("Control", ctx.organizationId, query, limit, (ids) =>
+      getDb().control.findMany({ where: { organizationId: ctx.organizationId, id: { in: ids } }, select: { id: true, controlCode: true, name: true } }),
+    );
     return rows.map((r) => ({ type: "CONTROL", id: r.id, label: r.controlCode, title: r.name, href: href(r.controlCode), classification: "INTERNAL" }));
   },
   async listRelated(ctx, id) {

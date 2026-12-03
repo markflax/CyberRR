@@ -43,8 +43,11 @@ export function searchParamsObject(request: Request): Record<string, string> {
  * Reads a request body of at most `maxBytes`, counting as it streams so a body without a
  * Content-Length cannot exceed the limit either.
  */
-export async function readBoundedBody(request: Request, maxBytes: number): Promise<Buffer> {
-  const tooLarge = () => validation("The upload is larger than the 10 MB limit.", [{ path: "file", message: "The file is too large." }]);
+export async function readBoundedBody(
+  request: Request,
+  maxBytes: number,
+  tooLarge: () => Error = () => validation("The upload is larger than the 10 MB limit.", [{ path: "file", message: "The file is too large." }]),
+): Promise<Buffer> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
   if (!request.body) return Buffer.alloc(0);

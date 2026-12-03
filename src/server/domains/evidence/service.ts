@@ -1072,7 +1072,8 @@ export async function readEvidenceFile(ctx: RequestContext, input: { scope: Evid
  * Prisma filter equivalent of the library rule in `loadLibraryEvidence`: a party of the document,
  * or cleared for every version and able to see at least one linked record.
  */
-function libraryVisibilityWhere(ctx: RequestContext): Prisma.EvidenceWhereInput {
+/** The library's visibility as a query filter: what the Evidence Library register lists to the caller. */
+export function libraryVisibilityWhere(ctx: RequestContext): Prisma.EvidenceWhereInput {
   if (!can(ctx, "evidence.view")) return { id: "__none__" };
   return {
     organizationId: ctx.organizationId,
@@ -1255,6 +1256,18 @@ export async function getEvidenceDetail(ctx: RequestContext, evidenceNumber: str
 }
 
 export type EvidenceDetail = Awaited<ReturnType<typeof getEvidenceDetail>>;
+
+/** A library document as a record for the record registry, or not found when the caller may not see it in the library. */
+export async function findLibraryEvidenceRecord(db: Db | Tx, ctx: RequestContext, evidenceId: string) {
+  const { evidence, latest, links } = await loadLibraryEvidence(db, ctx, { id: evidenceId });
+  return {
+    id: evidence.id,
+    evidenceNumber: evidence.evidenceNumber,
+    title: evidence.title,
+    classification: latest.classification,
+    links: links.map(({ link, subject }) => ({ role: link.role, subject })),
+  };
+}
 
 /** The document's own audit history, newest first. Its events hold record ids, never another record's label. */
 export async function listEvidenceActivity(ctx: RequestContext, evidenceId: string, take = 200) {
