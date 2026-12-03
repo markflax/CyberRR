@@ -116,7 +116,11 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
 
       {submitted && (
         <div className="mb-2">
-          <Alert tone="success">Exception submitted. It authorizes nothing until every approval is recorded and the effective date is reached.</Alert>
+          <Alert tone="success">
+            {renewal?.status === "PENDING"
+              ? "Renewal submitted. The current authorization continues unchanged until the renewal is approved."
+              : "Exception submitted. It authorizes nothing until every approval is recorded and the effective date is reached."}
+          </Alert>
         </div>
       )}
       {ex.status === "INFORMATION_REQUIRED" && ex.informationRequest && (
