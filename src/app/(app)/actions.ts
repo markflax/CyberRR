@@ -49,7 +49,7 @@ import { createSavedView, deleteSavedView } from "@/server/domains/savedview/ser
 import { captureSnapshot } from "@/server/domains/snapshot/service";
 import { assignOwner, closeRisk, createRisk, identifyRisk, reopenRisk, updateRisk } from "@/server/domains/risk/service";
 import { progressTreatment } from "@/server/domains/treatment/service";
-import { createUser, setUserActive, setUserRoles } from "@/server/domains/user/service";
+import { createUser, setUserActive, setUserRoles, setUserScope } from "@/server/domains/user/service";
 import { AppError, type FieldIssue } from "@/server/errors";
 import { todayUtc } from "@/server/validation";
 
@@ -269,6 +269,20 @@ export async function setUserRolesAction(userId: string, _prev: FormState, formD
   if (!result.ok) return { message: result.message, issues: result.issues };
   revalidatePath("/admin/users");
   redirect(`/admin/users/${userId}?saved=roles`);
+}
+
+export async function setUserScopeAction(userId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) =>
+    setUserScope(ctx, userId, {
+      businessUnitIds: formData.getAll("businessUnitIds"),
+      legalEntityIds: formData.getAll("legalEntityIds"),
+      regionIds: formData.getAll("regionIds"),
+      rationale: formData.get("rationale"),
+    }),
+  );
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/admin/users");
+  redirect(`/admin/users/${userId}?saved=scope`);
 }
 
 export async function setUserActiveAction(userId: string, isActive: boolean, _prev: FormState, formData: FormData): Promise<FormState> {

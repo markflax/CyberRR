@@ -10,6 +10,7 @@ import {
   riskVisibilityWhere,
   type RequestContext,
 } from "@/server/authz/authorize";
+import { scopeWriteBlocker } from "@/server/authz/scope";
 import { getDb, type Db, type Tx } from "@/server/db";
 import { conflict, forbidden, notFound, validation, workflow } from "@/server/errors";
 import { allocateIdentifier } from "@/server/domains/ids";
@@ -112,6 +113,12 @@ export async function insertNewRisk(
   input: RiskInput,
   options: { sourceSystem?: string; importBatchId?: string } = {},
 ) {
+  const blocker = scopeWriteBlocker(ctx.scope, {
+    businessUnitId: input.businessUnitId ?? null,
+    legalEntityId: input.legalEntityId ?? null,
+    regionId: input.regionId ?? null,
+  });
+  if (blocker) throw forbidden(blocker);
   const riskNumber = await allocateIdentifier(tx, ctx.organizationId, "RISK");
   const risk = await tx.risk.create({
     data: {
@@ -210,6 +217,10 @@ export async function updateRisk(ctx: RequestContext, riskId: string, raw: unkno
   };
   const change = diff(risk as unknown as Record<string, unknown>, next);
   if (!change.changed) return risk;
+  const moved =
+    next.businessUnitId !== risk.businessUnitId || next.legalEntityId !== risk.legalEntityId || next.regionId !== risk.regionId;
+  const placementBlocker = moved ? scopeWriteBlocker(ctx.scope, next) : null;
+  if (placementBlocker) throw forbidden(placementBlocker);
 
   // A material change to what is being assessed would invalidate an approval in flight.
   const material = IDENTIFICATION_FIELDS.some((f) => f in change.next);

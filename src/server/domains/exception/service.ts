@@ -14,6 +14,7 @@ import {
   type RequestContext,
 } from "@/server/authz/authorize";
 import { grantScope, ROLE_GRANTS } from "@/server/authz/permissions";
+import { scopeWriteBlocker } from "@/server/authz/scope";
 import { getDb, type Db, type Tx } from "@/server/db";
 import { conflict, forbidden, notFound, validation, workflow } from "@/server/errors";
 import { evaluateAppetite, selectStatement, type AppetiteEvaluation } from "@/server/domains/appetite/evaluate";
@@ -527,6 +528,15 @@ async function validateReferences(db: Db, ctx: RequestContext, input: ExceptionD
     input.regionId ? db.region.count({ where: { ...org, id: input.regionId } }) : 1,
   ]);
   if (units.some((n) => n !== 1)) throw validation("One of the selected organizational units does not exist in this organization.");
+  const placement = {
+    businessUnitId: input.businessUnitId !== undefined ? input.businessUnitId : current.businessUnitId,
+    legalEntityId: input.legalEntityId !== undefined ? input.legalEntityId : current.legalEntityId,
+    regionId: input.regionId !== undefined ? input.regionId : current.regionId,
+  };
+  const moved =
+    placement.businessUnitId !== current.businessUnitId || placement.legalEntityId !== current.legalEntityId || placement.regionId !== current.regionId;
+  const blocker = moved ? scopeWriteBlocker(ctx.scope, placement) : null;
+  if (blocker) throw forbidden(blocker);
   const controls = input.controls;
   if (controls) {
     const ids = [...new Set(controls.map((c) => c.controlId))];

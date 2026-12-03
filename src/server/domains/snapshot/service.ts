@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { recordAudit } from "@/server/audit/audit";
-import { requirePermission, riskVisibilityWhere, type RequestContext } from "@/server/authz/authorize";
+import { requireOrganizationWide, requirePermission, riskVisibilityWhere, type RequestContext } from "@/server/authz/authorize";
 import { getDb, type Tx } from "@/server/db";
 import { METRICS, METRICS_VERSION, computeDashboard } from "@/server/domains/dashboard/metrics";
 import { visibleClassifications } from "@/server/authz/permissions";
@@ -36,6 +36,7 @@ import {
  */
 function requireSnapshotView(ctx: RequestContext): void {
   requirePermission(ctx, "snapshot.view");
+  requireOrganizationWide(ctx);
   if (!visibleClassifications(ctx.roles).includes("RESTRICTED")) throw forbidden();
 }
 
@@ -79,6 +80,7 @@ async function readCurrentPosition(ctx: RequestContext, tx: Tx, now: Date): Prom
 
 export async function captureSnapshot(ctx: RequestContext, raw: unknown) {
   requirePermission(ctx, "snapshot.capture");
+  requireOrganizationWide(ctx);
   const { label } = parse(captureSchema, raw);
   const db = getDb();
   const now = new Date();

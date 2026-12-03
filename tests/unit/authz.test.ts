@@ -9,17 +9,22 @@ import {
   type RequestContext,
   type RiskAccessFields,
 } from "@/server/authz/authorize";
-import { PERMISSIONS, ROLE_GRANTS, grantScope, requiredApproverRoles, visibleClassifications } from "@/server/authz/permissions";
+import type { UserScope } from "@/server/authz/scope";
+import { EXTERNAL_ROLES, PERMISSIONS, ROLE_GRANTS, grantScope, requiredApproverRoles, visibleClassifications } from "@/server/authz/permissions";
 
 const ALL_ROLES = Object.values(RoleKey);
+const INTERNAL_ROLES = ALL_ROLES.filter((r) => !EXTERNAL_ROLES.includes(r));
 
-function ctx(roles: RoleKey[], userId = "me", organizationId = "org-a"): RequestContext {
-  return { userId, organizationId, roles, name: "Test", email: "t@example.test", correlationId: "c" };
+function ctx(roles: RoleKey[], userId = "me", organizationId = "org-a", scope: UserScope | null = null): RequestContext {
+  return { userId, organizationId, roles, scope, name: "Test", email: "t@example.test", correlationId: "c" };
 }
 
 function risk(overrides: Partial<RiskAccessFields> = {}): RiskAccessFields {
   return {
     organizationId: "org-a",
+    businessUnitId: null,
+    legalEntityId: null,
+    regionId: null,
     classification: "INTERNAL",
     ownerId: "owner",
     executiveSponsorId: null,
@@ -31,18 +36,37 @@ function risk(overrides: Partial<RiskAccessFields> = {}): RiskAccessFields {
 }
 
 describe("role matrix", () => {
-  it("defines grants for all sixteen roles using only known permissions", () => {
-    expect(ALL_ROLES).toHaveLength(16);
+  it("defines grants for all twenty-two roles using only known permissions", () => {
+    expect(ALL_ROLES).toHaveLength(22);
     for (const role of ALL_ROLES) {
       for (const permission of Object.keys(ROLE_GRANTS[role])) expect(PERMISSIONS).toContain(permission);
     }
   });
 
-  it("lets every role view the dashboard and risks", () => {
-    for (const role of ALL_ROLES) {
+  it("lets every internal role view the dashboard and risks", () => {
+    for (const role of INTERNAL_ROLES) {
       expect(can(ctx([role]), "dashboard.view")).toBe(true);
       expect(can(ctx([role]), "risk.view")).toBe(true);
     }
+  });
+
+  it("gives the external auditor and the vendor respondent no permission at all", () => {
+    expect([...EXTERNAL_ROLES].sort()).toEqual(["EXTERNAL_AUDITOR", "VENDOR_RESPONDENT"]);
+    for (const role of EXTERNAL_ROLES) {
+      expect(ROLE_GRANTS[role], role).toEqual({});
+      for (const p of PERMISSIONS) expect(can(ctx([role]), p), `${role} ${p}`).toBe(false);
+      expect(canViewRisk(ctx([role], "x"), risk({ classification: "PUBLIC", ownerId: "x" })), role).toBe(false);
+    }
+  });
+
+  it("gives the four new internal roles view access only, at a clearance below Restricted", () => {
+    const viewOnly = ["dashboard.view", "risk.view", "exception.view"];
+    for (const role of ["CONTROL_TESTER", "VENDOR_MANAGER", "PROCUREMENT", "PRIVACY_OFFICER"] as RoleKey[]) {
+      expect(Object.keys(ROLE_GRANTS[role]).sort(), role).toEqual(viewOnly.sort());
+      expect(visibleClassifications([role]), role).not.toContain("RESTRICTED");
+    }
+    expect(visibleClassifications(["CONTROL_TESTER"])).toContain("CONFIDENTIAL");
+    expect(visibleClassifications(["VENDOR_MANAGER"])).not.toContain("CONFIDENTIAL");
   });
 
   it("limits approval authority to the CISO and Risk Approver", () => {

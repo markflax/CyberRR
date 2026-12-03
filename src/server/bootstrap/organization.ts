@@ -186,7 +186,7 @@ export async function bootstrapOrganization(db: Db, options: BootstrapOptions) {
       // to the administrator being created and marked as coming from the bootstrap command.
       await recordAudit(
         tx,
-        { userId: administrator.id, organizationId, roles: ["SYSTEM_ADMINISTRATOR"], name: administrator.name, email, correlationId: randomUUID() },
+        { userId: administrator.id, organizationId, roles: ["SYSTEM_ADMINISTRATOR"], scope: null, name: administrator.name, email, correlationId: randomUUID() },
         {
           action: "organization.bootstrapped",
           recordType: "Organization",

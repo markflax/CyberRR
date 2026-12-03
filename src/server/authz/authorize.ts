@@ -8,19 +8,22 @@ import {
   visibleClassifications,
   type Permission,
 } from "./permissions";
+import { recordInScope, scopeWhere, SCOPE_SELECT, type ScopeDimensions, type UserScope } from "./scope";
 
 /** The authenticated caller. Built on the server from the session and the database, never from client input. */
 export interface RequestContext {
   userId: string;
   organizationId: string;
   roles: readonly RoleKey[];
+  /** The business units, legal entities and regions the caller is limited to, or null when organization-wide. */
+  scope: UserScope | null;
   name: string;
   email: string;
   correlationId: string;
 }
 
 /** The fields of a risk that authorization decisions depend on. */
-export interface RiskAccessFields {
+export interface RiskAccessFields extends ScopeDimensions {
   organizationId: string;
   classification: Classification;
   ownerId: string | null;
@@ -31,6 +34,7 @@ export interface RiskAccessFields {
 }
 
 export const RISK_ACCESS_SELECT = {
+  ...SCOPE_SELECT,
   organizationId: true,
   classification: true,
   ownerId: true,
@@ -39,6 +43,15 @@ export const RISK_ACCESS_SELECT = {
   assessorId: true,
   createdById: true,
 } as const;
+
+/**
+ * For views that are the same for everyone and cannot be filtered per record: the organization-wide
+ * audit history and position snapshots. A caller limited to certain business units, legal entities
+ * or regions is refused them, because they would show records outside that limit.
+ */
+export function requireOrganizationWide(ctx: RequestContext): void {
+  if (ctx.scope !== null) throw forbidden("This view covers the whole organization and is not available with access limited to business units, legal entities or regions.");
+}
 
 export function can(ctx: RequestContext, permission: Permission): boolean {
   return grantScope(ctx.roles, permission) !== null;
@@ -64,7 +77,7 @@ export function canViewRisk(ctx: RequestContext, risk: RiskAccessFields): boolea
   if (!can(ctx, "risk.view")) return false;
   if (isParty(ctx, risk)) return true;
   const cleared = visibleClassifications(ctx.roles).map(classificationRank);
-  return cleared.includes(classificationRank(risk.classification));
+  return cleared.includes(classificationRank(risk.classification)) && recordInScope(ctx.scope, risk);
 }
 
 export function canOnRisk(ctx: RequestContext, permission: Permission, risk: RiskAccessFields): boolean {
@@ -86,10 +99,11 @@ export function requireOnRisk(ctx: RequestContext, permission: Permission, risk:
 /** Prisma filter equivalent of canViewRisk, for list, export and aggregate queries. */
 export function riskVisibilityWhere(ctx: RequestContext): Prisma.RiskWhereInput {
   if (!can(ctx, "risk.view")) return { id: "__none__" };
+  const cleared: Prisma.RiskWhereInput = { classification: { in: visibleClassifications(ctx.roles) } };
   return {
     organizationId: ctx.organizationId,
     OR: [
-      { classification: { in: visibleClassifications(ctx.roles) } },
+      ctx.scope ? { AND: [cleared, scopeWhere(ctx.scope)] } : cleared,
       { ownerId: ctx.userId },
       { executiveSponsorId: ctx.userId },
       { securityRiskManagerId: ctx.userId },
@@ -127,7 +141,7 @@ export function approvalBlocker(ctx: RequestContext, subject: ApprovalSubject): 
 // ───────────────────────────── Exceptions ─────────────────────────────
 
 /** The fields of an exception that authorization decisions depend on. */
-export interface ExceptionAccessFields {
+export interface ExceptionAccessFields extends ScopeDimensions {
   organizationId: string;
   classification: Classification;
   requesterId: string;
@@ -140,6 +154,7 @@ export interface ExceptionAccessFields {
 }
 
 export const EXCEPTION_ACCESS_SELECT = {
+  ...SCOPE_SELECT,
   organizationId: true,
   classification: true,
   requesterId: true,
@@ -169,7 +184,7 @@ export function canViewException(ctx: RequestContext, x: ExceptionAccessFields):
   if (!can(ctx, "exception.view")) return false;
   if (isExceptionParty(ctx, x)) return true;
   const cleared = visibleClassifications(ctx.roles).map(classificationRank);
-  return cleared.includes(classificationRank(x.classification));
+  return cleared.includes(classificationRank(x.classification)) && recordInScope(ctx.scope, x);
 }
 
 export function canOnException(ctx: RequestContext, permission: Permission, x: ExceptionAccessFields): boolean {
@@ -188,10 +203,11 @@ export function requireOnException(ctx: RequestContext, permission: Permission, 
 /** Prisma filter equivalent of canViewException. */
 export function exceptionVisibilityWhere(ctx: RequestContext): Prisma.ExceptionWhereInput {
   if (!can(ctx, "exception.view")) return { id: "__none__" };
+  const cleared: Prisma.ExceptionWhereInput = { classification: { in: visibleClassifications(ctx.roles) } };
   return {
     organizationId: ctx.organizationId,
     OR: [
-      { classification: { in: visibleClassifications(ctx.roles) } },
+      ctx.scope ? { AND: [cleared, scopeWhere(ctx.scope)] } : cleared,
       { requesterId: ctx.userId },
       { exceptionOwnerId: ctx.userId },
       { businessOwnerId: ctx.userId },

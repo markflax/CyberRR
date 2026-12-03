@@ -31,6 +31,14 @@ describe("documentation states facts that the code can check", () => {
     }
   });
 
+  it("no document states an out-of-date role count", () => {
+    for (const path of ["docs/SECURITY.md", "docs/IMPLEMENTATION_STATUS.md", "docs/FRAMEWORK_TRACEABILITY.md", "docs/DATABASE_SCHEMA.md"]) {
+      for (const match of read(path).matchAll(/(\d+) roles/g)) {
+        expect(Number(match[1]), `${path}: "${match[0]}"`).toBe(roleCount);
+      }
+    }
+  });
+
   it("the CI workflow exists and runs the verification commands", () => {
     const workflow = read(".github/workflows/ci.yml");
     for (const command of ["npm run verify", "npm run build", "npm run test:e2e", "npm audit"]) {
