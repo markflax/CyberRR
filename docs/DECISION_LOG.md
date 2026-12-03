@@ -558,3 +558,95 @@ scheduled job for review reminders (rejected as in ADR-016; review overdue is de
 **Consequence.** More states read their validity from dates and stored fields together, so code
 must go through `effectiveStatus`, `isValidAuthorization` and the filter helpers. The demo
 removal script deletes renewals, reviews and period terminations before periods and versions.
+
+
+---
+
+## ADR-020: Shared evidence library and file store (exception Phase 3)
+
+**Status:** accepted
+
+**Context.** Phase 3 of the exception plan adds evidence uploads. The product is expected to
+grow into a wider governance platform where controls, assessments, vendors and audits share one
+evidence library, so the storage and evidence records are built without exception-specific
+names, and the exception domain only attaches to them. The storage backend itself was not
+chosen by the owner; the plan's default (Postgres behind an interface) was kept, and nothing
+blocked it.
+
+**Decisions.**
+
+1. **A subject-agnostic file layer in `src/server/files/`.** `StoredFile` (organization, SHA-256,
+   size, sniffed media type, sanitized name, backend, key, creator) is append-only. The bytes
+   are in `FileBlob` (append-only, Postgres backend) and scan results in `FileScanResult`
+   (append-only, never an update of `StoredFile`). `FileStore`, the malware scanner, magic-byte
+   sniffing, filename sanitizing and the size policy live there. `uploadFile` takes a context
+   and a file and returns a file id; it knows nothing about exceptions. Storage keys are random
+   and carry no business identifiers. Audit actions are `file.uploaded`, `file.downloaded` and
+   `file.upload_refused`.
+2. **An evidence library in `src/server/domains/evidence/`.** `Evidence` (a titled document with
+   description, labels, legal hold and retention), `EvidenceVersion` (append-only; exactly one
+   of a stored file, a note or an external link; SHA-256, classification, author, change note)
+   and `EvidenceLink` (attaches a document to a subject with a role, a required flag and the
+   subject's version). The subject is a typed nullable foreign key per module with a check that
+   exactly the column named by `subjectType` is set; exceptions are the only subject now.
+   A new module adds one enum value, one nullable column and one adapter in `subjects.ts`, with
+   no data migration of existing evidence.
+3. **Purpose and "required" live on the link, not on `ExceptionDocument`.** The planner's
+   guidance asked for purpose and the required flag to stay on `ExceptionDocument`. That table
+   holds the Phase 1 wizard's reference rows (a title and a text reference, no file) and is part
+   of the approved-version content. Reusing it would have mixed two meanings, so the Phase 1
+   references stay unchanged and visible as "Supporting references", and the document purpose
+   (`role`, the `ExceptionDocumentKind` values) and `required` are on `EvidenceLink`. File
+   metadata is on the version, as asked. The supersede reason is the version's change note and
+   the document's supersede reason.
+4. **Classification is per version and cannot fall.** A person sees a document when no version
+   is above their clearance, or when they uploaded it. A database trigger refuses a version
+   classified below the previous one. Documents hidden by clearance still count toward the
+   completeness of required documentation, and the page says how many are hidden.
+5. **Completeness is derived from the category's required document kinds** (`doc:KIND`
+   requirements). A kind is PRESENT, UNSCANNED (present, stored without a scan), REFERENCE_ONLY
+   (only a Phase 1 text reference) or MISSING. The requirement list is evidence of presence,
+   not of adequacy.
+6. **Files are inspected by content.** Magic bytes decide the media type; the extension must
+   match; the server picks the media type served. Macro-enabled Office files, HTML, SVG and
+   executables are refused. The limit is 10 MiB. Downloads are attachments with `nosniff`, a
+   sandboxing CSP and the stored hash; the hash is verified on every download and a mismatch is
+   refused and audited.
+7. **Malware scanning is optional and off by default.** With `CLAMAV_HOST` set (and optionally
+   `CLAMAV_PORT`, `CLAMAV_TIMEOUT_MS`) every upload is streamed to clamd; an infection, a
+   timeout or an unreachable scanner refuses the upload (fail closed). With no scanner the file
+   is stored with scan status NOT_SCANNED and the interface says so.
+8. **Comments are one append-only table with an exclusive-arc subject.** `Comment` has
+   `exceptionId` as its only subject for now (check: exactly one set) and an optional reference
+   to the comment it corrects, which a trigger requires to have the same subject. There is no
+   `ExceptionComment` table and no edit or delete.
+9. **Cross-site check for every mutating API route, in `apiHandler`.** A non-GET request that
+   the browser marks cross-site (`Sec-Fetch-Site`) or whose `Origin` is not one of the
+   application's origins is refused with 403 before authentication. `apiMutationHandler` was
+   removed; there is one wrapper.
+10. **Request body size.** The Next.js proxy buffers request bodies and silently truncates them
+    at 10 MB by default. `experimental.proxyClientMaxBodySize` is set to 11 MB so a 10 MiB file
+    with multipart overhead is not cut off, and the upload route reads the stream with its own
+    bound and refuses anything larger.
+11. **Notes are rendered from a small Markdown subset** (`src/lib/markdown.ts`,
+    `src/components/Markdown.tsx`) into React elements, never HTML. Only `https` links are
+    linked, with `rel="noopener noreferrer nofollow"`.
+12. **Upload and link are separate transactions.** The file is stored, scanned and audited in its
+    own transaction; the evidence record and its link are then created in another. A failure in
+    between leaves a file that nothing refers to. It is harmless (append-only, never shown) and
+    listed in KNOWN_LIMITATIONS.md; one transaction would hold a database connection open during
+    a network scan.
+13. **Evidence is frozen on a terminal exception** (rejected, withdrawn, revoked, closed): no new
+    documents or versions and no supersede. Legal hold and retention can still be changed.
+
+**Alternatives not taken.** Object storage (S3 or Azure Blob) now: the owner has not chosen one,
+and the `FileStore` interface makes it an additive backend. A table per module for evidence
+(rejected: the library is meant to be shared). A polymorphic `subjectId` string with no foreign
+key (rejected: it loses referential integrity and organization isolation checks). Storing
+purpose on `ExceptionDocument` (see decision 3).
+
+**Consequence.** `StoredFile`, `FileBlob`, `FileScanResult`, `EvidenceVersion` and `Comment`
+are append-only for the runtime role, and `Evidence` and `EvidenceLink` cannot be deleted from;
+all are listed in `src/server/db-protections.ts` and checked at start-up. Nothing in the file
+layer is deleted, so retention enforcement and removal are a later, deliberate feature. The
+development database needs `npm run db:deploy` for migration `20261204000000_evidence_library`.

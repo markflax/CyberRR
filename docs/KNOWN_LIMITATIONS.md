@@ -14,7 +14,7 @@ Stated plainly so that nobody relies on something that is not there.
 - Scales, bands and appetite thresholds are project defaults, not framework requirements, and
   cannot be edited in the UI.
 - Control effectiveness is the assessor's recorded judgment. There is no control testing.
-- Evidence is a text reference. Nothing is uploaded, hashed or checked for currency.
+- Evidence for risks, assessments and controls is a text reference. Nothing is uploaded, hashed or checked for currency. Exceptions can attach files (see Exception management).
 - Selecting the Accept strategy marks the risk as requiring formal acceptance, but there is no
   acceptance record with approver, conditions or expiry. (Exceptions have acceptance records;
   risks do not yet.)
@@ -85,7 +85,7 @@ Stated plainly so that nobody relies on something that is not there.
 
 ## Exception management
 
-Phases 1 and 2 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).
+Phases 1 to 3 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).
 
 - A renewal edits the exception's working copy in place. The authorized content stays in the
   approved version, but if the renewal is rejected or withdrawn its edits remain in the working
@@ -96,6 +96,22 @@ Phases 1 and 2 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MA
 - An expired exception cannot be renewed; a new request is needed. A renewal that is pending
   when the authorization lapses can still be approved, and its period then starts on the
   approval date.
+- Evidence storage is Postgres only (`FileStore` has one backend); object storage is an additive
+  backend that has not been built. Files are limited to 10 MiB and a fixed list of types.
+- Malware scanning is off unless `CLAMAV_HOST` is set. Files stored without a scan are marked
+  NOT_SCANNED, and the page says so. The platform does not rescan stored files.
+- An upload and its link to an exception are separate transactions; a failure between them
+  leaves a stored file that nothing refers to. It is never shown and cannot be removed
+  (append-only).
+- Nothing deletes evidence, files or comments. Retention dates and legal hold are recorded but
+  no process enforces or purges on them.
+- At most 100 documents per exception and 25 versions per document. A comment can correct an
+  earlier one (the service supports it), but the page has no control for that yet.
+- The completeness view checks that a required kind of document is present, not that it is
+  adequate or current. Links are recorded, not fetched or checked.
+- Evidence files are not part of CSV exports or position snapshots.
+- The development database `cyber_risk` has not had migration `20261204000000_evidence_library`
+  applied; run `npm run db:deploy` (with the owner's approval) before using evidence there.
 - Creating a new draft risk from an exception is not built (backlog E2 remainder). The
   reassessment flag points the risk owner at an existing risk only.
 - Reassessment flags are raised when an exception is authorized or a valid exception is linked.

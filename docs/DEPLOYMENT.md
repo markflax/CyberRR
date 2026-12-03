@@ -26,6 +26,8 @@ could not be tested because Docker was not available where this was built.
 | `NEXTAUTH_SECRET` | long random value from a secret store |
 | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` | required, since development sign-in is unavailable |
 | `AUTH_DEV_LOGIN` | leave unset or `false` |
+| `CLAMAV_HOST` | optional; address of a clamd server. When set, every evidence upload is scanned and refused if infected or unscannable. Unset means files are stored unscanned |
+| `CLAMAV_PORT`, `CLAMAV_TIMEOUT_MS` | optional; default 3310 and 30000 |
 
 Redirect URI to register in Entra ID: `<NEXTAUTH_URL>/api/auth/callback/azure-ad`.
 

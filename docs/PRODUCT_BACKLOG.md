@@ -43,7 +43,7 @@ L (a week or more). Nothing here has been started unless noted.
 | Formal risk acceptance: approver by level, conditions, expiry, renewal, expiring-acceptance metric | L |
 | Exceptions: Phases 1 and 2 done (request, assessment, separated approval, validity, acceptance records, register, risk links; renewal, suspension, revocation, closure validation, emergency path, non-waivable requirements, periodic reviews, reassessment flags; see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)). Remaining, in order: | |
 | — E2 remainder: create a new Draft risk from an exception, prefilled and linked; a separate renewal draft so a rejected renewal leaves the working copy untouched | M |
-| — E3 evidence: document versions, upload with type and size checks, hashing, optional malware scanning, append-only comments | L |
+| — E3 evidence: done in Phase 3 (versions, upload with type and size checks, hashing, optional malware scanning, append-only comments). Remaining: object storage backend, retention enforcement, comment-correction control | S |
 | — E4 compensating control testing history and remediation plans with tasks | L |
 | — E5 business-unit and regional scoping of exception access (D5) | M |
 | — E6 exception overview dashboard, charts, saved views for the exception register, snapshots and as-of validity, reports, printable exception report, My Workspace widget | L |

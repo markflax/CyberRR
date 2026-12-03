@@ -3,8 +3,10 @@ import { RoleKey } from "@/generated/prisma/enums";
 import {
   can,
   canOnException,
+  canViewEvidence,
   canViewException,
   exceptionApprovalBlocker,
+  evidenceVisibilityWhere,
   exceptionVisibilityWhere,
   type ExceptionAccessFields,
   type ExceptionStepSubject,
@@ -175,5 +177,40 @@ describe("exception approval blocker", () => {
     for (const status of ["WAITING", "APPROVED", "REJECTED", "INVALIDATED"] as const) {
       expect(exceptionApprovalBlocker(ctx(["CISO"], "ciso"), step({ status }))).toMatch(/not awaiting/);
     }
+  });
+});
+
+describe("evidence documents", () => {
+  it("lets the uploader see a document above their clearance, and no one else", () => {
+    const analyst = ctx(["SECURITY_ANALYST"], "uploader");
+    expect(canViewEvidence(analyst, { classification: "RESTRICTED", createdById: "uploader" })).toBe(true);
+    expect(canViewEvidence(analyst, { classification: "RESTRICTED", createdById: "someone-else" })).toBe(false);
+  });
+  it("follows role clearance, not party membership", () => {
+    expect(canViewEvidence(ctx(["SECURITY_ANALYST"]), { classification: "CONFIDENTIAL", createdById: "x" })).toBe(true);
+    expect(canViewEvidence(ctx(["SECURITY_ANALYST"]), { classification: "RESTRICTED", createdById: "x" })).toBe(false);
+    expect(canViewEvidence(ctx(["CISO"]), { classification: "RESTRICTED", createdById: "x" })).toBe(true);
+    expect(canViewEvidence(ctx(["READ_ONLY_USER"]), { classification: "CONFIDENTIAL", createdById: "x" })).toBe(false);
+  });
+  it("builds a filter that admits documents with no version above clearance, or the uploader's own", () => {
+    expect(evidenceVisibilityWhere(ctx(["SECURITY_ANALYST"], "u1"))).toEqual({
+      OR: [{ versions: { none: { classification: { notIn: ["PUBLIC", "INTERNAL", "CONFIDENTIAL"] } } } }, { createdById: "u1" }],
+    });
+  });
+  it("lets only the CISO and Cyber Risk Manager manage required flags, holds and superseding", () => {
+    const holders = ALL_ROLES.filter((role) => grantScope([role], "exception.evidenceManage") !== null);
+    expect(holders.sort()).toEqual(["CISO", "CYBER_RISK_MANAGER"]);
+  });
+  it("limits comments to roles with the comment permission, and to named parties for most of them", () => {
+    expect(grantScope(["CISO"], "exception.comment")).toBe("any");
+    expect(grantScope(["SECURITY_ANALYST"], "exception.comment")).toBe("party");
+    expect(grantScope(["READ_ONLY_USER"], "exception.comment")).toBeNull();
+    expect(grantScope(["BOARD_VIEWER"], "exception.comment")).toBeNull();
+  });
+  it("lets a party attach evidence only where they may edit, and a stranger not at all", () => {
+    const record = exception({ requesterId: "requester" });
+    expect(canOnException(ctx(["SECURITY_ANALYST"], "requester"), "exception.edit", record)).toBe(true);
+    expect(canOnException(ctx(["SECURITY_ANALYST"], "stranger"), "exception.edit", record)).toBe(false);
+    expect(canOnException(ctx(["CISO"], "requester", "org-b"), "exception.edit", record)).toBe(false);
   });
 });

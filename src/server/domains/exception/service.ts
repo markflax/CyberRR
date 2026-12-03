@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
-import type { ExceptionStatus, RoleKey } from "@/generated/prisma/enums";
+import type { ExceptionDocumentKind, ExceptionStatus, RoleKey } from "@/generated/prisma/enums";
 import { diff, recordAudit } from "@/server/audit/audit";
 import {
   EXCEPTION_ACCESS_SELECT,
@@ -100,6 +100,7 @@ const DETAIL_INCLUDE = {
   scopeItems: { orderBy: [{ excluded: "asc" }, { kind: "asc" }, { identifier: "asc" }] },
   controls: { include: { control: { select: { id: true, controlCode: true, name: true } } }, orderBy: { control: { controlCode: "asc" } } },
   documents: { include: { createdBy: PERSON }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+  evidenceLinks: { where: { evidence: { supersededAt: null, versions: { some: {} } } }, select: { role: true } },
   riskLinks: {
     include: {
       risk: {
@@ -147,6 +148,43 @@ async function load(db: Db | Tx, ctx: RequestContext, exceptionId: string): Prom
   const ex = await db.exception.findFirst({ where: { id: exceptionId, organizationId: ctx.organizationId }, include: DETAIL_INCLUDE });
   if (!ex || !canViewException(ctx, ex)) throw notFound("Exception");
   return ex;
+}
+
+const EVIDENCE_EXCEPTION_SELECT = {
+  id: true,
+  exceptionNumber: true,
+  status: true,
+  currentVersionId: true,
+  currentVersion: { select: { version: true } },
+  ...EXCEPTION_ACCESS_SELECT,
+  category: { select: { requirements: true } },
+  documents: { select: { kind: true } },
+} satisfies Prisma.ExceptionSelect;
+
+/** What the evidence domain needs to know about an exception, after the visibility check. */
+export type EvidenceExceptionRecord = Prisma.ExceptionGetPayload<{ select: typeof EVIDENCE_EXCEPTION_SELECT }>;
+
+/** The exception an evidence operation applies to. An exception the caller cannot see is not found. */
+export async function findExceptionForEvidence(
+  db: Db | Tx,
+  ctx: RequestContext,
+  where: { id: string } | { exceptionNumber: string },
+): Promise<EvidenceExceptionRecord> {
+  if ("exceptionNumber" in where && !exceptionNumberSchema.safeParse(where.exceptionNumber).success) throw notFound("Exception");
+  const ex = await db.exception.findFirst({ where: { organizationId: ctx.organizationId, ...where }, select: EVIDENCE_EXCEPTION_SELECT });
+  if (!ex || !canViewException(ctx, ex)) throw notFound("Exception");
+  return ex;
+}
+
+/** The id of the exception with this number, if the caller can see it. For routes addressed by number. */
+export async function findExceptionIdByNumber(ctx: RequestContext, exceptionNumber: string): Promise<string> {
+  return (await findExceptionForEvidence(getDb(), ctx, { exceptionNumber })).id;
+}
+
+/** Locks the exception row for the rest of the transaction, so an evidence change and a status change are serialized. */
+export async function lockExceptionForEvidence(tx: Tx, ctx: RequestContext, exceptionId: string): Promise<EvidenceExceptionRecord> {
+  await tx.$queryRaw`SELECT "id" FROM "Exception" WHERE "id" = ${exceptionId} AND "organizationId" = ${ctx.organizationId} FOR UPDATE`;
+  return findExceptionForEvidence(tx, ctx, { id: exceptionId });
 }
 
 /** Locks the exception row for the rest of the transaction, so concurrent decisions on it are serialized. */
@@ -556,7 +594,7 @@ export function factsOf(ex: ExceptionDetail, canAssess: boolean): ExceptionFacts
     remediationTargetDate: ex.remediationTargetDate,
     requestedEffectiveDate: ex.requestedEffectiveDate,
     requestedExpirationDate: ex.requestedExpirationDate,
-    documentKinds: ex.documents.map((d) => d.kind),
+    documentKinds: [...ex.documents.map((d) => d.kind), ...ex.evidenceLinks.map((a) => a.role as ExceptionDocumentKind)],
     emergency: ex.emergency,
     renewalOf: renewalFacts(ex),
   };

@@ -11,7 +11,7 @@ import { getDb } from "@/server/db";
  *
  * When a migration adds a protection, add its name here and to the tests.
  */
-export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable"] as const;
+export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject"] as const;
 
 export const REQUIRED_CHECK_CONSTRAINTS = [
   "Risk_active_requires_owner",
@@ -61,6 +61,17 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "ExceptionPeriodTermination_note_required",
   "ExceptionReview_notes_required",
   "ExceptionRiskLink_reassessment_recorded",
+  "StoredFile_size_and_hash",
+  "FileBlob_size",
+  "FileScanResult_clean_names_engine",
+  "Evidence_title_not_blank",
+  "Evidence_legal_hold_reason",
+  "Evidence_supersession_recorded",
+  "EvidenceLink_subject_matches_type",
+  "EvidenceVersion_exactly_one_content",
+  "EvidenceVersion_change_note_required",
+  "Comment_exactly_one_subject",
+  "Comment_body_length",
 ] as const;
 
 export const REQUIRED_UNIQUE_INDEXES = [
@@ -97,7 +108,15 @@ export const APPEND_ONLY_TABLES = [
   "ExceptionAuthorizationPeriod",
   "ExceptionPeriodTermination",
   "ExceptionReview",
+  "StoredFile",
+  "FileBlob",
+  "FileScanResult",
+  "EvidenceVersion",
+  "Comment",
 ] as const;
+
+/** Tables the runtime role may update but never delete from or truncate. */
+export const NO_DELETE_TABLES = ["Evidence", "EvidenceLink"] as const;
 
 export interface ProtectionState {
   /** Enabled, user-defined triggers in the schema. */
@@ -110,6 +129,8 @@ export interface ProtectionState {
   auditPrivileges: string[];
   /** Forbidden privileges on APPEND_ONLY_TABLES held by the connected role, as "Table:PRIVILEGE". */
   appendOnlyPrivileges: string[];
+  /** DELETE or TRUNCATE held on NO_DELETE_TABLES by the connected role, as "Table:PRIVILEGE". */
+  noDeletePrivileges: string[];
 }
 
 /** Pure comparison of what exists with what is required. An empty list means fully protected. */
@@ -130,6 +151,10 @@ export function protectionProblems(state: ProtectionState): string[] {
   for (const entry of state.appendOnlyPrivileges) {
     const [table, p] = entry.split(":");
     problems.push(`The connected database role holds ${p} on ${table}, which must be append-only.`);
+  }
+  for (const entry of state.noDeletePrivileges) {
+    const [table, p] = entry.split(":");
+    problems.push(`The connected database role holds ${p} on ${table}, which must never be deleted from.`);
   }
   return problems;
 }
@@ -174,12 +199,20 @@ export async function readProtectionState(run: CatalogQuery): Promise<Protection
       WHERE has_table_privilege(current_user, quote_ident(t), p)
       ORDER BY 1`,
   );
+  const noDelete = await run(
+    `SELECT t || ':' || p AS name
+       FROM unnest(ARRAY[${NO_DELETE_TABLES.map((t) => `'${t}'`).join(", ")}]) AS t
+      CROSS JOIN unnest(ARRAY['DELETE', 'TRUNCATE']) AS p
+      WHERE has_table_privilege(current_user, quote_ident(t), p)
+      ORDER BY 1`,
+  );
   return {
     enabledTriggers: names(triggers),
     checkConstraints: names(constraints),
     uniqueIndexes: names(indexes),
     auditPrivileges: names(privileges),
     appendOnlyPrivileges: names(appendOnly),
+    noDeletePrivileges: names(noDelete),
   };
 }
 

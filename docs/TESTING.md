@@ -187,12 +187,24 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 323 passed, 0 failed, 15 files |
-| Vitest, integration | 196 passed, 0 failed, 10 files |
-| Playwright with installed Chrome | 17 passed, 0 failed |
+| Vitest, unit | 392 passed, 0 failed, 20 files |
+| Vitest, integration | 225 passed, 0 failed, 11 files |
+| Playwright with installed Chrome | 20 passed, 0 failed |
 | `next build` | succeeded |
 
-These are from the exception management Phase 2 change (3 December 2026). It added the unit and
+These are from the exception management Phase 3 change (evidence, 3 December 2026). It added
+unit tests for the file policy, scanner protocol, Markdown renderer, cross-site check and
+evidence rules (and evidence cases in `exception-authz.test.ts` and `db-protections.test.ts`),
+the integration file `evidence.test.ts` (files, refused files, scanner stubs, hash tamper
+detection, versions and concurrency, clearance, isolation, controls, frozen exceptions,
+comments, and the database constraints through both the runtime and the schema-owner role), and
+the browser file `exception-evidence.spec.ts` (upload, download headers, refused disguised file,
+Markdown note without script execution, link, new version, comment, legal hold, clearance, and a
+cross-site upload). `security.test.ts` now expects the extra problems the schema owner shows
+for the tables that may never be deleted from (`NO_DELETE_TABLES`), a change that follows the new
+protections and does not loosen the test.
+
+The exception management Phase 2 change (3 December 2026) added the unit and
 integration `exception-lifecycle.test.ts` files and `exception-lifecycle.spec.ts` (2 browser
 tests), and extended `exception-rules.test.ts`, `exception-authz.test.ts` and
 `db-protections.test.ts`.

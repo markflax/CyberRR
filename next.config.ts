@@ -14,6 +14,10 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // src/proxy.ts runs on every request, so Next.js buffers each request body up to this size and
+  // silently truncates beyond it. It must cover the largest evidence upload (10 MB file plus
+  // multipart framing) or a valid upload would arrive cut short. The upload route enforces its own limit.
+  experimental: { proxyClientMaxBodySize: "11mb" },
   // The Content-Security-Policy is set per request in src/proxy.ts because it carries a nonce.
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

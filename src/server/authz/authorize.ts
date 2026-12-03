@@ -237,3 +237,31 @@ export function exceptionApprovalBlocker(ctx: RequestContext, step: ExceptionSte
   if (step.otherDeciderIds.includes(ctx.userId)) return "Segregation of duties: you have already decided another step of this version.";
   return null;
 }
+
+// ───────────────────────────── Evidence documents ─────────────────────────────
+
+/** The fields of an evidence document that visibility depends on: the classification of its latest version. Module-neutral. */
+export interface EvidenceAccessFields {
+  classification: Classification;
+  createdById: string;
+}
+
+/**
+ * A document is listed and downloadable only to someone who can view the record it is attached to
+ * (checked by the module that owns the record) and either holds clearance for the document's
+ * classification or added the document. Being a named party of the record does not lift a
+ * document's classification.
+ */
+export function canViewEvidence(ctx: RequestContext, doc: EvidenceAccessFields): boolean {
+  if (doc.createdById === ctx.userId) return true;
+  return visibleClassifications(ctx.roles).includes(doc.classification);
+}
+
+/**
+ * Prisma filter equivalent of canViewEvidence. Classification belongs to each version and never
+ * falls from one version to the next, so a document is within clearance when none of its
+ * versions is above it.
+ */
+export function evidenceVisibilityWhere(ctx: RequestContext): Prisma.EvidenceWhereInput {
+  return { OR: [{ versions: { none: { classification: { notIn: visibleClassifications(ctx.roles) } } } }, { createdById: ctx.userId }] };
+}
