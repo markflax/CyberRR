@@ -61,7 +61,7 @@ returns only records its own register would show them:
 | Risk | `risk.view` | Scope, classification clearance, or being named on the risk |
 | Exception | `exception.view` | Scope, classification clearance, or being named on the exception |
 | Policy | `policy.view` | Classification clearance, or owning or having created the policy |
-| Control | `risk.view` | Controls are internal to the organization |
+| Control | `control.view` (since G9; held by the same roles as `risk.view`) | Controls are internal to the organization |
 | Evidence document | `evidence.view` | The evidence library's rule: documents the person added or owns, or ones linked to a record they can see and cleared for their classification |
 | Asset, business process | `inventory.view` | Scope and classification clearance, or being named on the record |
 

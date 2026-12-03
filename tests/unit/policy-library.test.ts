@@ -72,7 +72,7 @@ describe("policy permissions", () => {
   });
 
   it("shows the navigation items only to holders", () => {
-    const items = NAVIGATION.flatMap((s) => s.items);
+    const items = NAVIGATION.flatMap((s) => s.items).flatMap((i) => [i, ...(i.children ?? [])]);
     expect(items.find((i) => i.href === "/policies")).toMatchObject({ enabled: true, permission: "policy.view" });
     expect(items.find((i) => i.href === "/admin/workflows")).toMatchObject({ enabled: true, permission: ["workflow.manage", "workflow.approve"] });
   });

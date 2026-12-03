@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Confidence, EffectivenessState, ImpactDimension, TreatmentStrategy } from "@/generated/prisma/enums";
-import { optionalText, patchDate, patchId, patchText, text } from "@/server/validation";
+import { optionalText, patchDate, patchId, patchText } from "@/server/validation";
 
 const enumValues = <T extends Record<string, string>>(e: T) => Object.values(e) as [T[keyof T], ...T[keyof T][]];
 const blankToNull = (v: unknown) => (v === "" ? null : v);
@@ -76,13 +76,3 @@ export const approvalDecisionSchema = z
     path: ["rationale"],
     message: "Explain why the assessment is being returned (at least 10 characters).",
   });
-
-export const controlInputSchema = z.object({
-  name: text(3, 200),
-  description: optionalText(4000),
-  objective: optionalText(2000),
-  nature: z.enum(["PREVENTIVE", "DETECTIVE", "CORRECTIVE"]),
-  automation: z.enum(["MANUAL", "AUTOMATED", "HYBRID"]).default("MANUAL"),
-  implementationStatus: z.enum(["PLANNED", "PARTIALLY_IMPLEMENTED", "IMPLEMENTED", "RETIRED"]).default("IMPLEMENTED"),
-  ownerId: z.preprocess((v) => (v === "" ? undefined : v), z.string().max(64).optional()),
-});

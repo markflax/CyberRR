@@ -385,18 +385,53 @@ ignoring capitals. Entries cannot be deleted, because risks, exceptions, assets 
 assignments refer to them. Placing a business unit in a region changes what people limited to that
 region can see, from their next page load.
 
-## Controls Library
+## Policy and Control Mapping
 
-Lists controls that can be linked in assessments. Roles that manage controls can add one. Each
-control has a page (select its code) with an overview, the risks it is linked to, its
-**Evidence** and its history. The Evidence tab says whether current design and operating evidence
-is held (present, not scanned, expired, rejected in review, or missing); this is not a conclusion
-that the control works. If you manage controls you can add a document there or link one already
-in the library.
+The sidebar group **Policy and Control Mapping** holds the policy, control and evidence work. Its
+tabs are Policy Library, Control Library, Evidence Library, Policy Exceptions (exceptions that name
+a library policy they deviate from) and Change History (the audit history of controls, policies
+and evidence, for roles that can read audit history). The other tabs of this area (frameworks,
+statement of applicability, control testing and assessments, deficiencies, obligations) appear
+when they are built.
+
+## Control Library
+
+**Policy and Control Mapping → Control Library** lists every control in the organization, with
+search, filters (domain, control type, nature, automation, implementation, frequency, key
+control, SOX relevant, owner, and where it applies), column chooser, saved views and export (CISO,
+Cyber Risk Manager, Internal Auditor, Compliance Manager). A value that was never entered shows
+as "Not recorded", and you can filter for it. See [CONTROL_LIBRARY.md](CONTROL_LIBRARY.md) for
+the full rules.
+
+- **Adding and editing.** The CISO, a Cyber Risk Manager or a Control Owner can add a control
+  (**New control**) and edit any control: domain, category, type, nature, automation,
+  implementation, owner, operator, business owner, operating and testing frequency, maturity, how
+  it is implemented and the evidence expected. Fields you leave empty are saved as not recorded.
+  If someone else changed the control while you were editing, your save is refused; reload and
+  reapply.
+- **Key control and SOX relevance.** Only the CISO, a Cyber Risk Manager or a Compliance Manager
+  can set these, with **Change designation** on the control's Overview tab and a reason.
+- **Where it applies.** On the Relationships tab, add the business units, legal entities,
+  geographies or assets the control applies to. No entries means this is not recorded, not that
+  it applies everywhere.
+- **Compensating controls.** On the Relationships tab, record another control that is relied on
+  where this one is weak, with the reason. Two controls cannot compensate for each other. This
+  does not change any assessment.
+- **Policies, risks and exceptions.** The Relationships tab also lists the policies the control
+  implements (linked from the policy), the risks that rely on it (from their assessments) and the
+  exceptions that name it. Records you may not see are counted, not named.
+- **Reassigning owners.** On the register, select controls with the checkboxes, open **Reassign
+  owner of selected controls**, choose the new owner and give a reason. Either all selected
+  controls change or none do: if someone changed one of them since the page loaded, reload and
+  select again.
+- **Evidence.** The Evidence tab says whether current design and operating evidence is held
+  (present, not scanned, expired, rejected in review, or missing); this is not a conclusion that
+  the control works. If you manage controls you can add a document there or link one already in
+  the library.
 
 ## Evidence Library
 
-**Control Assurance → Evidence Library** lists the evidence documents you may see: those you
+**Policy and Control Mapping → Evidence Library** lists the evidence documents you may see: those you
 uploaded or own, and those supporting a record you can see, within your clearance. Each document
 has an `EVD-` number, its catalog (type, source system, collection method, when collected, owner,
 reporting period, valid until; anything not recorded says so), its review state and its expiry.
@@ -420,7 +455,7 @@ that you can see (and how many others exist, without naming them), and its histo
 
 ## Policy Library
 
-**Control Assurance → Policy Library** lists the policies, standards, procedures, guidelines and
+**Policy and Control Mapping → Policy Library** lists the policies, standards, procedures, guidelines and
 technical baselines you may see: those you own or created, and those within your clearance.
 Filter by type, state (in force, not yet in force, in review, review overdue), classification and
 owner, save views, and export (CISO, Cyber Risk Manager, Compliance Manager, Internal Auditor).

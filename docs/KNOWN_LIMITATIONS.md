@@ -272,6 +272,33 @@ Stated plainly so that nobody relies on something that is not there.
   "create a risk") and no recent searches; searches are not stored anywhere.
 - The header search that searched only the risk register is replaced by the palette.
 
+## Control library and Blade 3 (G9)
+
+- Controls are organization-wide: anyone with `control.view` sees every control. There is no
+  confidentiality classification on a control and business unit, legal entity or region scope
+  does not narrow the library. "Where it applies" describes the control, not who may read it.
+- Where a control applies is recorded by hand. No entries means not recorded; nothing infers it
+  from linked risks, assets or policies, and the SoA (G13) does not exist yet.
+- Compensating controls are a recorded relationship only. They do not change any assessment, are
+  not tested (control testing is G12) and are not used in the exception compensating controls
+  step, which still names library controls on its own.
+- Policy links are made only from the policy. The control shows them read-only.
+- Bulk owner reassignment is the only bulk action. Selections are per page (no "select all
+  matching"), up to 100 controls, and the operator or business owner cannot be reassigned in bulk.
+- A control cannot be deleted or archived other than by setting its implementation status to
+  Retired; retired controls stay in the register and in every link.
+- Domain is a fixed project list of 20 values. Framework requirement mapping
+  (`ControlRequirementMapping`) and the control domain global filter wait for G10 and for control
+  metrics.
+- Policy Exceptions lists exceptions that name a library policy version. Exceptions that refer to
+  a policy only in the free-text reference are not included.
+- Change History lists audit events of the blade's record types. Evidence uploaded to exceptions
+  or assessed controls also has record type `Evidence`, so it appears here too; events recorded
+  on a risk or an exception about a control (for example an assessment naming it) do not.
+- The blade's Overview, Framework Library, Framework Mapping, Statement of Applicability, Control
+  Assessments, Control Testing, Control Deficiencies and Compliance Obligations tabs are disabled
+  until their phases.
+
 ## Exception management
 
 Phases 1 to 3 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).

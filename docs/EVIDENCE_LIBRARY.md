@@ -7,7 +7,7 @@ built. Limitations are in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 ## What it is for
 
 A document (a file, a note or a link) is held once and linked to every record it supports: a
-control in the Controls Library, a control as assessed in a risk assessment, or an exception. Each
+control in the Control Library, a control as assessed in a risk assessment, or an exception. Each
 link says what the document is for on that record (its role). The library catalogs each document,
 records who reviewed it and whether it was accepted, and shows when it expires.
 
@@ -86,7 +86,7 @@ content, add a new document.
 
 ## Register, page and export
 
-- `/evidence` (Control Assurance → Evidence Library): search, filters (type, review, expiry,
+- `/evidence` (Policy and Control Mapping → Evidence Library): search, filters (type, review, expiry,
   supports, owner, status), column choice, saved views (`evidence`), and CSV export for
   `evidence.export` (CISO, cyber risk manager, compliance manager, internal auditor). The export
   holds catalog fields and counts, never file contents, and is audited.

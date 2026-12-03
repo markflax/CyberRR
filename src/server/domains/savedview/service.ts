@@ -34,6 +34,7 @@ const MODULE_PERMISSION: Record<ViewModule, Permission> = {
   processes: "inventory.view",
   evidence: "evidence.view",
   policies: "policy.view",
+  controls: "control.view",
 };
 
 export interface SavedViewSummary {

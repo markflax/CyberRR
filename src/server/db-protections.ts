@@ -11,7 +11,7 @@ import { getDb } from "@/server/db";
  *
  * When a migration adds a protection, add its name here and to the tests.
  */
-export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization", "workflow_definition_integrity", "record_version_same_organization", "workflow_instance_integrity", "approval_step_integrity", "approval_decision_integrity", "approval_delegation_integrity", "policy_document_integrity", "policy_version_integrity", "policy_version_business_unit_integrity", "policy_version_region_integrity", "policy_control_same_organization", "workflow_instance_policy_version", "exception_deviated_policy_version", "job_run_integrity", "notification_integrity", "notification_delivery_same_organization", "user_notification_preference_same_organization", "policy_acknowledgement_campaign_integrity", "policy_acknowledgement_integrity"] as const;
+export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization", "workflow_definition_integrity", "record_version_same_organization", "workflow_instance_integrity", "approval_step_integrity", "approval_decision_integrity", "approval_delegation_integrity", "policy_document_integrity", "policy_version_integrity", "policy_version_business_unit_integrity", "policy_version_region_integrity", "policy_control_same_organization", "workflow_instance_policy_version", "exception_deviated_policy_version", "job_run_integrity", "notification_integrity", "notification_delivery_same_organization", "user_notification_preference_same_organization", "policy_acknowledgement_campaign_integrity", "policy_acknowledgement_integrity", "control_integrity", "control_applicability_same_organization", "control_compensation_same_organization"] as const;
 
 export const REQUIRED_CHECK_CONSTRAINTS = [
   "Risk_active_requires_owner",
@@ -125,6 +125,9 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "UserNotificationPreference_rule_format",
   "PolicyAcknowledgementCampaign_closure_recorded",
   "ApprovalDecision_delegation_segregation_of_duties",
+  "ControlApplicability_target_matches_type",
+  "ControlCompensation_not_self",
+  "ControlCompensation_rationale_valid",
 ] as const;
 
 export const REQUIRED_UNIQUE_INDEXES = [
@@ -171,6 +174,11 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "NotificationDelivery_notificationId_channel_key",
   "PolicyAcknowledgement_campaignId_userId_key",
   "ApprovalDecision_one_per_authority_per_run",
+  "ControlApplicability_controlId_businessUnitId_key",
+  "ControlApplicability_controlId_legalEntityId_key",
+  "ControlApplicability_controlId_regionId_key",
+  "ControlApplicability_controlId_assetId_key",
+  "ControlCompensation_controlId_compensatingControlId_key",
 ] as const;
 
 export const FORBIDDEN_AUDIT_PRIVILEGES = ["UPDATE", "DELETE", "TRUNCATE"] as const;

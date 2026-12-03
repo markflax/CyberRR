@@ -1332,3 +1332,83 @@ the overview (left for G28, where every dashboard gets the same disclosure).
 **Consequence.** A new domain joins every dashboard by registering metrics; the reconciliation
 test covers it once its register is added to the test's map, which the type requires. A new global
 dimension must be answered by every domain before it compiles.
+
+## ADR-030: Control library v2 and the Policy and Control Mapping blade (platform phase G9)
+
+**Status:** accepted. Implements G9 of the platform plan (sections 4.3, 7 and 8.3). Details in
+[CONTROL_LIBRARY.md](CONTROL_LIBRARY.md).
+
+**Context.** Until G9 a control had a name, objective, description, nature, automation,
+implementation status and owner, was read with `risk.view` and changed with `control.manage`
+(held by the CISO, the risk manager and control owners). The plan adds the spec's control fields,
+where a control applies, compensating controls and the policy links on the control, a register
+with the shared kit, and the first sidebar blade (Policy and Control Mapping), replacing the
+Control Assurance group.
+
+**Decisions.**
+
+1. **Additive migration, nothing defaulted.** `20261212000000_control_library_v2` adds nullable
+   columns (domain, category, control type, operator, business owner, key control, SOX relevance,
+   frequency, testing frequency, implementation description, maturity, evidence requirements,
+   creator, last changed) plus `rowVersion` with the constant default 1, and two tables:
+   `ControlApplicability` and `ControlCompensation`. Existing controls keep their code, columns
+   and links and show every new field as "Not recorded". Key control and SOX relevance are
+   nullable booleans: null is "not recorded", never "no".
+2. **Three new permissions.** `control.view` is granted to exactly the roles that hold
+   `risk.view` (a unit test pins this), so no one's visibility changes. `control.classify`
+   (designating key controls and SOX relevance) goes to the CISO, the risk manager and the
+   compliance manager; a control owner cannot designate their own control. `control.export` goes
+   to the CISO, the risk manager, internal audit and compliance. `control.manage` keeps its
+   holders, including control owners with `any` scope, so evidence linking is unchanged.
+   Permissions: 56.
+3. **Designation is its own action.** Create and edit refuse `keyControl` and `soxRelevant`
+   outright (a validation error, not a silent drop), so a field the caller may not set is never
+   accepted. Designation needs a rationale and the current row version, and is audited as
+   `control.designated`.
+4. **Controls stay organization-wide.** Controls carry no classification and no scope narrowing:
+   anyone with `control.view` sees the whole library. Related risks, exceptions, policies and
+   assets on the detail page are filtered by their own visibility and the rest counted.
+5. **No applicability rows means "not recorded".** It does not mean "applies everywhere". A row
+   names exactly one business unit, legal entity, region or asset (CHECK
+   `ControlApplicability_target_matches_type`, unique per control and target, and a trigger that
+   keeps every reference in the control's organization). An asset must be active and visible to
+   the person recording it.
+6. **Compensation is directional and justified.** "B compensates for A" needs a rationale of 10 to
+   1,000 characters (CHECK). A control cannot compensate for itself (CHECK), a pair is recorded
+   once, a reciprocal pair is refused (each would be the other's fallback, so neither is a real
+   one), and a retired control cannot compensate. Recording one changes no assessment:
+   effectiveness is still asserted per risk, with evidence.
+7. **Policy links are managed from the policy.** `PolicyControl` (G5) stays the only link; the
+   control shows "Policies it implements" read-only, and the record registry lists the policies
+   and compensations as related records.
+8. **Bulk owner reassignment is all or nothing.** Each selected row submits `id:rowVersion`; if
+   any is stale or missing, nothing changes. Up to 100 controls, one reason, one audit event per
+   changed control with the reason and the batch size. Controls already owned by the new owner
+   are left unchanged and reported.
+9. **The blade is one group with one parent.** The Control Assurance group is gone. The parent
+   item "Policy and Control Mapping" has the 13 tabs of section 7 as children; five are enabled
+   (Policy Library, Control Library, Evidence Library, Policy Exceptions, Change History) and the
+   others stay disabled until their phases. URLs are unchanged. The shell treats the blade as "in
+   section" on any of its tabs' sections (`/controls`, `/policies`, `/evidence`).
+10. **Policy Exceptions is a preset, not a new register.** `/policies/exceptions` is the exception
+    register with the new `deviatesFromPolicy` filter fixed: exceptions that name a library policy
+    version they deviate from. The free-text policy reference on older exceptions is not matched.
+11. **Change History is the audit viewer, restricted.** `/controls/history` shows audit events of
+    the Blade 3 record types only (Control, ControlLibrary, PolicyDocument, PolicyVersion,
+    PolicyLibrary, Evidence, EvidenceLibrary); a record type filter outside the set matches
+    nothing. It needs `audit.view`, as the organization audit viewer does.
+12. **Database protections.** A `control_integrity` trigger keeps the control code, organization
+    and creation time fixed, the creator fixed once set, and every person reference in the
+    control's organization. The new triggers, CHECKs and unique indexes are in `db-protections.ts`.
+    The two new tables are not append-only: removing applicability or a compensation is a normal,
+    audited edit.
+
+**Alternatives not taken.** Granting `control.view` more widely than `risk.view` (a visibility
+change nobody asked for). A `boolean` with a default for key control and SOX (would show
+existing controls as "no"). Treating no applicability as "applies everywhere" (an assumption
+presented as data). Allowing designation through the edit form for classify holders (two paths
+to the same audited change). Matching the free-text policy reference in the preset (unreliable).
+
+**Consequence.** Later Blade 3 phases (G10 frameworks, G12 testing and deficiencies, G13 SoA, G15
+assessments) enable their tabs and add their record types to `CHANGE_HISTORY_RECORD_TYPES`. A
+control's applicability is available for the SoA and for framework scoping.

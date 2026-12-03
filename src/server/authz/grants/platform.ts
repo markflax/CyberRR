@@ -2,9 +2,9 @@ import type { RoleKey } from "@/generated/prisma/enums";
 import type { Permission } from "../permissions";
 import type { Grants } from "./types";
 
-type PlatformPermission = Exclude<Permission, `risk.${string}` | `exception.${string}` | `inventory.${string}` | `evidence.${string}`>;
+type PlatformPermission = Exclude<Permission, `risk.${string}` | `exception.${string}` | `inventory.${string}` | `evidence.${string}` | `control.${string}`>;
 
-/** The dashboard, controls, audit history, methodology, snapshots and administration. */
+/** The dashboard, audit history, methodology, snapshots and administration. */
 export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>>> = {
   SYSTEM_ADMINISTRATOR: {
     "dashboard.view": "any",
@@ -16,7 +16,6 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
   },
   CISO: {
     "dashboard.view": "any",
-    "control.manage": "any",
     "audit.view": "any",
     "methodology.edit": "any",
     "methodology.approve": "any",
@@ -26,7 +25,6 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
   },
   CYBER_RISK_MANAGER: {
     "dashboard.view": "any",
-    "control.manage": "any",
     "audit.view": "any",
     "methodology.edit": "any",
     "snapshot.capture": "any",
@@ -41,7 +39,6 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
   },
   CONTROL_OWNER: {
     "dashboard.view": "any",
-    "control.manage": "any",
   },
   TREATMENT_OWNER: {
     "dashboard.view": "any",

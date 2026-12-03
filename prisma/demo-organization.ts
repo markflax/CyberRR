@@ -8,7 +8,7 @@ import type { RequestContext } from "@/server/authz/authorize";
 import { bootstrapOrganization } from "@/server/bootstrap/organization";
 import type { Db } from "@/server/db";
 import { decideApproval, saveAssessmentDraft, startAssessment, submitAssessment } from "@/server/domains/assessment/service";
-import { createControl } from "@/server/domains/control/service";
+import { addControlApplicability, addControlCompensation, createControl, setControlDesignation } from "@/server/domains/control/service";
 import { assignOwner, createRisk, identifyRisk } from "@/server/domains/risk/service";
 import { seedDemoEvidence } from "./demo-evidence";
 import { seedDemoExceptions } from "./demo-exceptions";
@@ -69,9 +69,34 @@ export async function seedDemoOrganization(db: Db, org: { name: string; slug: st
       automation: c.automation,
       implementationStatus: c.status ?? "IMPLEMENTED",
       ownerId: c.owner ? as(c.owner).userId : "",
+      domain: c.domain ?? "",
+      controlType: c.controlType ?? "",
+      frequency: c.frequency ?? "",
+      operatorId: c.operator ? as(c.operator).userId : "",
     });
     controls.set(c.key, created.id);
   }
+  const controlId = (key: string) => must(controls.get(key), `unknown control "${key}"`);
+  // Designations are made by the CISO; the rest are left not recorded.
+  const designations: [string, "YES" | "NO" | "NOT_RECORDED", "YES" | "NO" | "NOT_RECORDED"][] = [
+    ["C1", "YES", "NO"],
+    ["C2", "YES", "NOT_RECORDED"],
+    ["C3", "YES", "NOT_RECORDED"],
+    ["C15", "YES", "YES"],
+    ["C17", "YES", "YES"],
+  ];
+  for (const [key, keyControl, soxRelevant] of designations) {
+    await setControlDesignation(as("dana"), controlId(key), { keyControl, soxRelevant, rationale: "Designated in the annual control library review (demo data).", rowVersion: 1 });
+  }
+  const unit = (name: string) => ({ scopeType: "BUSINESS_UNIT", targetId: must(units.get(name), `unknown business unit "${name}"`) });
+  await addControlApplicability(marcus, controlId("C15"), unit("Finance"));
+  await addControlApplicability(marcus, controlId("C17"), unit("Finance"));
+  await addControlApplicability(marcus, controlId("C7"), unit("Venue Operations"));
+  await addControlApplicability(marcus, controlId("C1"), { scopeType: "LEGAL_ENTITY", targetId: must(entities.get("Meridian Event Technologies Inc."), "unknown legal entity") });
+  await addControlCompensation(marcus, controlId("C18"), {
+    compensatingControlId: controlId("C6"),
+    rationale: "Until pipeline checks cover every repository, monthly scanning and patching finds the defects they would miss (demo data).",
+  });
   const evidenceOf = (key: string) => must(CONTROLS.find((c) => c.key === key), `unknown control "${key}"`).evidence;
 
   const controlRows = (spec: string | undefined) =>

@@ -15,14 +15,25 @@ export const auditQuerySchema = z.object({
   actorType: z.preprocess(blank, z.enum(["USER", "SYSTEM", "INTEGRATION"]).optional()),
 });
 
-/** Organization-wide audit history. Requires audit.view. */
-export async function listAuditEvents(ctx: RequestContext, raw: unknown) {
+/**
+ * Organization-wide audit history. Requires audit.view. `recordTypes`, when given, limits the
+ * history to those record types (a module's own history); a record type filter outside them
+ * matches nothing.
+ */
+export async function listAuditEvents(ctx: RequestContext, raw: unknown, recordTypes?: readonly string[]) {
   requirePermission(ctx, "audit.view");
   requireOrganizationWide(ctx);
   const query = parse(auditQuerySchema, raw);
+  const recordType = recordTypes
+    ? query.recordType
+      ? recordTypes.includes(query.recordType)
+        ? query.recordType
+        : "__none__"
+      : { in: [...recordTypes] }
+    : query.recordType;
   const where = {
     organizationId: ctx.organizationId,
-    ...(query.recordType ? { recordType: query.recordType } : {}),
+    ...(recordType ? { recordType } : {}),
     ...(query.action ? { action: { startsWith: query.action } } : {}),
     ...(query.actorType ? { actorType: query.actorType } : {}),
     ...(query.q

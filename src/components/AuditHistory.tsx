@@ -10,19 +10,22 @@ export type Params = Record<string, string | string[] | undefined>;
 
 /**
  * Organization audit history with filters. `recordTypes` with one entry fixes the record type
- * (the exception module's view); the caller still needs audit.view.
+ * (the exception module's view); with `restricted`, the history shows only those record types (a
+ * blade's change history). The caller still needs audit.view.
  */
 export async function AuditHistory({
   basePath,
   title,
   description,
   recordTypes,
+  restricted = false,
   searchParams,
 }: {
   basePath: string;
   title: string;
   description: string;
   recordTypes: string[];
+  restricted?: boolean;
   searchParams: Promise<Params>;
 }) {
   const ctx = await getContext();
@@ -39,7 +42,7 @@ export async function AuditHistory({
 
   let result: Awaited<ReturnType<typeof listAuditEvents>> | null = null;
   try {
-    result = await listAuditEvents(ctx, fixedType ? { ...params, recordType: fixedType } : params);
+    result = await listAuditEvents(ctx, fixedType ? { ...params, recordType: fixedType } : params, restricted ? recordTypes : undefined);
   } catch (e) {
     if (!(e instanceof AppError && e.code === "VALIDATION")) throw e;
   }

@@ -180,7 +180,8 @@ function CountBadge({ count }: { count: number }) {
 }
 
 function NavParent({ item, pathname }: { item: NavEntry & { children: NavLink[] }; pathname: string }) {
-  const inSection = isActive(pathname, sectionOf(item.href));
+  // A blade's tabs can live in several sections (for example /controls, /policies and /evidence).
+  const inSection = [item.href, ...item.children.map((c) => c.href)].some((href) => isActive(pathname, sectionOf(href)));
   const [open, setOpen] = useState(false);
   const expanded = inSection || open;
   const matches = item.children.filter((c) => isActive(pathname, c.href)).sort((a, b) => b.href.length - a.href.length);

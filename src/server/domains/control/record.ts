@@ -9,7 +9,7 @@ import { findControlForEvidence, getControlDetail, listControlActivity, lockCont
 
 /**
  * The controls library's adapter in the record registry. Controls carry no classification of their
- * own and are visible to everyone who can read the library (`risk.view`); evidence on a control is
+ * own and are visible to everyone who can read the library (`control.view`); evidence on a control is
  * attached and managed by holders of `control.manage`. Controls take no comments.
  */
 
@@ -47,7 +47,7 @@ const evidence: EvidenceSubjectAdapter = {
   idOfLink: (link) => link.controlId,
   validRole: (role) => ROLES.includes(role),
   roles: ROLES,
-  linkVisibilityWhere: (ctx) => (can(ctx, "risk.view") ? { subjectType: "CONTROL", control: { organizationId: ctx.organizationId } } : { id: "__none__" }),
+  linkVisibilityWhere: (ctx) => (can(ctx, "control.view") ? { subjectType: "CONTROL", control: { organizationId: ctx.organizationId } } : { id: "__none__" }),
   frozenLinkWhere: () => ({ id: "__none__" }),
 };
 
@@ -83,9 +83,9 @@ export const controlRecords: RecordAdapter<"CONTROL"> & { evidence: EvidenceSubj
       throw e;
     }
   },
-  visibilityWhere: (ctx: RequestContext) => (can(ctx, "risk.view") ? { organizationId: ctx.organizationId } : { id: "__none__" }),
+  visibilityWhere: (ctx: RequestContext) => (can(ctx, "control.view") ? { organizationId: ctx.organizationId } : { id: "__none__" }),
   async search(ctx, query, limit) {
-    if (!can(ctx, "risk.view")) return [];
+    if (!can(ctx, "control.view")) return [];
     const rows = await searchVisible("Control", ctx.organizationId, query, limit, (ids) =>
       getDb().control.findMany({ where: { organizationId: ctx.organizationId, id: { in: ids } }, select: { id: true, controlCode: true, name: true } }),
     );
@@ -114,8 +114,35 @@ export const controlRecords: RecordAdapter<"CONTROL"> & { evidence: EvidenceSubj
           classification: e.classification,
           relationship: "Names this control",
         })),
+        ...detail.policies.rows.map((p) => ({
+          type: "POLICY_DOCUMENT" as const,
+          id: p.id,
+          label: p.policyNumber,
+          title: p.title,
+          href: `/policies/${p.policyNumber}`,
+          classification: p.classification,
+          relationship: "Implements this policy",
+        })),
+        ...detail.compensatedBy.map((c) => ({
+          type: "CONTROL" as const,
+          id: c.compensatingControl.id,
+          label: c.compensatingControl.controlCode,
+          title: c.compensatingControl.name,
+          href: href(c.compensatingControl.controlCode),
+          classification: "INTERNAL" as const,
+          relationship: "Compensates for this control",
+        })),
+        ...detail.compensates.map((c) => ({
+          type: "CONTROL" as const,
+          id: c.control.id,
+          label: c.control.controlCode,
+          title: c.control.name,
+          href: href(c.control.controlCode),
+          classification: "INTERNAL" as const,
+          relationship: "Compensated for by this control",
+        })),
       ],
-      hidden: detail.risks.hidden + detail.exceptions.hidden,
+      hidden: detail.risks.hidden + detail.exceptions.hidden + detail.policies.hidden,
     };
   },
   activity: listControlActivity,

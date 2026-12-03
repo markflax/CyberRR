@@ -14,7 +14,16 @@ import {
   startAssessment,
   submitAssessment,
 } from "@/server/domains/assessment/service";
-import { createControl } from "@/server/domains/control/service";
+import {
+  addControlApplicability,
+  addControlCompensation,
+  createControl,
+  reassignControlOwners,
+  removeControlApplicability,
+  removeControlCompensation,
+  setControlDesignation,
+  updateControl,
+} from "@/server/domains/control/service";
 import {
   addEvidenceVersion,
   createEvidence,
@@ -346,11 +355,69 @@ export async function setUserActiveAction(userId: string, isActive: boolean, _pr
   redirect(`/admin/users/${userId}?saved=status`);
 }
 
+// ───────────────────────────── Control library (G9) ─────────────────────────────
+
 export async function createControlAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const result = await run((ctx) => createControl(ctx, formObject(formData)));
   if (!result.ok) return { message: result.message, issues: result.issues };
   revalidatePath("/controls");
-  redirect("/controls");
+  redirect(`/controls/${result.data.controlCode}`);
+}
+
+export async function updateControlAction(controlId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => updateControl(ctx, controlId, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/controls");
+  redirect(`/controls/${result.data.controlCode}`);
+}
+
+function controlChanged<T extends { controlCode: string }>(result: ActionResult<T>): ActionResult {
+  if (!result.ok) return result;
+  revalidatePath("/controls");
+  revalidatePath(`/controls/${result.data.controlCode}`);
+  return { ok: true, data: undefined };
+}
+
+export async function setControlDesignationAction(controlId: string, input: Record<string, unknown>) {
+  return controlChanged(await run((ctx) => setControlDesignation(ctx, controlId, input)));
+}
+
+export async function addControlApplicabilityAction(controlId: string, controlCode: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => addControlApplicability(ctx, controlId, input));
+  return controlChanged(result.ok ? { ok: true, data: { controlCode } } : result);
+}
+
+export async function removeControlApplicabilityAction(controlId: string, applicabilityId: string) {
+  return controlChanged(await run((ctx) => removeControlApplicability(ctx, controlId, { applicabilityId })));
+}
+
+export async function addControlCompensationAction(controlId: string, controlCode: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => addControlCompensation(ctx, controlId, input));
+  if (result.ok) revalidatePath("/controls", "layout");
+  return controlChanged(result.ok ? { ok: true, data: { controlCode } } : result);
+}
+
+export async function removeControlCompensationAction(controlId: string, compensationId: string) {
+  const result = await run((ctx) => removeControlCompensation(ctx, controlId, { compensationId }));
+  if (result.ok) revalidatePath("/controls", "layout");
+  return controlChanged(result);
+}
+
+export type BulkState = { ok: boolean; message: string; issues: FieldIssue[] } | null;
+
+/** Bulk owner reassignment from the register. Each checkbox carries "id:rowVersion". */
+export async function reassignControlOwnersAction(_prev: BulkState, formData: FormData): Promise<BulkState> {
+  const input = {
+    selected: formData.getAll("selected").filter((v): v is string => typeof v === "string"),
+    ownerId: formData.get("ownerId"),
+    reason: formData.get("reason"),
+  };
+  const result = await run((ctx) => reassignControlOwners(ctx, input));
+  if (!result.ok) return { ok: false, message: result.message, issues: result.issues };
+  revalidatePath("/controls");
+  const { changed, unchanged } = result.data;
+  const message = `Owner reassigned on ${changed} control${changed === 1 ? "" : "s"}.${unchanged > 0 ? ` ${unchanged} already had this owner and ${unchanged === 1 ? "was" : "were"} left unchanged.` : ""}`;
+  return { ok: true, message, issues: [] };
 }
 
 export async function createExceptionAction(_prev: FormState, formData: FormData): Promise<FormState> {
