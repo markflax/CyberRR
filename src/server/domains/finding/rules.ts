@@ -13,9 +13,11 @@ import { UNFINISHED_REMEDIATION } from "@/server/domains/remediation/rules";
  */
 
 export const FINDING_TRANSITIONS: Readonly<Record<FindingStatus, readonly FindingStatus[]>> = {
+  PROPOSED: ["OPEN", "DISMISSED"],
   OPEN: ["IN_REMEDIATION", "CLOSED"],
   IN_REMEDIATION: ["OPEN", "CLOSED"],
   CLOSED: ["OPEN", "IN_REMEDIATION"],
+  DISMISSED: [],
 };
 
 export function findingTransitionAllowed(from: FindingStatus, to: FindingStatus): boolean {
@@ -24,12 +26,15 @@ export function findingTransitionAllowed(from: FindingStatus, to: FindingStatus)
 
 /** The status after a remediation action is added, or a reason the action cannot be added. */
 export function statusAfterActionAdded(current: FindingStatus): { status: FindingStatus } | { blocker: string } {
-  if (current === "CLOSED") return { blocker: "The finding is closed; reopen it before adding remediation actions." };
+  if (current === "CLOSED" || current === "DISMISSED") return { blocker: "The finding is closed; reopen it before adding remediation actions." };
+  if (current === "PROPOSED") return { blocker: "Accept the proposed finding before adding remediation actions." };
   return { status: "IN_REMEDIATION" };
 }
 
 /** Why the finding cannot be closed now, or null. */
 export function findingCloseBlocker(current: FindingStatus, actionStatuses: readonly RemediationStatus[], retestPending = false): string | null {
+  if (current === "PROPOSED") return "Accept or dismiss the proposed finding before closing it manually.";
+  if (current === "DISMISSED") return "The finding is dismissed.";
   if (current === "CLOSED") return "The finding is already closed.";
   if (retestPending) return "This control deficiency requires a retest. It can be closed once a later reviewed test finds the control effective.";
   const unfinished = actionStatuses.filter((s) => UNFINISHED_REMEDIATION.includes(s)).length;

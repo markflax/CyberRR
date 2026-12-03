@@ -41,7 +41,8 @@ export async function getFindingRiskProposal(ctx: RequestContext, findingNumber:
   });
   requireOnFinding(ctx, "finding.manage", finding);
   if (!can(ctx, "risk.create")) throw forbidden("Your role does not allow creating risks.");
-  if (finding.status === "CLOSED") throw workflow("Reopen the finding before proposing a risk from it.");
+  if (finding.status === "CLOSED" || finding.status === "DISMISSED") throw workflow("Reopen the finding before proposing a risk from it.");
+  if (finding.status === "PROPOSED") throw workflow("Accept the proposed finding before proposing a risk from it.");
   return {
     source: { kind: "finding" as const, id: finding.id, number: finding.findingNumber, title: finding.title },
     prefill: riskPrefillFromFinding({
@@ -60,7 +61,8 @@ export async function proposeRiskFromFinding(ctx: RequestContext, findingId: str
   return db.$transaction(async (tx) => {
     const finding = await lockVisibleFinding(tx, ctx, findingId);
     if (!canOnFinding(ctx, "finding.manage", finding)) throw forbidden();
-    if (finding.status === "CLOSED") throw workflow("Reopen the finding before proposing a risk from it.");
+    if (finding.status === "CLOSED" || finding.status === "DISMISSED") throw workflow("Reopen the finding before proposing a risk from it.");
+  if (finding.status === "PROPOSED") throw workflow("Accept the proposed finding before proposing a risk from it.");
     const risk = await insertNewRisk(tx, ctx, input);
     await tx.findingLink.create({
       data: { organizationId: ctx.organizationId, findingId: finding.id, targetType: "RISK", relation: "PROPOSED_RISK", riskId: risk.id, createdById: ctx.userId },

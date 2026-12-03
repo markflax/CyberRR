@@ -19,7 +19,7 @@ export const FINDING_KIND_OPTIONS: NamedOption[] = [
   { id: "FINDING", name: "Finding" },
   { id: "DEFICIENCY", name: "Control deficiency" },
 ];
-export const FINDING_STATUS_OPTIONS = options(["OPEN", "IN_REMEDIATION", "CLOSED"]);
+export const FINDING_STATUS_OPTIONS = options(["PROPOSED", "OPEN", "IN_REMEDIATION", "CLOSED", "DISMISSED"]);
 export const CLASSIFICATION_OPTIONS = options(["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]);
 export const LINK_TARGET_OPTIONS: NamedOption[] = [
   { id: "RISK", name: "Risk (CYB-…)" },
@@ -39,6 +39,7 @@ export const REMEDIATION_STATUS_OPTIONS = options(Object.keys(REMEDIATION_STATUS
 
 /** The register presets, as query strings, shared by the page and the tests. */
 export const FINDING_PRESETS = [
+  { name: "Proposed (assessment)", query: { status: "PROPOSED", source: "ASSESSMENT" } },
   { name: "Open findings", query: { notClosed: "1" } },
   { name: "Past target date", query: { overdue: "1" } },
   { name: "Mine", query: { mine: "1", notClosed: "1" } },

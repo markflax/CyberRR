@@ -1824,3 +1824,33 @@ assessor and reviewer.
 
 **Consequence.** G16 can evaluate finding rules against stored responses. Control-effectiveness
 preset filters `AssessmentType.SECURITY_ARCHITECTURE` starter templates.
+
+## ADR-037: Assessment finding rule runtime (platform phase G16)
+
+**Status:** accepted. Implements G16 of the platform plan (Blade 1).
+
+**Context.** G14 stored finding rules on templates; G15 runs engagements with frozen template
+publications and autosaved responses. Findings from assessments must be proposed for human triage
+before they enter the register or feed risk workflow.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261219000000_finding_proposed_enums` adds `PROPOSED` and
+   `DISMISSED` to `FindingStatus`. `20261219000100_finding_rules_runtime` adds
+   `EngagementAssessmentFinding` (one row per assessment and rule name), updates
+   `Finding_closure_matches_status` and `finding_integrity`, and revokes DELETE on the citation
+   table.
+2. **Pure `evaluateFindingRules`** in `template/rules.ts`, sharing `evaluateCondition` and
+   skipping rules that depend on hidden questions (same visibility as submission).
+3. **Sync on submit and on final approval** via `syncEngagementGeneratedFindings`: upsert at most one
+   PROPOSED finding per rule; auto-dismiss PROPOSED rows when a re-evaluation no longer matches.
+   Default generated severity is Moderate (not a risk rating).
+4. **Triage** uses existing `finding.manage`: accept to Open, merge (dismiss proposal with target
+   noted in the reason) or dismiss. No new permission.
+5. **Assessment Findings** tab enabled at `/assessments/findings` (register preset). Citation panel
+   on the finding detail page.
+
+**Assumption.** Merge records the target finding number in the dismissal reason only; it does not
+copy remediation or links onto the target in this phase.
+
+**Consequence.** G17 can add scoring factors and prioritization without changing this runtime.

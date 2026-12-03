@@ -47,6 +47,7 @@ import {
   engagementWithdrawSchema,
   type EngagementFilters,
 } from "./schemas";
+import { syncEngagementGeneratedFindings } from "./generated-findings";
 import { ENGAGEMENT_WORKFLOW } from "./workflow";
 
 export const AUDIT_TYPE = "EngagementAssessment";
@@ -477,6 +478,28 @@ export async function submitEngagement(ctx: RequestContext, assessmentNumber: st
           rowVersion: { increment: 1 },
         },
       });
+      await syncEngagementGeneratedFindings(
+        tx,
+        ctx,
+        {
+          assessment: {
+            id: e.id,
+            assessmentNumber: e.assessmentNumber,
+            title: e.title,
+            businessUnitId: e.businessUnitId,
+            legalEntityId: e.legalEntityId,
+            regionId: e.regionId,
+            classification: e.dataClassification,
+          },
+          template: source.template,
+          visibilityRules: source.visibilityRules,
+          followUpRules: source.followUpRules,
+          responses: source.responses,
+          recordVersionId: run.recordVersion.id,
+          evaluationLabel: "submission",
+        },
+        now,
+      );
       await recordAudit(tx, ctx, {
         action: "engagement.submitted",
         recordType: AUDIT_TYPE,
@@ -523,6 +546,29 @@ export async function decideEngagementStep(ctx: RequestContext, raw: unknown, no
           rowVersion: { increment: 1 },
         },
       });
+      const { source } = await workingContent(tx, e);
+      await syncEngagementGeneratedFindings(
+        tx,
+        ctx,
+        {
+          assessment: {
+            id: e.id,
+            assessmentNumber: e.assessmentNumber,
+            title: e.title,
+            businessUnitId: e.businessUnitId,
+            legalEntityId: e.legalEntityId,
+            regionId: e.regionId,
+            classification: e.dataClassification,
+          },
+          template: source.template,
+          visibilityRules: source.visibilityRules,
+          followUpRules: source.followUpRules,
+          responses: source.responses,
+          recordVersionId: decided.recordVersion.id,
+          evaluationLabel: "approval",
+        },
+        now,
+      );
       await recordAudit(tx, ctx, { action: "engagement.approved", ...common, newValues: { status: "APPROVED", recordVersion: decided.recordVersion.version } });
     } else if (decided.outcome === "RETURNED") {
       await tx.engagementAssessment.update({

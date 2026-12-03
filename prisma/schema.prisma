@@ -434,6 +434,7 @@ model Organization {
   engagementReviewers      EngagementAssessmentReviewer[]
   engagementAssets         EngagementAssessmentAsset[]
   engagementProcesses      EngagementAssessmentProcess[]
+  engagementGeneratedFindings EngagementAssessmentFinding[]
 }
 
 model LegalEntity {
@@ -2740,6 +2741,7 @@ model RecordVersion {
   templatePublication         TemplatePublication?
   submittedForEngagement      EngagementAssessment? @relation("EngagementAssessmentSubmittedVersion")
   approvedForEngagement       EngagementAssessment? @relation("EngagementAssessmentApprovedVersion")
+  engagementFindingEvaluations EngagementAssessmentFinding[]
   instances                   WorkflowInstance[]
   steps                  ApprovalStep[]
   decisions              ApprovalDecision[]
@@ -3500,9 +3502,11 @@ enum FindingSeverity {
 }
 
 enum FindingStatus {
+  PROPOSED
   OPEN
   IN_REMEDIATION
   CLOSED
+  DISMISSED
 }
 
 enum FindingLinkTarget {
@@ -3571,8 +3575,9 @@ model Finding {
 
   links       FindingLink[]
   remediation RemediationAction[]
-  deficiency  ControlDeficiencyDetail?
-  testResults ControlTestResult[]
+  deficiency              ControlDeficiencyDetail?
+  testResults             ControlTestResult[]
+  engagementCitations     EngagementAssessmentFinding[]
 
   @@unique([organizationId, findingNumber])
   @@index([organizationId, status, severity])
@@ -4387,8 +4392,9 @@ model EngagementAssessment {
   reviewers      EngagementAssessmentReviewer[]
   assets         EngagementAssessmentAsset[]
   processes      EngagementAssessmentProcess[]
-  evidenceLinks  EvidenceLink[]
-  comments       Comment[]
+  evidenceLinks       EvidenceLink[]
+  comments            Comment[]
+  generatedFindings   EngagementAssessmentFinding[]
   recordVersions RecordVersion[]                  @relation("EngagementAssessmentRecordVersions")
   instances      WorkflowInstance[]
 
@@ -4489,4 +4495,28 @@ model EngagementAssessmentProcess {
 
   @@unique([assessmentId, processId])
   @@index([organizationId, processId])
+}
+
+/// Links an assessment-generated finding to the rule and answer that triggered it (G16).
+model EngagementAssessmentFinding {
+  id                   String               @id @default(cuid())
+  organizationId       String
+  organization         Organization         @relation(fields: [organizationId], references: [id])
+  engagementAssessmentId String
+  engagementAssessment EngagementAssessment @relation(fields: [engagementAssessmentId], references: [id])
+  findingId            String
+  finding              Finding              @relation(fields: [findingId], references: [id])
+  /// The finding rule name from the frozen template content.
+  ruleName             String
+  /// Primary question cited when the rule fired.
+  questionKey          String?
+  /// Snapshot of the cited answer when the rule last matched.
+  citedAnswer          Json?
+  evaluatedRecordVersionId String?
+  evaluatedRecordVersion   RecordVersion?   @relation(fields: [evaluatedRecordVersionId], references: [id], onDelete: SetNull)
+  createdAt            DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime             @updatedAt @db.Timestamptz(6)
+
+  @@unique([engagementAssessmentId, ruleName])
+  @@index([organizationId, findingId])
 }

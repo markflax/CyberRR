@@ -82,7 +82,11 @@ function useFindingAction(findingId: string) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const send = (action: "close" | "reopen" | "link" | "unlink", input: Record<string, unknown>, done?: () => void) =>
+  const send = (
+    action: "close" | "reopen" | "link" | "unlink" | "triageAccept" | "triageDismiss" | "triageMerge",
+    input: Record<string, unknown>,
+    done?: () => void,
+  ) =>
     startTransition(async () => {
       setError(null);
       const result = await findingAction(findingId, action, input);
@@ -123,6 +127,89 @@ function ReasonForm({ id, title, labelText, submit, pending, error, onSubmit, on
         </button>
       </div>
     </form>
+  );
+}
+
+/** Accept, dismiss or merge a proposed assessment finding. */
+export function FindingTriageForm({ findingId, rowVersion, people }: { findingId: string; rowVersion: number; people: NamedOption[] }) {
+  const [mode, setMode] = useState<"accept" | "dismiss" | "merge" | null>(null);
+  const { pending, error, send } = useFindingAction(findingId);
+  if (!mode) {
+    return (
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-primary" onClick={() => setMode("accept")}>
+          Accept to open
+        </button>
+        <button type="button" className="btn" onClick={() => setMode("merge")}>
+          Merge into existing
+        </button>
+        <button type="button" className="btn" onClick={() => setMode("dismiss")}>
+          Dismiss
+        </button>
+      </div>
+    );
+  }
+  if (mode === "accept") {
+    return (
+      <form
+        className="grid gap-2 rounded border border-line bg-surface-2 p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          send("triageAccept", { rowVersion, ownerId: fd.get("ownerId") || undefined }, () => setMode(null));
+        }}
+      >
+        <p className="text-sm text-muted">Accepting moves the finding to Open so remediation and risk proposal can proceed.</p>
+        <div>
+          <label className="label" htmlFor="triage-owner">Owner (optional)</label>
+          <select id="triage-owner" name="ownerId" className="input" defaultValue="">
+            <option value="">Not assigned yet</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </div>
+        {error && <Alert tone="error">{error}</Alert>}
+        <div className="flex gap-2">
+          <button type="submit" className="btn btn-primary" disabled={pending}>{pending ? "Saving…" : "Confirm accept"}</button>
+          <button type="button" className="btn" onClick={() => setMode(null)}>Cancel</button>
+        </div>
+      </form>
+    );
+  }
+  if (mode === "merge") {
+    return (
+      <ReasonForm
+        id="finding-merge"
+        title="Merge into existing finding"
+        labelText="Why these findings are the same issue"
+        submit="Confirm merge"
+        pending={pending}
+        error={error}
+        onCancel={() => setMode(null)}
+        onSubmit={(rationale) => {
+          const target = (document.getElementById("merge-target") as HTMLInputElement | null)?.value ?? "";
+          send("triageMerge", { rowVersion, targetFindingNumber: target, rationale }, () => setMode(null));
+        }}
+      >
+        <div>
+          <label className="label" htmlFor="merge-target">Existing finding (FND-…)</label>
+          <input id="merge-target" className="input" required pattern="FND-\\d{4}-\\d{4,}" placeholder="FND-2026-0001" />
+        </div>
+      </ReasonForm>
+    );
+  }
+  return (
+    <ReasonForm
+      id="finding-dismiss"
+      title="Dismiss proposed finding"
+      labelText="Why this proposed finding is not being pursued"
+      submit="Confirm dismiss"
+      pending={pending}
+      error={error}
+      onCancel={() => setMode(null)}
+      onSubmit={(rationale) => send("triageDismiss", { rowVersion, rationale }, () => setMode(null))}
+    />
   );
 }
 

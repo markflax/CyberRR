@@ -168,6 +168,7 @@ import {
   updateObligation,
 } from "@/server/domains/framework/service";
 import { closeFinding, createFinding, linkFinding, reopenFinding, unlinkFinding, updateFinding } from "@/server/domains/finding/service";
+import { acceptProposedFinding, dismissProposedFinding, mergeProposedFinding } from "@/server/domains/finding/triage";
 import { proposeRiskFromException, proposeRiskFromFinding } from "@/server/domains/finding/proposal";
 import { finalizeDeficiencyClassification, proposeDeficiencyClassification } from "@/server/domains/finding/deficiency";
 import {
@@ -1008,6 +1009,9 @@ const FINDING_ACTIONS = {
   reopen: (ctx: RequestContext, id: string, input: Record<string, unknown>) => reopenFinding(ctx, id, input),
   link: (ctx: RequestContext, id: string, input: Record<string, unknown>) => linkFinding(ctx, id, input),
   unlink: (ctx: RequestContext, id: string, input: Record<string, unknown>) => unlinkFinding(ctx, id, input),
+  triageAccept: (ctx: RequestContext, id: string, input: Record<string, unknown>) => acceptProposedFinding(ctx, id, input),
+  triageDismiss: (ctx: RequestContext, id: string, input: Record<string, unknown>) => dismissProposedFinding(ctx, id, input),
+  triageMerge: (ctx: RequestContext, id: string, input: Record<string, unknown>) => mergeProposedFinding(ctx, id, input),
 } as const;
 
 /** Close, reopen, link or unlink a finding. The service authorizes, validates, checks the row version and audits. */
