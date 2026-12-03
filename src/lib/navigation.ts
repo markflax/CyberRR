@@ -84,13 +84,14 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Controls Library", href: "/controls", enabled: true, permission: "risk.view" },
       { label: "Control Testing", href: "/control-tests", enabled: false },
       { label: "Evidence Library", href: "/evidence", enabled: true, permission: "evidence.view" },
+      { label: "Policy Library", href: "/policies", enabled: true, permission: "policy.view" },
       { label: "Framework Mapping", href: "/frameworks", enabled: false },
     ],
   },
   {
     label: "Governance",
     items: [
-      { label: "Approvals", href: "/approvals", enabled: true, permission: "risk.view" },
+      { label: "Approvals", href: "/approvals", enabled: true, permission: ["risk.view", "policy.approve"] },
       { label: "Audit History", href: "/audit", enabled: true, permission: "audit.view" },
       { label: "Incident Materiality", href: "/materiality", enabled: false },
       { label: "Board Reporting", href: "/board", enabled: false },
@@ -102,6 +103,7 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Risk Methodology", href: "/admin/methodology", enabled: true, permission: "risk.view" },
       { label: "Users and Permissions", href: "/admin/users", enabled: true, permission: "user.manage" },
       { label: "Organization Structure", href: "/admin/organization", enabled: true, permission: "config.manage" },
+      { label: "Workflow Definitions", href: "/admin/workflows", enabled: true, permission: ["workflow.manage", "workflow.approve"] },
       { label: "Integrations", href: "/admin/integrations", enabled: false },
     ],
   },

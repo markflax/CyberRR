@@ -74,6 +74,7 @@ export interface ExceptionWizardValues {
 
   policyReference: string;
   policyDocumentVersion: string;
+  deviatedPolicyVersionId: string;
   requirement: string;
   clauseReference: string;
   expectedState: string;
@@ -149,6 +150,8 @@ interface Props {
   controlsLibrary: { id: string; controlCode: string; name: string }[];
   /** Inventory assets the editor may choose for a scope item. */
   assets: { id: string; label: string }[];
+  /** Published Policy Library versions the editor may link as the one deviated from. */
+  libraryPolicies: Option[];
   policy: { name: string; version: number; maxDurationDays: Record<RatingKey, number> };
   initialValues: ExceptionWizardValues;
   initialServer: ExceptionDraftView;
@@ -175,7 +178,7 @@ const STEP_FIELDS: Record<number, Key[]> = {
     "fundingRequirements", "fundingStatus",
   ],
   2: [
-    "policyReference", "policyDocumentVersion", "requirement", "clauseReference", "expectedState", "actualState", "deviationReason",
+    "policyReference", "policyDocumentVersion", "deviatedPolicyVersionId", "requirement", "clauseReference", "expectedState", "actualState", "deviationReason",
     "proposedDeviation", "obligations", "exceptionOwnerId", "businessOwnerId", "riskOwnerId", "technicalOwnerId", "controlOwnerId",
     "businessUnitId", "department", "legalEntityId", "country", "regionId", "internetExposed", "crownJewel", "dataClassifications",
     "privacyImpact", "soxRelevant", "scopeItems",
@@ -453,6 +456,7 @@ export function ExceptionWizard(props: Props) {
                   {input("policyReference", "Policy or standard", { placeholder: "Example: Vulnerability Management Standard" })}
                   {input("policyDocumentVersion", "Policy document version")}
                   {input("clauseReference", "Clause or control reference", { placeholder: "Example: VM-4.2" })}
+                  {select("deviatedPolicyVersionId", "Policy Library document", props.libraryPolicies, "Not linked", "Optional. The published version in the Policy Library that this exception deviates from.")}
                 </div>
                 {textArea("requirement", "Requirement not met", "Required.")}
                 <div className="grid gap-3 md:grid-cols-2">

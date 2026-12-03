@@ -50,6 +50,7 @@ import {
   type ExceptionDetail,
 } from "@/server/domains/exception/service";
 import { requirementLabel } from "@/server/domains/exception/taxonomy";
+import { describePolicyVersion } from "@/server/domains/policy/service";
 import { listRecordTimeline } from "@/server/platform/comments/service";
 import { isoDay, todayUtc } from "@/server/validation";
 import { EXCEPTION_TABS } from "./tabs";
@@ -227,7 +228,7 @@ export default async function ExceptionDetailPage({ params, searchParams }: Prop
 
       <RecordTabs label="Exception sections" tabs={EXCEPTION_TABS} current={tab} basePath={`/exceptions/${ex.exceptionNumber}`} />
 
-      {tab === "overview" && <OverviewTab ex={ex} />}
+      {tab === "overview" && <OverviewTab ex={ex} libraryPolicy={await describePolicyVersion(ctx, ex.deviatedPolicyVersionId)} />}
       {tab === "scope" && <ScopeTab ctx={ctx} ex={ex} />}
       {tab === "assessment" && <AssessmentTab ex={ex} appetiteExplanation={appetite.explanation} />}
       {tab === "controls" && <ControlsTab ex={ex} />}
@@ -245,7 +246,7 @@ function person(p: { name: string; title: string | null } | null) {
   return p ? `${p.name}${p.title ? `, ${p.title}` : ""}` : null;
 }
 
-function OverviewTab({ ex }: { ex: ExceptionDetail }) {
+function OverviewTab({ ex, libraryPolicy }: { ex: ExceptionDetail; libraryPolicy: Awaited<ReturnType<typeof describePolicyVersion>> }) {
   return (
     <div className="grid gap-3 xl:grid-cols-2">
       <div className="space-y-3">
@@ -264,6 +265,18 @@ function OverviewTab({ ex }: { ex: ExceptionDetail }) {
         <Panel title="Policy deviation">
           <dl>
             <Field name="Policy or standard">{ex.policyReference}{ex.policyDocumentVersion && ` (version ${ex.policyDocumentVersion})`}</Field>
+            {ex.deviatedPolicyVersionId && (
+              <Field name="Policy Library document">
+                {libraryPolicy ? (
+                  <>
+                    <Link className="link" href={libraryPolicy.href}>{libraryPolicy.label}</Link>
+                    {libraryPolicy.status !== "PUBLISHED" && <span className="text-muted"> (no longer in force)</span>}
+                  </>
+                ) : (
+                  <span className="text-muted">A policy you cannot see</span>
+                )}
+              </Field>
+            )}
             <Field name="Clause or control">{ex.clauseReference}</Field>
             <Field name="Requirement not met"><Prose>{ex.requirement}</Prose></Field>
             <Field name="Expected state"><Prose>{ex.expectedState}</Prose></Field>

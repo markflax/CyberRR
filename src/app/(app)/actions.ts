@@ -87,6 +87,19 @@ import { createUser, setUserActive, setUserRoles, setUserScope } from "@/server/
 import { AppError, type FieldIssue } from "@/server/errors";
 import { addComment } from "@/server/platform/comments/service";
 import type { RecordRef } from "@/server/platform/records/types";
+import {
+  createPolicy,
+  decidePolicyStep,
+  linkPolicyControl,
+  publishPolicyVersion,
+  savePolicyDraft,
+  startNewPolicyVersion,
+  submitPolicyVersion,
+  unlinkPolicyControl,
+  updatePolicyDocument,
+  withdrawPolicyVersion,
+} from "@/server/domains/policy/service";
+import { decideWorkflowDefinition, proposeWorkflowDefinition } from "@/server/platform/workflow/definitions";
 import { todayUtc } from "@/server/validation";
 
 /**
@@ -590,5 +603,84 @@ export async function changeOrganizationStructureAction(change: keyof typeof ORG
   const service = ORGANIZATION_CHANGES[change];
   const result = await run((ctx) => service(ctx, input));
   if (result.ok) revalidatePath("/admin/organization");
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+// ───────────────────────────── Policy Library ─────────────────────────────
+
+function revalidatePolicy(policyNumber: string) {
+  revalidatePath(`/policies/${policyNumber}`);
+  revalidatePath("/policies");
+  revalidatePath("/approvals");
+}
+
+export async function createPolicyAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createPolicy(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/policies");
+  redirect(`/policies/${result.data.policyNumber}?tab=versions`);
+}
+
+export async function updatePolicyDocumentAction(policyNumber: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => updatePolicyDocument(ctx, policyNumber, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePolicy(result.data.policyNumber);
+  redirect(`/policies/${result.data.policyNumber}?saved=document`);
+}
+
+export async function savePolicyDraftAction(policyNumber: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) =>
+    savePolicyDraft(ctx, policyNumber, { ...formObject(formData), businessUnitIds: formData.getAll("businessUnitIds"), regionIds: formData.getAll("regionIds") }),
+  );
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePolicy(result.data.policyNumber);
+  redirect(`/policies/${result.data.policyNumber}?tab=versions&saved=${result.data.invalidated > 0 ? "invalidated" : result.data.changed ? "draft" : "unchanged"}`);
+}
+
+const POLICY_VERSION_ACTIONS = {
+  submit: submitPolicyVersion,
+  publish: publishPolicyVersion,
+  withdraw: withdrawPolicyVersion,
+} as const;
+
+/** Submit, publish or withdraw the open version. The service authorizes, validates, checks the row version and audits. */
+export async function policyVersionAction(policyNumber: string, action: keyof typeof POLICY_VERSION_ACTIONS, input: Record<string, unknown>) {
+  if (!Object.hasOwn(POLICY_VERSION_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run((ctx) => POLICY_VERSION_ACTIONS[action](ctx, policyNumber, input));
+  if (result.ok) revalidatePolicy(policyNumber);
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function startPolicyVersionAction(policyNumber: string) {
+  const result = await run((ctx) => startNewPolicyVersion(ctx, policyNumber));
+  if (result.ok) revalidatePolicy(policyNumber);
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+/** One decision on one policy approval step, bound to the record version and hash the approver was shown. */
+export async function decidePolicyStepAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => decidePolicyStep(ctx, input));
+  if (result.ok) revalidatePolicy(result.data.policyNumber);
+  return result;
+}
+
+export async function policyControlAction(policyNumber: string, link: boolean, input: Record<string, unknown>) {
+  const result = await run((ctx) => (link ? linkPolicyControl(ctx, policyNumber, input) : unlinkPolicyControl(ctx, policyNumber, input)));
+  if (result.ok) revalidatePolicy(policyNumber);
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+// ───────────────────────────── Workflow definitions ─────────────────────────────
+
+export async function proposeWorkflowDefinitionAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => proposeWorkflowDefinition(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/admin/workflows");
+  redirect("/admin/workflows?proposed=1");
+}
+
+export async function decideWorkflowDefinitionAction(versionId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => decideWorkflowDefinition(ctx, versionId, input));
+  if (result.ok) revalidatePath("/admin/workflows");
   return result.ok ? { ok: true as const, data: undefined } : result;
 }

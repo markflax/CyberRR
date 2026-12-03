@@ -9,7 +9,7 @@ import type { EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects"
  * later approvals, notifications, search and My Work) can point at is a `RecordType`, and each type
  * has exactly one adapter supplied by the domain that owns the table.
  */
-export const RECORD_TYPES = ["RISK", "EXCEPTION", "ASSET", "BUSINESS_PROCESS", "CONTROL", "ASSESSMENT_CONTROL"] as const;
+export const RECORD_TYPES = ["RISK", "EXCEPTION", "ASSET", "BUSINESS_PROCESS", "CONTROL", "ASSESSMENT_CONTROL", "POLICY_DOCUMENT", "POLICY_VERSION"] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];
 
 export interface RecordRef {
@@ -60,6 +60,8 @@ export interface RecordWhere {
   BUSINESS_PROCESS: Prisma.BusinessProcessWhereInput;
   CONTROL: Prisma.ControlWhereInput;
   ASSESSMENT_CONTROL: Prisma.AssessmentControlWhereInput;
+  POLICY_DOCUMENT: Prisma.PolicyDocumentWhereInput;
+  POLICY_VERSION: Prisma.PolicyVersionWhereInput;
 }
 
 /**

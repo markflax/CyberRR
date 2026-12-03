@@ -2,17 +2,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ApprovalDecision } from "@/components/ApprovalDecision";
 import { Alert, AppetiteBadge, EmptyState, PageHeader, Panel, Prose, RatingBadge, StatusBadge } from "@/components/ui";
-import { fmtDateTime, label } from "@/lib/format";
+import { fmtDate, fmtDateTime, label } from "@/lib/format";
 import { getContext } from "@/server/auth/session";
+import { can } from "@/server/authz/authorize";
 import { listApprovals } from "@/server/domains/assessment/service";
 import { countMyExceptionApprovals } from "@/server/domains/exception/service";
+import { listMyPolicyApprovals } from "@/server/domains/policy/service";
 
 export const metadata: Metadata = { title: "Approvals" };
 
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const ctx = await getContext();
   const view = (await searchParams).view === "decided" ? "DECIDED" : "PENDING";
-  const [rows, exceptionSteps] = await Promise.all([listApprovals(ctx, view), countMyExceptionApprovals(ctx)]);
+  const [rows, exceptionSteps, policySteps] = await Promise.all([
+    can(ctx, "risk.view") ? listApprovals(ctx, view) : Promise.resolve([]),
+    countMyExceptionApprovals(ctx),
+    view === "PENDING" ? listMyPolicyApprovals(ctx) : Promise.resolve([]),
+  ]);
 
   return (
     <>
@@ -27,6 +33,32 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
             <Link className="underline" href="/exceptions/approvals">Review exception approvals</Link>
           </Alert>
         </div>
+      )}
+      {policySteps.length > 0 && (
+        <Panel title="Policy approvals" actions="Decide each step on the policy page, where its full text is shown" className="mb-3">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>{["Policy", "Version", "Step", "Submitted", "Due", ""].map((h, i) => <th key={h || i} scope="col" className="th">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {policySteps.map((s) => (
+                <tr key={s.stepId}>
+                  <td className="td">
+                    <Link className="link font-mono text-xs" href={`/policies/${s.policyNumber}?tab=versions`}>{s.policyNumber}</Link> {s.title}
+                  </td>
+                  <td className="td">{s.versionNumber}</td>
+                  <td className="td">{s.stage}: {s.step}</td>
+                  <td className="td whitespace-nowrap">{s.submittedBy}, {fmtDate(s.submittedAt)}</td>
+                  <td className="td whitespace-nowrap">
+                    {s.slaDueAt ? fmtDate(s.slaDueAt) : "No target"}
+                    {s.overdue && <span className="ml-1 font-semibold text-high">Overdue</span>}
+                  </td>
+                  <td className="td text-muted">{s.escalated ? `Escalated to you for follow-up${s.blocker ? `. ${s.blocker}` : ""}` : "Waiting for your decision"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
       )}
       <nav aria-label="Approval views" className="mb-3 flex gap-1">
         {(["PENDING", "DECIDED"] as const).map((v) => (

@@ -110,7 +110,7 @@ export default async function EvidenceLibraryPage({ searchParams }: { searchPara
         <FilterSelect name="evidenceType" labelText="Type" value={params.evidenceType} options={Object.values(EvidenceType).map((t) => [t, label(t)])} />
         <FilterSelect name="review" labelText="Review" value={params.review} options={LIBRARY_REVIEW_FILTERS.map((r) => [r, label(r)])} />
         <FilterSelect name="expiry" labelText="Expiry" value={params.expiry} options={LIBRARY_EXPIRY_FILTERS.map((x) => [x, x === "NO_EXPIRY" ? "No expiry recorded" : label(x)])} />
-        <FilterSelect name="subjectType" labelText="Supports" value={params.subjectType} options={[["CONTROL", "Controls"], ["ASSESSMENT_CONTROL", "Assessed controls"], ["EXCEPTION", "Exceptions"]]} />
+        <FilterSelect name="subjectType" labelText="Supports" value={params.subjectType} options={[["CONTROL", "Controls"], ["ASSESSMENT_CONTROL", "Assessed controls"], ["EXCEPTION", "Exceptions"], ["POLICY_VERSION", "Policy versions"]]} />
         <FilterSelect name="ownerId" labelText="Owner" value={params.ownerId} options={options.people.map((p) => [p.id, p.name])} />
         <FilterSelect name="status" labelText="Status" value={params.status} options={[["CURRENT", "Current"], ["SUPERSEDED", "Superseded"]]} />
       </FilterPanel>

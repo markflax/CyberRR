@@ -127,15 +127,22 @@ describe("creating a view", () => {
 });
 
 describe("registers that keep views", () => {
-  it("knows the risk, exception, inventory and evidence registers and where they are", () => {
-    expect(VIEW_MODULES).toEqual(["risks", "exceptions", "assets", "processes", "evidence"]);
+  it("knows the risk, exception, inventory, evidence and policy registers and where they are", () => {
+    expect(VIEW_MODULES).toEqual(["risks", "exceptions", "assets", "processes", "evidence", "policies"]);
     expect(viewPath("risks")).toBe("/risks");
     expect(viewPath("exceptions")).toBe("/exceptions/register");
     expect(viewPath("assets")).toBe("/inventory/assets");
     expect(viewPath("processes")).toBe("/inventory/processes");
     expect(viewPath("evidence")).toBe("/evidence");
+    expect(viewPath("policies")).toBe("/policies");
     expect(isViewModule("exceptions")).toBe(true);
     expect(isViewModule("controls")).toBe(false);
+  });
+
+  it("validates policy views with the library filters", () => {
+    expect(viewQuerySchemaFor("policies").parse({ state: "REVIEW_OVERDUE", documentType: "STANDARD", sort: "policyNumber", dir: "asc" })).toEqual({ state: "REVIEW_OVERDUE", documentType: "STANDARD" });
+    expect(viewQuerySchemaFor("policies").safeParse({ state: "RETIRED" }).success).toBe(false);
+    expect(viewQuerySchemaFor("policies").safeParse({ sort: "riskNumber" }).success).toBe(false);
   });
 
   it("validates inventory views with the inventory filters", () => {

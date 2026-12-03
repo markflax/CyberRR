@@ -3,6 +3,7 @@ import { recordAudit } from "@/server/audit/audit";
 import type { Db } from "@/server/db";
 import { DEFAULT_EXCEPTION_POLICY, DEFAULT_POLICY_NAME } from "@/server/domains/exception/policy";
 import { DEFAULT_EXCEPTION_CATEGORIES } from "@/server/domains/exception/taxonomy";
+import { createDefaultWorkflowDefinitions } from "@/server/platform/workflow/definitions";
 import { DEFAULT_BANDS, DEFAULT_IMPACT_LEVELS, DEFAULT_LIKELIHOOD_LEVELS } from "@/server/domains/scoring/engine";
 
 /** Initial risk taxonomy. Administrators can extend it; retired categories are kept for history. */
@@ -168,6 +169,7 @@ export async function bootstrapOrganization(db: Db, options: BootstrapOptions) {
         effectiveFrom: now,
       },
     });
+    await createDefaultWorkflowDefinitions(tx, organizationId, now);
 
     let administrator: { id: string; email: string; name: string } | null = null;
     if (options.administrator) {
