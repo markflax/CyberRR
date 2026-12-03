@@ -45,6 +45,8 @@ document explains the model; it does not repeat every column.
 | `20261216000100_statement_of_applicability` | Statement of Applicability (G13, ADR-034): `StatementOfApplicability`, `SoaEntry`, `SoaEntryRisk`, `SoaEntryEvidence`, `SoaPublication`; nullable `soaId` arcs on `RecordVersion` and `WorkflowInstance` (the subject checks replaced by ones naming three subjects); the checks, triggers, unique indexes and privilege restrictions listed below; the default `STATEMENT_OF_APPLICABILITY` approval definition for every existing organization. No existing row changes meaning. Rollback: `prisma/rollback/20261216000100_statement_of_applicability.sql` (drops the five tables, the statement workflow runs, record versions and definitions, the `soaId` columns, triggers and functions, and restores the G10 subject checks) |
 | `20261217000000_assessment_template_enums` | `AssessmentType`, `TemplateStatus`, `TemplateVersionStatus`, `QuestionType`, `QuestionRuleKind`, the `CounterKind` value `TEMPLATE` and the `WorkflowRecordType` value `TEMPLATE_VERSION` (G14). Enum only, separate for the same reason as above; not rolled back |
 | `20261217000100_assessment_templates` | assessment templates (G14, ADR-035): `AssessmentTemplate`, `TemplateVersion`, `TemplateSection`, `Question`, `QuestionRule`, `ScoringRule`, `FindingRule`, `QuestionControlMapping`, `QuestionLibraryItem`; nullable `templateVersionId` arcs on `RecordVersion` and `WorkflowInstance` (the subject checks replaced by ones naming four subjects); the default template publication definition for every organization; the checks, triggers, unique indexes and privilege restrictions listed below. No existing row changes. Rollback: `prisma/rollback/20261217000100_assessment_templates.sql` |
+| `20261218000000_assessment_enums` | `AssessmentRecordStatus`, `AssessmentAssignmentStatus`, `AssessmentEvidenceRequestStatus`, the `CounterKind` value `ASSESSMENT`, the `WorkflowRecordType` value `ASSESSMENT` and the `EvidenceSubjectType` value `ASSESSMENT` (G15). Enum only, separate for the same reason as the earlier enum migrations; kept on rollback |
+| `20261218000100_assessments` | assessments (G15, ADR-036): `Assessment`, `AssessmentReviewer`, `AssessmentAsset`, `AssessmentProcess`, `AssessmentFramework`, `AssessmentAssignment`, `AssessmentResponse`, `AssessmentEvidenceRequest`; nullable `assessmentId` arcs on `RecordVersion`, `WorkflowInstance`, `Comment` and `EvidenceLink` (the subject checks replaced by ones naming five subjects); a generated `searchVector` with a GIN index; the default assessment review and approval definition for every organization; the checks, triggers, unique indexes and privilege restrictions listed below. No existing row changes. Rollback: `prisma/rollback/20261218000100_assessments.sql` |
 
 ## Entities
 
@@ -66,7 +68,7 @@ Organization ─┬─ LegalEntity
               │              └─ FileScanResult
               ├─ Evidence ─┬─ EvidenceVersion ── StoredFile
               │            ├─ EvidenceReview (of one version)
-              │            └─ EvidenceLink ── Exception | Control | AssessmentControl | PolicyVersion
+              │            └─ EvidenceLink ── Exception | Control | AssessmentControl | PolicyVersion | Assessment
               ├─ WorkflowDefinitionVersion (per record type; one active, one pending)
               ├─ PolicyDocument ─┬─ PolicyVersion ─┬─ PolicyVersionBusinessUnit · PolicyVersionRegion
               │                  │                 └─ RecordVersion ── WorkflowInstance ── ApprovalStep ── ApprovalDecision
@@ -75,7 +77,7 @@ Organization ─┬─ LegalEntity
               ├─ PolicyAcknowledgementCampaign (of a published PolicyVersion) ── PolicyAcknowledgement ── User
               ├─ Job (global) ── JobRun ── Notification ── NotificationDelivery
               ├─ UserNotificationPreference
-              ├─ Comment (exclusive-arc subject: Risk, Exception, Asset or BusinessProcess)
+              ├─ Comment (exclusive-arc subject: Risk, Exception, Asset, BusinessProcess or Assessment)
               ├─ Asset (owners, business unit, legal entity, region, provenance)
               ├─ BusinessProcess ── ProcessAsset ── Asset
               ├─ ExceptionCategory (tree) · ExceptionPolicyVersion
@@ -92,6 +94,10 @@ Organization ─┬─ LegalEntity
               │        ├─ RiskControl ── Control
               │        ├─ RiskAsset ── Asset · RiskProcess ── BusinessProcess
               │        └─ RiskTreatment ── TreatmentDueDateChange
+              ├─ Assessment (of a TemplateVersion and ScoringModelVersion) ─┬─ AssessmentReviewer · AssessmentAsset · AssessmentProcess · AssessmentFramework
+              │                                                              ├─ AssessmentAssignment (section or question; delegated from another)
+              │                                                              ├─ AssessmentResponse · AssessmentEvidenceRequest
+              │                                                              └─ RecordVersion ── WorkflowInstance (review and approval)
               └─ AuditEvent
 ```
 
@@ -144,6 +150,11 @@ Organization ─┬─ LegalEntity
 | `QuestionRule`, `ScoringRule` | a question's conditions (when it is asked, when it is required; JSON condition trees) and its scoring configuration |
 | `FindingRule`, `QuestionControlMapping` | finding rules (F1…) on a question's answers with severity, title and recommendation; controls of the organization a question asks about |
 | `QuestionLibraryItem` | a reusable question with options and scoring, copied into templates; retired with who, when and why |
+| `Assessment` | an assessment (`ASM-YYYY-NNNN`, not a `RiskAssessment`): title, type, template version and scoring model version fixed at set-up, scope, business unit, legal entity, region, data classification, crown jewel, owner, lead assessor, creator, dates (start, due, reassessment), assumptions, executive summary, status; launch, submission, approval (record version, hash, approver, time, score and rule), remediation, closure and cancellation fields; the assessment it reassesses; `rowVersion`, `searchVector` |
+| `AssessmentReviewer`, `AssessmentAsset`, `AssessmentProcess`, `AssessmentFramework` | the named reviewers, assessed assets and processes, and applicable frameworks of an assessment |
+| `AssessmentAssignment` | a section or question assigned to one person: active, delegated or revoked, with who assigned, ended and why, and the assignment it was delegated from |
+| `AssessmentResponse` | one answer per question (JSON value, null when cleared), note, who saved it and when, `rowVersion` |
+| `AssessmentEvidenceRequest` | what evidence is needed, for which question, due when, raised by whom and when (with the submission a reviewer was reading, for "request more evidence"), and how it ended: provided with a response and optional evidence, or cancelled with a reason |
 | `RiskControl` | current link between a risk and a control |
 | `AssessmentControl` | the control as assessed in a specific assessment: design and operating effectiveness, evidence reference and optionally the library evidence item relied on (`evidenceId`); saved in place, so its id is stable while the assessment is a draft |
 | `RiskTreatment` | treatment action, owner, original and current due date, status, who reported completion (summary, evidence reference), who validated it, cancellation reason, `rowVersion` |
@@ -233,6 +244,11 @@ Assessment templates add `AssessmentType` (twenty assessment types and other), `
 (active, archived), `TemplateVersionStatus` (draft, in review, published, superseded),
 `QuestionType` (nine question types), `QuestionRuleKind` (show when, require when), the
 `CounterKind` value `TEMPLATE` and the `WorkflowRecordType` value `TEMPLATE_VERSION`.
+Assessments add `AssessmentRecordStatus` (draft, assigned, in progress, submitted, under review,
+approved, remediation required, closed, cancelled; reassessment due is derived, not stored),
+`AssessmentAssignmentStatus` (active, delegated, revoked), `AssessmentEvidenceRequestStatus`
+(open, provided, cancelled) and the value `ASSESSMENT` of `CounterKind`, `WorkflowRecordType` and
+`EvidenceSubjectType`.
 
 `AcceptanceStatus` and `MonitoringStatus` are set on approval (an Accept strategy marks the risk
 as requiring formal acceptance) but have no workflow of their own yet; formal acceptance
@@ -364,6 +380,13 @@ records arrive in Phase 2.
 | A library question is created in use by a person of its organization, keeps its organization and creator, and never changes once retired | trigger `question_library_item_integrity` |
 | Templates, versions and library questions cannot be deleted or truncated by the runtime role, and template content cannot be truncated | privileges revoked from `crip_app`; checked at start-up |
 | Statements, entries and their links cannot be deleted or truncated by the runtime role | privileges revoked from `crip_app`; checked at start-up (`NO_DELETE_TABLES`) |
+| An assessment is created as a draft on a published template version and scoring model version of its organization, keeps its organization, number, versions, type, origin and creator, moves only along the lifecycle, changes scope, people and dates only before submission, records launch, approval and outcome consistently, and once approved keeps its approved record version, hash and score | checks `Assessment_text_valid`, `Assessment_launch_valid`, `Assessment_approval_valid`, `Assessment_outcome_valid`, trigger `assessment_integrity` |
+| Reviewers, assets, processes and frameworks are of the assessment's organization and change only before submission; a reviewer is never the lead assessor | triggers `assessment_reviewer_link`, `assessment_asset_link`, `assessment_process_link`, `assessment_framework_link` |
+| An assignment is of a section or question of the assessment's template version, to a person of its organization, made before submission, and ends once; one active assignment per section and per question | check `AssessmentAssignment_valid`, partial unique indexes `AssessmentAssignment_one_active_per_section`, `AssessmentAssignment_one_active_per_question`, trigger `assessment_assignment_integrity` |
+| An answer is of a question of the template version, saved only while the assessment is assigned or in progress, keeps its question and moves one row version per save | check `AssessmentResponse_valid`, unique index `AssessmentResponse_assessmentId_questionKey_key`, trigger `assessment_response_integrity` |
+| An evidence request is on a question of the template version, raised while the assessment is open or in review, and ends once, provided only while the assessment is open again | check `AssessmentEvidenceRequest_valid`, trigger `assessment_evidence_request_integrity` |
+| An assessment has at most one run in progress and one reassessment that is not cancelled; its run is for the assessment its record version snapshots | partial unique indexes `WorkflowInstance_one_in_progress_per_assessment`, `Assessment_one_reassessment`, trigger `workflow_instance_assessment`, checks `RecordVersion_subject_matches_type`, `WorkflowInstance_subject_matches_type` |
+| Assessments, assignments, answers and evidence requests cannot be deleted or truncated by the runtime role; the reviewer, asset, process and framework links cannot be truncated | privileges revoked from `crip_app`; checked at start-up |
 | Band ranges valid; tolerance not below appetite; levels positive; counters non-negative | check constraints |
 
 Limitation: the table owner or a superuser can disable triggers. Audit history is

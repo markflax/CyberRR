@@ -41,6 +41,7 @@ own search box and filters.
 | Evidence document | Evidence number, title | Description, source system |
 | Asset | Asset number, name | Description |
 | Business process | Process number, name | Description |
+| Assessment (since G15) | Assessment number, title | Scope, executive summary |
 
 Each word typed must appear in the record, as a whole word or the start of one (`ransom` finds
 "ransomware"). Case does not matter. Punctuation separates words, so `CYB-2026-0001`, `cyb 2026
@@ -49,7 +50,7 @@ comes first. Words are not reduced to a stem (`backups` does not find "backup") 
 ignored as too common.
 
 Policy text, evidence version labels, risk assessments, controls as assessed in a risk, policy
-versions and other attached records are not searched.
+versions, assessment answers and other attached records are not searched.
 
 ## Who sees what
 
@@ -64,6 +65,7 @@ returns only records its own register would show them:
 | Control | `control.view` (since G9; held by the same roles as `risk.view`) | Controls are internal to the organization |
 | Evidence document | `evidence.view` | The evidence library's rule: documents the person added or owns, or ones linked to a record they can see and cleared for their classification |
 | Asset, business process | `inventory.view` | Scope and classification clearance, or being named on the record |
+| Assessment | `assessment.view` (since G15; held by the same roles as `risk.view`) | Scope and classification clearance, or being named on the assessment (owner, lead assessor, creator, reviewer, anyone ever assigned) |
 
 A result row shows only the identifier, the title and the classification, which the register
 shows as well. Records in other organizations are never searched. Results never include a record
@@ -96,4 +98,5 @@ generated `searchVector` column and a GIN index `<Table>_searchVector_idx` on `R
 `Exception`, `Control`, `PolicyDocument`, `Evidence`, `Asset` and `BusinessProcess`. Existing
 records are indexed when it runs; no reseed is needed. The rollback script
 `prisma/rollback/20261211000000_search_vectors.sql` drops them and keeps every record; global
-search then fails until the migration is applied again.
+search then fails until the migration is applied again. Migration `20261218000100_assessments`
+(G15) adds the same column and index to `Assessment`; its rollback drops them with the table.

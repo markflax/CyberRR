@@ -586,8 +586,8 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 
 ## Assessment templates and builder (G14)
 
-- **Templates do not run assessments yet.** Nothing can be answered against a published version
-  until G15; the preview answers questions in the browser and stores nothing.
+- The preview answers questions in the browser and stores nothing; answers are stored only in
+  assessments (G15, below).
 - Finding rules are authored and previewed only. No finding, risk or remediation is created from
   them until G16.
 - The template score (`weighted-average-v1`) is a questionnaire score from 0 to 100, not a risk
@@ -601,8 +601,8 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
   no saved views, register filters, register export, comments or global search, and are not in the
   shared related-records panels.
 - Archiving is permanent; an archived template can only be cloned.
-- File attachment and evidence requirement questions record nothing in G14: the preview treats
-  them as provided. Uploading against them arrives with assessments (G15).
+- File attachment and evidence requirement questions record nothing in the preview, which treats
+  them as provided. Assessments answer them with linked documents (G15).
 - Authors excluded from approval are read from the audit history. A change made outside the
   application, by the migration role, would not be counted.
 - Reordering uses Up and Down buttons; there is no drag and drop.
@@ -610,7 +610,37 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
   templates that already use it.
 - No reminders leave the machine: publication steps are reminded in the application only, and
   `NOTIFY_EMAIL_ENABLED` and `NOTIFY_TEAMS_ENABLED` stay off.
-- The Automated Risk Assessments group shows eight disabled tabs (Overview, All Assessments,
-  Assessment Campaigns, Quantitative Analysis, Scheduled Assessments, Assessment Findings,
-  Assessment History, Configuration) until their phases.
+- The Automated Risk Assessments group shows six disabled tabs (Overview, Assessment Campaigns,
+  Quantitative Analysis, Scheduled Assessments, Assessment Findings, Configuration) until their
+  phases; All Assessments and Assessment History are enabled since G15.
 - The demo templates appear only after the demo organization is removed and re-seeded.
+
+## Assessment records, responses and workflow (G15)
+
+- **Assessments do not raise findings or risks yet.** Each submission lists the findings its
+  answers would raise under the template's finding rules, but nothing is created until G16, and
+  assessments are not linked to risks or the risk scoring model until G17.
+- The score is the template's weighted average from 0 to 100, not a risk rating. A missing score
+  is shown as "Not scored".
+- An assessment has one business owner. Several owners, owner groups and assignment to a role or
+  group are not supported; assignments name one person each.
+- Reassessment Due is shown from the reassessment date of a closed assessment; it is not a stored
+  status, and nothing starts a reassessment automatically (campaigns and schedules are G18).
+- Reassessment copies the set-up, not the answers. Answers of the previous assessment are read on
+  its own submissions.
+- Evidence can be linked or unlinked only while the assessment is Draft, Assigned or In progress;
+  after submission its documents stay as submitted until the assessment is returned.
+- Autosave saves one answer at a time about 0.7 seconds after it changes. A stale save is refused
+  and the questionnaire asks for a reload; there is no merge of concurrent edits, and the page
+  does not show other people's saves until it is reloaded.
+- Authors excluded from review and approval are read from the audit history. A change made
+  outside the application, by the migration role, would not be counted.
+- Submission is refused when a review or approval step would have no eligible person left after
+  segregation of duties; the organization must add someone with the role first.
+- Answers cannot be imported, exported or bulk-edited, and there is no offline questionnaire. The
+  register export lists assessments, not answers.
+- Reviewer comments are general comments on the assessment, not comments on a single answer.
+- Questions to answer and evidence requests are listed in My Work but have no reminder yet; review
+  and approval steps have in-app reminders only. No reminders leave the machine:
+  `NOTIFY_EMAIL_ENABLED` and `NOTIFY_TEAMS_ENABLED` stay off.
+- The demo assessments appear only after the demo organization is removed and re-seeded.

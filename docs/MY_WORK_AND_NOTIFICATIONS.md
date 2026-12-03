@@ -14,7 +14,7 @@ whether or not the scheduler has run.
 | Panel | Shows | Shown to |
 | --- | --- | --- |
 | Notifications | The five newest unread notifications and the unread count | Everyone |
-| My approvals | Risk assessments waiting for my decision and submitted by me; exception approval steps I may decide, with their SLA target; policy approval steps I may decide, including steps escalated to my role and steps I may decide under a delegation; control mapping steps (G10), Statement of Applicability steps (G13) and assessment template publication steps (G14) I may decide, never for a statement I submitted or edited since its last publication or a template version I submitted or edited | Everyone; the risk sections with `risk.view` |
+| My approvals | Risk assessments waiting for my decision and submitted by me; exception approval steps I may decide, with their SLA target; policy approval steps I may decide, including steps escalated to my role and steps I may decide under a delegation; control mapping steps (G10), Statement of Applicability steps (G13), assessment template publication steps (G14) and assessment review and approval steps (G15) I may decide, never for a statement I submitted or edited since its last publication, a template version I submitted or edited, or an assessment I submitted, answered or own | Everyone; the risk sections with `risk.view` |
 | Policy acknowledgements | Versions in force I have been asked to acknowledge, with the due date | `policy.view` |
 | My risks, My assessments, My treatments | As before G6 (ADR-017) | `risk.view` |
 | My exception deadlines | Exceptions I requested, own or assessed that expire within the exception policy's window, expired in the last 30 days, or have a review due within 14 days or overdue | `exception.view` |
@@ -24,8 +24,9 @@ whether or not the scheduler has run.
 | My remediation actions | Remediation actions I own that are not finished (overdue first, then by due date), and actions reported complete that I may validate (never one I own or reported) | `finding.view` |
 | My findings | Open findings I own, with the number past their target date | `finding.view` |
 | My control tests | My draft tests, and tests awaiting a review I may give (never my own or of a control I operate), oldest submission first (G12) | `control.test` or `control.reviewTest` |
+| Assessments to answer or review | Assessments assigned or in progress where I am the lead assessor or hold an assignment, with how many of my questions are unanswered; open evidence requests I must provide (all of them for the lead assessor); and assessments in review I am named to review (G15) | `assessment.view` |
 
-Evidence requests and questionnaires join My Work when those modules are built. No reminders are
+Assessment questions and evidence requests are listed in My Work without a reminder (G15, ADR-036). No reminders are
 sent for remediation actions, findings or control tests yet (G11, ADR-032; G12, ADR-033); tests
 due by plan are shown on the control testing overview. Statement of Applicability entry review
 dates have no reminder yet (G13, ADR-034).
@@ -44,8 +45,8 @@ identifier and date, for example `Approval waiting: POL-2026-0003 v2` with the t
 
 | Rule | When |
 | --- | --- |
-| Approvals waiting for my decision | A risk assessment approval, exception step, policy step, control mapping step, Statement of Applicability step or template publication step I may decide is pending (a step escalated past its SLA is reported as overdue instead) |
-| Approvals past their target date | An exception or policy step I may decide, or a policy step escalated to my role, is past its SLA |
+| Approvals waiting for my decision | A risk assessment approval, exception step, policy step, control mapping step, Statement of Applicability step, template publication step or assessment review or approval step I may decide is pending (a step escalated past its SLA is reported as overdue instead) |
+| Approvals past their target date | An exception, policy or assessment step I may decide, or a policy step escalated to my role, is past its SLA |
 | My exceptions expiring | As in My Work, within the exception policy's window |
 | My exceptions expired | As in My Work, in the last 30 days |
 | Exception reviews due | A periodic review is due within 14 days or overdue |

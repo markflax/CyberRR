@@ -1871,3 +1871,126 @@ finding rules, branching to sections, per-question guidance by role, translation
 export of templates, and saved views for templates. No notifications leave the machine
 (`NOTIFY_EMAIL_ENABLED` and `NOTIFY_TEAMS_ENABLED` stay off) and the server action body limit stays
 at 2 MB.
+
+## ADR-036: Assessment records, responses and workflow (platform phase G15)
+
+**Status:** accepted. Implements G15 of the platform plan (sections 4.1 and G15). Details in
+[ASSESSMENTS.md](ASSESSMENTS.md).
+
+**Context.** G14 publishes questionnaires. G15 runs them: an assessment of a scope, answered by
+named people against one published template version, reviewed and approved through the workflow
+engine, and kept so that what was approved can be read again exactly as submitted. The existing
+`RiskAssessment` (the inherent, residual and target scoring of one risk) is a different record and
+is unchanged; the new model is `Assessment` with `ASM-` numbers.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261218000000_assessment_enums` adds `AssessmentRecordStatus`,
+   `AssessmentAssignmentStatus`, `AssessmentEvidenceRequestStatus`, the `ASSESSMENT` identifier
+   counter, the `ASSESSMENT` workflow record type and the `ASSESSMENT` evidence subject (kept on
+   rollback, like earlier enum migrations). `20261218000100_assessments` adds `Assessment`,
+   `AssessmentReviewer`, `AssessmentAsset`, `AssessmentProcess`, `AssessmentFramework`,
+   `AssessmentAssignment`, `AssessmentResponse` and `AssessmentEvidenceRequest`; a nullable
+   `assessmentId` on record versions, workflow runs, comments and evidence links with a fifth arc
+   on their subject checks; a generated `searchVector` with a GIN index; checks, triggers, partial
+   unique indexes and revoked privileges; and the default assessment definition for every existing
+   organization. No existing row changes meaning. The rollback drops all of it and restores the G14
+   subject checks.
+2. **Every field of the specification, with three narrowings.** Scope, business unit, legal entity,
+   region, owner, lead assessor, reviewers, assets, processes, data classification, crown jewel,
+   regulatory applicability (frameworks recorded as applicable in G10), methodology (template
+   version and scoring model version, both fixed at set-up), start, due and reassessment dates,
+   assumptions and executive summary. The plan's "owners" is one business owner, as on risks; the
+   data classification is also the confidentiality of the record, so there is one field, not two;
+   the person who sets up an assessment is recorded as its creator.
+3. **Lifecycle as a table, enforced twice.** Draft → Assigned (launch) → In progress (first saved
+   answer) → Submitted → Under review → Approved → Remediation required or Closed. A return, a
+   request for more evidence or a withdrawal takes a submitted assessment back to In progress.
+   Cancelled is added for an assessment that will not be completed; it needs a reason and is kept.
+   Reassessment due is not stored: it is shown for a closed assessment whose reassessment date has
+   come, so it cannot fall out of step with the date. The table lives in
+   `src/lib/assessment-records.ts`; a trigger allows the same moves, and a unit test parses the
+   migration's transitions and compares them with the table.
+4. **Assignments by section or question, with delegation.** A question assignment wins over its
+   section's; anything unassigned falls to the lead assessor. Only that person saves the answer:
+   holding `assessment.respond` is not enough. An assignee may delegate their own assignment and the
+   lead assessor or a manager may delegate or revoke any; the old assignment is kept as delegated or
+   revoked and the new one records where it came from. One active assignment per section and per
+   question (partial unique indexes). Named reviewers are never assignees.
+5. **Autosaved answers with a row version each.** The questionnaire saves one answer about 0.7
+   seconds after it changes, naming the answer's row version; a stale save is refused, the
+   questionnaire stops saving that question and asks for a reload. Clearing an answer stores null;
+   answers are never deleted. Answers can be saved only while the assessment is Assigned or In
+   progress (service and trigger). A save does not re-render the page; the submission panel shows
+   the shared rules over the answers in the browser.
+6. **Shared submission rules.** One pure function lists what stops submission: required questions
+   unanswered, answers the template does not accept, attachments no longer linked, open evidence
+   requests, and the fields the active definition requires on submission (by default the executive
+   summary). The questionnaire shows it and the server refuses submission with the same issues.
+7. **Evidence through the evidence library.** Documents are added or linked on the Evidence tab
+   (evidence subject `ASSESSMENT`, roles "Evidence for an answer", "Requested evidence" and
+   "Supporting document") while the assessment is Draft, Assigned or In progress; after submission
+   it keeps the documents it was submitted with. Attachment and evidence questions are answered by
+   choosing linked documents. Evidence requests are made by the lead assessor or a manager while
+   the assessment is open, or by a reviewer with "request more evidence"; the person who answers the
+   request's question (or the lead assessor) marks it provided, optionally naming a linked document.
+8. **Review and approval through the engine.** Submission snapshots the assessment (set-up,
+   template and scoring model versions, every question with whether it was asked, its answer,
+   option labels, note, answerer and score, the evaluation with its inputs and rule, the potential
+   findings, documents and requests) into a record version with its SHA-256 and starts a run on the
+   active definition. The default definition is a review by a cyber risk manager or compliance
+   manager, then approval by a risk approver or the CISO, or by the CISO alone when a crown jewel
+   is in scope. The submitter, every author (lead assessor, assignees, and everyone who saved an
+   answer or provided requested evidence, read from the audit history) and the owner are excluded
+   from every step; submission is refused when a step would have no one left to decide it. Every
+   decision names the record version and hash it was shown. A submitted assessment moves to Under
+   review when an eligible reviewer starts the review or records the first decision.
+9. **"Request more evidence" is a return with requests.** The reviewer returns the run with a
+   rationale and one to ten requests; the assessment goes back to In progress and cannot be
+   resubmitted until every request is provided or cancelled. Reviewer comments use the shared
+   comments (History and comments tab) from anyone who may answer, review or manage the assessment.
+10. **Approval binds the version and its score.** Final approval stores the approved record
+    version, its hash, the approver and time, and the score and rule read from that record version.
+    They never change afterwards (trigger and check): a later template version, scoring change or
+    edit does not recalculate an approved assessment. A null score stays null and is shown as "Not
+    scored". The score is the template's `weighted-average-v1` score, not a risk rating; linking
+    assessments to the risk scoring model is G17.
+11. **Template content is read from its approval.** An assessment reads its questions, conditions
+    and scoring from the record version its template version was published as, not from the live
+    rows, so it is answered against exactly what was approved.
+12. **Reassessment.** A closed assessment is reassessed once at a time (partial unique index on the
+    predecessor, cancelled successors excepted): a new draft copying the scope, people, inventory
+    and still-applicable frameworks onto the template's current published version and the active
+    scoring model version. Answers are not copied.
+13. **Five permissions (84).** `assessment.view` (every role that holds `risk.view`),
+    `assessment.manage` (CISO, cyber risk manager and compliance manager for any assessment; the
+    risk assessor for assessments they are named on), `assessment.respond` (party-scoped, for the
+    roles that answer: the managers above, the risk assessor, security analyst, business risk owner,
+    control owner, treatment owner, legal and finance reviewers, control tester, vendor manager,
+    procurement and privacy officer), `assessment.approve` (CISO, cyber risk manager, compliance
+    manager, risk approver) and `assessment.export` (CISO, cyber risk manager, compliance manager,
+    internal auditor). External roles get none. Visibility follows the risk rule: named parties
+    (owner, lead assessor, creator, reviewers, anyone ever assigned) always, others by clearance and
+    scope.
+14. **Registers and navigation.** All Assessments (presets Open, Mine, Submitted, Under review, Past
+    due date and Reassessment due; filters; column chooser; saved views; audited CSV export), the
+    Control Assessments preset of it under Policy and Control Mapping (control effectiveness
+    assessments), and Assessment History (every submission with how its run ended). All Assessments,
+    Assessment History and Control Assessments are enabled; the group's parent opens All
+    Assessments. An assessment has Overview, Questionnaire, Assignments, Evidence, Review and
+    approval, Submissions and History and comments tabs, and each submission has a read-only page.
+    Assessments are in global search, the record registry, the Approvals page, My Work (questions to
+    answer, evidence requests, review steps) and in-app reminders.
+
+**Alternatives not taken.** Storing answers on the record version only (autosave would then rewrite
+a snapshot). A status for Reassessment due (it would need a job to set it and could disagree with
+the date). Letting anyone with the respond permission answer any question. Making "request more
+evidence" a separate run outcome (it is a return in every respect the engine needs). Recomputing an
+approved score from the current template or scoring model. Copying answers into a reassessment.
+
+**Consequence.** Assessments can be set up, assigned, answered, evidenced, reviewed, approved,
+closed and reassessed, and every approved assessment can be read exactly as approved. Not built:
+creating findings from answers (G16; submissions list the findings the answers would raise),
+linking assessments to risks and the risk scoring model (G17), campaigns and schedules, assignment
+by role or group, notifications by email or Teams (`NOTIFY_EMAIL_ENABLED` and
+`NOTIFY_TEAMS_ENABLED` stay off), and import of answers. The server action body limit stays at 2 MB.

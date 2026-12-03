@@ -216,6 +216,9 @@ the mapping, where you decide it on the **Approval** tab.
 Statement of Applicability steps waiting for you are listed under **Statement of Applicability
 approvals**. Each links to the statement's **Approval** tab.
 
+Assessment review and approval steps waiting for you are listed under **Assessment reviews and
+approvals**. Each links to the assessment's **Review and approval** tab.
+
 ## Risk detail
 
 Tabs: Overview, Assessment, Controls, Treatment, Approvals, Assets and Processes, Exceptions and
@@ -635,8 +638,8 @@ certification.**
 
 ## Assessment templates
 
-**Automated Risk Assessments → Assessment Templates** lists the questionnaires assessments will
-use (assessments themselves arrive in a later phase). Details are in
+**Automated Risk Assessments → Assessment Templates** lists the questionnaires assessments use.
+Details are in
 [ASSESSMENT_TEMPLATES.md](ASSESSMENT_TEMPLATES.md).
 
 - **Start a template.** People who manage templates (CISO, Cyber Risk Manager, Compliance
@@ -660,6 +663,38 @@ use (assessments themselves arrive in a later phase). Details are in
 - **Archive.** Archiving is permanent; an archived template can still be read and cloned.
 - **Question library.** Reusable questions, copied into templates. Changing or retiring a library
   question does not change templates that already use it.
+
+## Assessments
+
+**Automated Risk Assessments → All Assessments** lists the assessments you can see, with presets
+for open ones, your own, those submitted or under review, those past their due date and those due
+for reassessment. **Assessment History** lists every submission and how it ended, and **Policy and
+Control Mapping → Control Assessments** shows the control effectiveness assessments. Details are in
+[ASSESSMENTS.md](ASSESSMENTS.md).
+
+- **Set up.** People who manage assessments choose **New assessment**, pick a published template,
+  and describe the scope, owner, lead assessor and reviewers, and optionally the business unit,
+  legal entity, region, assets, processes, frameworks and dates. The template version and the
+  scoring model version are fixed from then on.
+- **Assign and launch.** On **Assignments**, give a section or a single question to someone; what
+  is not assigned is answered by the lead assessor. **Launch** opens it for answers. Anyone
+  assigned can hand their part on with **Delegate**.
+- **Answer.** **Questionnaire** shows the questions that fall to you. Answers save themselves a
+  moment after you change them ("Saved"). If someone else saved the same answer first, reload the
+  page. Attachment questions take documents linked on the **Evidence** tab.
+- **Evidence requests.** The lead assessor, a manager or a reviewer can ask for evidence on a
+  question; the person who answers it responds and marks it provided. My Work lists the ones
+  waiting for you.
+- **Submit.** The lead assessor writes the executive summary and submits when the checklist says
+  "Nothing stops submission." Answers, people and evidence are then frozen; withdraw it to
+  change them.
+- **Review and approve.** Reviewers decide on **Review and approval**: approve, return with a
+  reason, or **Request more evidence**, which sends it back with the requests. Nobody decides an
+  assessment they answered, submitted or own. When the last step approves, the assessment and its
+  score are kept as they were submitted; **Submissions** shows every submission read-only.
+- **Afterwards.** Record that remediation is required, close it with a reassessment date, and
+  **Start reassessment** when it is due. The score is the template's questionnaire score, not a
+  risk rating; "Not scored" means nothing scored was answered.
 
 ## Position Snapshots
 
@@ -705,8 +740,9 @@ treatment outside an assessment, formal risk acceptance with expiry outside exce
 reports. For evidence: removing a link, and a report of stored files no document uses. For policies: retiring a document and bulk approval. Delegation of risk and exception approvals. For exceptions: reports. For findings: findings generated automatically by
 assessments, dismissing a finding, comments, global search, and remediation reminders. For the Statement of
 Applicability: frameworks other than ISO/IEC 27001, carrying decisions to a new framework version,
-and review-date reminders. For assessment templates: answering assessments, applying finding
-rules, conditions on whole sections, and importing or exporting templates. See
+and review-date reminders. For assessment templates: applying finding rules, conditions on
+whole sections, and importing or exporting templates. For assessments: findings and risks from
+answers, campaigns and schedules, assignment to a group, and importing or exporting answers. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## Control testing

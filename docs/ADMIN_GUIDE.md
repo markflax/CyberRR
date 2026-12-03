@@ -94,6 +94,20 @@ creates, clones, builds, submits and archives templates and keeps the question l
 they submitted or edited. Seeing or changing a question's control mappings also needs
 `control.view`. See [ASSESSMENT_TEMPLATES.md](ASSESSMENT_TEMPLATES.md).
 
+Assessments (ADR-036): every role that holds `risk.view` holds `assessment.view`, and then sees
+the assessments its clearance and scope allow, plus those it is named on. `assessment.manage`
+sets assessments up, assigns, launches, closes, cancels and reassesses them: any assessment for
+the CISO, Cyber Risk Manager and Compliance Manager, only those they are named on for the Risk
+Assessor. `assessment.respond` is always limited to the questions assigned to the person (or, for
+the lead assessor, the unassigned ones); it is held by the roles that answer questionnaires,
+including the Legal and Finance Reviewers. `assessment.approve` (CISO, Cyber Risk Manager,
+Compliance Manager, Risk Approver) decides review and approval steps; nobody decides an
+assessment they submitted, answered or own. `assessment.export` (CISO, Cyber Risk Manager,
+Compliance Manager, Internal Auditor) exports the register. The default review and approval
+definition (a cyber risk manager or compliance manager reviews; a risk approver or the CISO
+approves, the CISO alone when a crown jewel is in scope) can be changed on
+`/admin/workflows` like the others. See [ASSESSMENTS.md](ASSESSMENTS.md).
+
 In the interface System Administrator is shown as "Platform administrator" and Security Analyst as "Risk analyst". The role keys, and so audit history, are unchanged.
 
 ### Access scope

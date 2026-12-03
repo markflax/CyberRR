@@ -282,6 +282,25 @@ route, with the same permission check; it is audited as `soa.printed`.
 Findings, links, proposed risks and remediation changes are made through the application's pages
 and server actions only; there is no API for them.
 
+## Assessments
+
+See [ASSESSMENTS.md](ASSESSMENTS.md).
+
+- `GET /api/v1/assessments/export`: CSV of the filtered All Assessments register (query
+  parameters `q`, `status`, `open`, `reassessmentDue`, `type`, `ownerId`, `mine`, `overdue`,
+  `businessUnitId`, as on the register), named `assessment-register-YYYY-MM-DD.csv`. Columns:
+  assessment ID, title, status, type, template and template version, scoring model version,
+  classification, crown jewel, owner, lead assessor, business unit, start and due dates, approval
+  date, approved score (blank when not scored, never zero), score rule, reassessment date and
+  scope. Answers are not exported. Rows are the assessments the caller may see. Cells are built
+  with `toCsv`, which neutralises formula injection; the response starts with a UTF-8 byte order
+  mark and is sent with `Cache-Control: no-store`. Requires `assessment.view` and
+  `assessment.export` (403 otherwise); invalid filters are a 422. Audited as
+  `assessment.exported` (record type `AssessmentRegister`) with the filters and row count.
+
+Set-up, assignments, answers, evidence requests, submissions and decisions are made through the
+application's pages and server actions only.
+
 ## POST /api/v1/search
 
 Global search across the record types the caller may see (G7, ADR-028; see
