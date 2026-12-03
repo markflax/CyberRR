@@ -1970,7 +1970,8 @@ function withValidity<T extends ListRow>(row: T, today: Date) {
 }
 export type ExceptionListRow = ReturnType<typeof withValidity<ListRow>>;
 
-function scopeWhere(ctx: RequestContext, f: ExceptionFilters, today: Date): Prisma.ExceptionWhereInput {
+/** Visibility plus register filters: the single query definition behind the register, exports, the API and the overview's figures. */
+export function exceptionScopeWhere(ctx: RequestContext, f: ExceptionFilters, today: Date): Prisma.ExceptionWhereInput {
   const and: Prisma.ExceptionWhereInput[] = [exceptionVisibilityWhere(ctx), exceptionFilterWhere(f, today)];
   if (f.mine) and.push(mineWhere(ctx.userId));
   return { AND: and };
@@ -1990,7 +1991,7 @@ export async function listExceptions(ctx: RequestContext, rawQuery: unknown, now
   requirePermission(ctx, "exception.view");
   const query = parse(exceptionListQuerySchema, rawQuery);
   const today = todayUtc(now);
-  const where = scopeWhere(ctx, query, today);
+  const where = exceptionScopeWhere(ctx, query, today);
   const db = getDb();
   const [total, rows] = await Promise.all([
     db.exception.count({ where }),
@@ -2005,7 +2006,7 @@ export async function exportExceptions(ctx: RequestContext, rawFilters: unknown,
   const today = todayUtc(now);
   const db = getDb();
   const rows = await db.exception.findMany({
-    where: scopeWhere(ctx, filters, today),
+    where: exceptionScopeWhere(ctx, filters, today),
     select: { ...LIST_SELECT, requestedEffectiveDate: true, originalExpirationDate: true, renewalCount: true },
     orderBy: { exceptionNumber: "asc" },
     take: limit,

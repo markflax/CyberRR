@@ -89,7 +89,40 @@ export function exceptionFilterWhere(f: ExceptionFilters, today: Date): Prisma.E
   if (f.reviewOverdue) and.push(reviewOverdueWhere(today));
   if (f.overdue) and.push({ OR: [effectiveStatusWhere("EXPIRED", today), reviewOverdueWhere(today)] });
   if (f.reassessment) and.push({ riskLinks: { some: { reassessmentRequired: true } } });
+  if (f.legalEntityId) and.push({ legalEntityId: f.legalEntityId });
+  if (f.pending) and.push({ status: { in: [...PENDING_DECISION] } });
+  if (f.crownJewel) and.push({ crownJewel: true });
+  if (f.sox) and.push({ soxRelevant: true });
+  if (f.likelihood) and.push({ assessment: { residualLikelihood: f.likelihood } });
+  if (f.impact) and.push({ assessment: { residualImpact: f.impact } });
+  if (f.createdFrom || f.createdTo) and.push({ createdAt: instantRange(f.createdFrom, f.createdTo) });
+  if (f.effectiveFrom || f.effectiveTo) and.push({ approvedEffectiveDate: dayRange(f.effectiveFrom, f.effectiveTo) });
+  if (f.approvedFrom || f.approvedTo) and.push({ approvedAt: instantRange(f.approvedFrom, f.approvedTo) });
+  if (f.closedFrom || f.closedTo) and.push({ closedAt: instantRange(f.closedFrom, f.closedTo) });
+  if (f.approved) and.push({ approvedAt: { not: null }, approvedVersionId: { not: null } });
+  if (f.everAuthorized) and.push({ firstAuthorizedAt: { not: null } });
+  if (f.minRenewals) and.push({ renewalCount: { gte: f.minRenewals } });
+  if (f.closure) {
+    and.push({ status: "CLOSED", statusBeforeClosure: { not: null } });
+    if (f.closure === "on_time") and.push({ statusBeforeClosure: { not: "EXPIRED" } });
+    if (f.closure === "late") and.push({ statusBeforeClosure: "EXPIRED" });
+  }
   return { AND: and };
+}
+
+/** Requests not yet decided for the first time. A renewal under review is RENEWAL_PENDING and still authorized. */
+export const PENDING_DECISION: readonly ExceptionStatus[] = ["SUBMITTED", "UNDER_REVIEW", "INFORMATION_REQUIRED", "PENDING_APPROVAL"];
+
+const startOf = (day: string) => new Date(`${day}T00:00:00Z`);
+
+/** A timestamp column within inclusive calendar days (UTC). */
+function instantRange(from: string | undefined, to: string | undefined): Prisma.DateTimeFilter {
+  return { ...(from ? { gte: startOf(from) } : {}), ...(to ? { lt: addDays(startOf(to), 1) } : {}) };
+}
+
+/** A date column within inclusive calendar days. */
+function dayRange(from: string | undefined, to: string | undefined): Prisma.DateTimeFilter {
+  return { ...(from ? { gte: startOf(from) } : {}), ...(to ? { lte: startOf(to) } : {}) };
 }
 
 /** Requested, owned or assessed by the user. */

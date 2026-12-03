@@ -1,32 +1,53 @@
-import clsx from "clsx";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { GlobalFilterBar } from "@/components/GlobalFilterBar";
 import { HeatMap } from "@/components/HeatMap";
+import { MetricTile } from "@/components/MetricTile";
 import { Alert, PageHeader, Panel } from "@/components/ui";
 import { fmtDateTime, qs, type RatingKey } from "@/lib/format";
+import { flatParams, type SearchParams } from "@/lib/register";
 import { getContext } from "@/server/auth/session";
+import type { RequestContext } from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
-import { UNAVAILABLE_METRICS, getDashboard, type MetricTone } from "@/server/domains/dashboard/metrics";
+import { METRICS_VERSION, UNAVAILABLE_METRICS, getDashboard } from "@/server/domains/dashboard/metrics";
+import { riskMetricDomain } from "@/server/domains/risk/metrics";
+import { getRiskFormOptions } from "@/server/domains/risk/service";
 import { ratingForScore } from "@/server/domains/scoring/engine";
 import { getActiveScoringDefinition } from "@/server/domains/scoring/repository";
+import { AppError } from "@/server/errors";
+import { globalParams, notAppliedAnywhere, resolveDateRange } from "@/server/platform/metrics/global-filters";
+import { todayUtc } from "@/server/validation";
 
 export const metadata: Metadata = { title: "Executive Dashboard" };
 
-const TONE: Record<MetricTone, string> = {
-  neutral: "text-fg",
-  critical: "text-critical",
-  high: "text-high",
-  warning: "text-moderate",
-  good: "text-low",
-};
-
 const RATING_COLUMNS: (RatingKey | "UNASSESSED")[] = ["CRITICAL", "HIGH", "MODERATE", "LOW", "UNASSESSED"];
 
-export default async function DashboardPage() {
+/** Invalid filters in the address fall back to none, with a message, rather than an error page. */
+async function loadDashboard(ctx: RequestContext, now: Date, requested: Record<string, string>) {
+  try {
+    return { dashboard: await getDashboard(ctx, now, requested), filterError: null };
+  } catch (e) {
+    if (!(e instanceof AppError && e.code === "VALIDATION")) throw e;
+    return {
+      dashboard: await getDashboard(ctx, now, {}),
+      filterError: "One of the dashboard filters in the address is not valid, so no filters are applied. Clear the filters or choose them again.",
+    };
+  }
+}
+
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const ctx = await getContext();
-  const [dashboard, definition] = await Promise.all([getDashboard(ctx), getActiveScoringDefinition(getDb(), ctx.organizationId)]);
+  const now = new Date();
+  const requested = globalParams(flatParams(await searchParams));
+  const [{ dashboard, filterError }, definition, options] = await Promise.all([
+    loadDashboard(ctx, now, requested),
+    getActiveScoringDefinition(getDb(), ctx.organizationId),
+    getRiskFormOptions(ctx),
+  ]);
   const ratingFor = (l: number, i: number) => ratingForScore(definition, l * i);
   const updated = fmtDateTime(dashboard.generatedAt);
+  const baseQuery = dashboard.base.filters;
+  const pageNotApplied = notAppliedAnywhere(dashboard.metrics.map((m) => m.notApplied));
 
   const heatMeta = {
     inherent: { title: "Inherent risk", note: "Approved assessment of exposure before controls." },
@@ -38,8 +59,22 @@ export default async function DashboardPage() {
     <>
       <PageHeader
         title="Executive Dashboard"
-        description={`Current position from approved assessments. Calculated from persisted records at ${updated} using ${definition.modelName} v${definition.version}.`}
+        description={`Current position from approved assessments. Calculated from persisted records at ${updated} using ${definition.modelName} v${definition.version}; metric definitions ${METRICS_VERSION}.`}
       />
+
+      <GlobalFilterBar
+        action="/dashboard"
+        global={dashboard.global}
+        dimensions={riskMetricDomain.barDimensions}
+        options={{ businessUnits: options.businessUnits, legalEntities: options.legalEntities, regions: options.regions, riskCategories: options.categories, owners: options.ownerCandidates }}
+        range={resolveDateRange(dashboard.global, todayUtc(now))}
+        notApplied={pageNotApplied}
+      />
+      {filterError && (
+        <div className="mb-3">
+          <Alert tone="error">{filterError}</Alert>
+        </div>
+      )}
 
       {dashboard.hiddenByAccess > 0 && (
         <div className="mb-3">
@@ -52,39 +87,7 @@ export default async function DashboardPage() {
 
       <section aria-label="Key metrics" className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
         {dashboard.metrics.map((m) => (
-          <div key={m.key} className="panel flex flex-col">
-            <Link href={`/risks${qs(m.filters as Record<string, string | number | boolean>)}`} className="block flex-1 px-3 pt-2 hover:bg-surface-2" data-metric={m.key}>
-              <div className={clsx("text-2xl font-semibold tabular-nums leading-tight", m.value > 0 ? TONE[m.tone] : "text-fg")} data-metric-value>
-                {m.value}
-              </div>
-              <div className="pb-1 text-xs text-muted">{m.label}</div>
-            </Link>
-            <details className="border-t border-line px-3 py-1 text-[11px] text-muted">
-              <summary className="cursor-pointer select-none">How this is calculated</summary>
-              <dl className="mt-1 space-y-1 pb-1">
-                <div>
-                  <dt className="inline font-semibold">Definition: </dt>
-                  <dd className="inline">{m.definition}</dd>
-                </div>
-                <div>
-                  <dt className="inline font-semibold">Calculation: </dt>
-                  <dd className="inline">{m.calculation}</dd>
-                </div>
-                <div>
-                  <dt className="inline font-semibold">Source: </dt>
-                  <dd className="inline">{m.source}</dd>
-                </div>
-                <div>
-                  <dt className="inline font-semibold">Period: </dt>
-                  <dd className="inline">{m.period}</dd>
-                </div>
-                <div>
-                  <dt className="inline font-semibold">Type: </dt>
-                  <dd className="inline">Actual value · updated {updated}</dd>
-                </div>
-              </dl>
-            </details>
-          </div>
+          <MetricTile key={m.key} metric={m} noun="Risk register" updated={updated} version={METRICS_VERSION} />
         ))}
       </section>
 
@@ -100,6 +103,7 @@ export default async function DashboardPage() {
             likelihoodLevels={definition.likelihoodLevels}
             impactLevels={definition.impactLevels}
             ratingFor={ratingFor}
+            baseQuery={baseQuery}
           />
         ))}
       </div>
@@ -130,14 +134,14 @@ export default async function DashboardPage() {
                   {dashboard.categoryDistribution.map((c) => (
                     <tr key={c.categoryId}>
                       <th scope="row" className="td text-left font-normal">
-                        <Link className="link" href={`/risks${qs({ categoryId: c.categoryId })}`}>
+                        <Link className="link" href={`/risks${qs({ ...baseQuery, categoryId: c.categoryId })}`}>
                           {c.name}
                         </Link>
                       </th>
                       {RATING_COLUMNS.map((r) => (
                         <td key={r} className="td text-right tabular-nums">
                           {c.ratings[r] > 0 ? (
-                            <Link className="link" href={`/risks${qs({ categoryId: c.categoryId, residualRating: r })}`}>
+                            <Link className="link" href={`/risks${qs({ ...baseQuery, categoryId: c.categoryId, residualRating: r })}`}>
                               {c.ratings[r]}
                             </Link>
                           ) : (

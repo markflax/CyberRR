@@ -48,7 +48,7 @@ export const NAVIGATION: NavGroup[] = [
         enabled: true,
         permission: "exception.view",
         children: [
-          { label: "Exception Overview", href: "/exceptions/overview", enabled: false },
+          { label: "Exception Overview", href: "/exceptions/overview", enabled: true, permission: "exception.view" },
           { label: "Exception Register", href: "/exceptions/register", enabled: true, permission: "exception.view" },
           { label: "Create Exception", href: "/exceptions/new", enabled: true, permission: "exception.create" },
           { label: "My Exceptions", href: "/exceptions/mine", enabled: true, permission: "exception.view" },

@@ -22,6 +22,7 @@ export function HeatMap({
   likelihoodLevels,
   impactLevels,
   ratingFor,
+  baseQuery = {},
 }: {
   stage: "inherent" | "residual" | "target";
   title: string;
@@ -31,6 +32,8 @@ export function HeatMap({
   likelihoodLevels: Level[];
   impactLevels: Level[];
   ratingFor: (likelihood: number, impact: number) => RatingKey;
+  /** Register filters every cell's link carries, such as the dashboard's global filters. */
+  baseQuery?: Record<string, string | number | true>;
 }) {
   const rows = [...likelihoodLevels].sort((a, b) => b.value - a.value);
   return (
@@ -68,7 +71,7 @@ export function HeatMap({
                   return (
                     <td key={i.value} className="p-0">
                       {count > 0 ? (
-                        <Link href={`/risks${qs({ stage, likelihood: l.value, impact: i.value })}`} className={clsx(cellClass, "hover:ring-2 hover:ring-accent")} aria-label={description}>
+                        <Link href={`/risks${qs({ ...baseQuery, stage, likelihood: l.value, impact: i.value })}`} className={clsx(cellClass, "hover:ring-2 hover:ring-accent")} aria-label={description}>
                           {count}
                           <span className="ml-1 text-[9px] font-normal opacity-80" aria-hidden>
                             {rating.charAt(0)}

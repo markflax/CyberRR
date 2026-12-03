@@ -260,6 +260,9 @@ export const riskUnlinkSchema = z.object({
 
 export const EFFECTIVE_STATUSES = enumValues(ExceptionStatus);
 const flag = z.preprocess((v) => (v === "1" || v === "true" || v === true ? true : undefined), z.literal(true).optional());
+const optionalLevel = z.preprocess(blank, z.coerce.number().int().min(1).max(10).optional());
+const optionalDay = z.preprocess(blank, isoDate.optional());
+export const CLOSURE_FILTERS = ["validated", "on_time", "late"] as const;
 export const EXCEPTION_SORT_FIELDS = ["exceptionNumber", "title", "status", "residualScore", "currentExpirationDate", "createdAt"] as const;
 
 /** The register's columns in display order. The exception ID is always shown; the rest can be chosen per view. */
@@ -300,6 +303,31 @@ export const exceptionFilterSchema = z.object({
   overdue: flag,
   /** At least one linked risk is flagged for reassessment. */
   reassessment: flag,
+  legalEntityId: optionalId,
+  /** Awaiting a first decision: submitted, under review, information required or pending approval. */
+  pending: flag,
+  crownJewel: flag,
+  sox: flag,
+  /** Current residual likelihood and impact. */
+  likelihood: optionalLevel,
+  impact: optionalLevel,
+  /** Calendar-day ranges (UTC, inclusive) on when the exception was requested, its authorization started, it was last approved, and it ended. */
+  createdFrom: optionalDay,
+  createdTo: optionalDay,
+  effectiveFrom: optionalDay,
+  effectiveTo: optionalDay,
+  approvedFrom: optionalDay,
+  approvedTo: optionalDay,
+  closedFrom: optionalDay,
+  closedTo: optionalDay,
+  /** Has a recorded approval of a submitted version. */
+  approved: flag,
+  /** Has been authorized at least once. */
+  everAuthorized: flag,
+  /** Renewed at least this many times. */
+  minRenewals: z.preprocess(blank, z.coerce.number().int().min(1).max(100).optional()),
+  /** Closed through independent validation; on time when the closure was requested before the exception expired, late when after. */
+  closure: z.preprocess(blank, z.enum(CLOSURE_FILTERS).optional()),
 });
 export type ExceptionFilters = z.infer<typeof exceptionFilterSchema>;
 

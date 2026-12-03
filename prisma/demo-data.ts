@@ -46,7 +46,7 @@ export const PEOPLE: DemoPerson[] = [
   { key: "alex", name: "Alex Novak", title: "Platform Administrator", roles: ["SYSTEM_ADMINISTRATOR"] },
 ];
 
-export const emailOf = (p: DemoPerson) => `${p.name.toLowerCase().replace(/[^a-z]+/g, ".")}@${DOMAIN}`;
+export const emailOf = (p: DemoPerson, domain: string = DOMAIN) => `${p.name.toLowerCase().replace(/[^a-z]+/g, ".")}@${domain}`;
 
 export const REGIONS = ["United States", "Canada", "EMEA", "APAC"];
 
