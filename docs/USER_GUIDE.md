@@ -207,6 +207,9 @@ history, and a treatment record is created unless the strategy is Accept.
 Policy approval steps waiting for you are listed under **Policy approvals** on the same page.
 Each links to the policy, where you read the version and decide it.
 
+Control mapping steps waiting for you are listed under **Control mapping approvals**. Each links to
+the mapping, where you decide it on the **Approval** tab.
+
 ## Risk detail
 
 Tabs: Overview, Assessment, Controls, Treatment, Approvals, Assets and Processes, Exceptions and
@@ -387,12 +390,13 @@ region can see, from their next page load.
 
 ## Policy and Control Mapping
 
-The sidebar group **Policy and Control Mapping** holds the policy, control and evidence work. Its
-tabs are Policy Library, Control Library, Evidence Library, Policy Exceptions (exceptions that name
-a library policy they deviate from) and Change History (the audit history of controls, policies
-and evidence, for roles that can read audit history). The other tabs of this area (frameworks,
-statement of applicability, control testing and assessments, deficiencies, obligations) appear
-when they are built.
+The sidebar group **Policy and Control Mapping** holds the policy, control, framework and evidence
+work. Its tabs are Policy Library, Control Library, Framework Library, Framework Mapping, Evidence
+Library, Policy Exceptions (exceptions that name a library policy they deviate from), Compliance
+Obligations and Change History (the audit history of controls, policies, evidence, frameworks,
+mappings and obligations, for roles that can read audit history). The other tabs of this area
+(statement of applicability, control testing and assessments, deficiencies) appear when they are
+built.
 
 ## Control Library
 
@@ -489,6 +493,62 @@ See [POLICY_LIBRARY.md](POLICY_LIBRARY.md) for the full rules.
   version closes it.
 - **Delegation.** A step you may decide on someone's behalf says so before you decide; the
   decision records both of you.
+
+## Framework Library
+
+**Policy and Control Mapping → Framework Library** lists the frameworks, regulations and
+contractual requirement sets in the library, with the active version, versions awaiting
+activation and whether each applies to the organization. Details are in
+[FRAMEWORK_LIBRARY.md](FRAMEWORK_LIBRARY.md).
+
+- **Adding a framework.** People who can import (System Administrator, CISO, Compliance Manager)
+  add a shipped public catalog with **Add** (NIST CSF 2.0, NIST SP 800-53 Rev. 5, GDPR, HIPAA
+  Security Rule, SEC cybersecurity disclosure), or choose **Import a framework** for a JSON, CSV or
+  OSCAL file. **Check file** shows any problems, or a preview with what changed from the active
+  version. ISO, SIG, CAIQ and other licensed content is never shipped: import it yourself as
+  customer licensed, which asks you to attest that your organization holds a licence, or as
+  identifiers only.
+- **Activating a version.** A new version waits until someone who manages the library (CISO, Cyber
+  Risk Manager, Compliance Manager), other than the person who imported it, activates or rejects
+  it on the framework's **Versions** tab. Activating supersedes the previous version.
+- **Applicability.** On the **Applicability** tab, record whether the framework applies, with a
+  justification and scope. A framework applies only once this is recorded.
+- **Requirements.** The **Requirements** tab lists the requirements with search. Open one to read
+  it, see what it replaced or what replaced it, and see the controls mapped to it.
+- **Export.** People with export rights download a version's requirements as CSV. For
+  customer-licensed versions the text is left out unless you choose to include it.
+
+## Framework Mapping
+
+**Mapping is not evidence of compliance.** A mapping records how far a control is designed to
+cover a requirement; evidence and testing show whether it works.
+
+- **Mapping a control.** On a requirement's page, **Map a control**: choose the control, the
+  coverage (full, partial, supporting, none, not applicable, or pending validation) and write why.
+  **Save draft mapping** opens the mapping. Control owners, Compliance Managers, Cyber Risk
+  Managers and the CISO can map.
+- **Approval.** **Submit for approval** needs a judged coverage and a rationale of at least 10
+  characters. A Compliance Manager, Cyber Risk Manager or the CISO who did not write or submit the
+  mapping and does not own the control decides it on the mapping's **Approval** tab, from the
+  **Approvals** page or from My Work: choose Approve or Return for changes, write a rationale and
+  confirm. If no such person exists, submission is refused and says why.
+- **Changing a mapping.** **Revise** returns an approved mapping to draft (its approval ends);
+  **Withdraw to draft** takes back one in review; **Retire mapping** ends it. Each needs a reason.
+  A mapping on a superseded version stays readable and can only be retired: map the control to the
+  current version.
+- **Matrix.** **Framework Mapping** shows controls against frameworks, with the strongest approved
+  coverage in each cell and open drafts and reviews beside it, and below it the register of
+  mappings with filters and CSV export. A control's **Relationships** tab lists its mappings.
+
+## Compliance Obligations
+
+**Policy and Control Mapping → Compliance Obligations** lists what regulations require of the
+organization: regulator, jurisdiction, type, owner and deadlines (for example, notifying a
+supervisory authority within 72 hours of becoming aware of a personal data breach). Counts at the
+top show overdue deadlines, deadlines due within 30 days and recurring deadlines with no due date.
+On a regulation requirement's page, people who manage the library add or edit the obligation, add
+deadlines, set the next due date of a recurring or fixed deadline, and retire a deadline. Due dates
+are never guessed: a recurring deadline is "not scheduled" until someone sets its date.
 
 ## Position Snapshots
 

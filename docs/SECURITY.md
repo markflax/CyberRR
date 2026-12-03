@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 56 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 62 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
@@ -35,6 +35,24 @@ performed. A dependency audit runs in CI (see the gaps table).
   per control. Triggers keep a control's code, organization and creator fixed and every person,
   applicability target and compensating control in its organization. The Change History tab is
   the audit viewer restricted to control, policy and evidence record types and needs `audit.view`.
+- Framework library (G10, ADR-031): `framework.view` for the same roles as `control.view`;
+  `framework.import` (System Administrator, CISO, Compliance Manager); `framework.manage` (CISO,
+  Cyber Risk Manager, Compliance Manager) for version decisions, applicability and obligations;
+  `framework.map` (those and Control Owner); `framework.approveMapping` (CISO, Cyber Risk Manager,
+  Compliance Manager); `framework.export` (CISO, Cyber Risk Manager, Internal Auditor, Compliance
+  Manager). Frameworks are organization-wide, with no classification or scope. The importer of a
+  version cannot activate or reject it (service and CHECK). A mapping's submitter, author and the
+  control's owner cannot decide its approval (service, engine and CHECK); a mapping is approved
+  only by an approved run on the record version and hash the approver saw (trigger). Requirements
+  and successions are append-only for the runtime role; the other framework tables cannot be
+  deleted by it.
+- Licensed content (G10): ISO/IEC, SIG, CAIQ and other licensed catalogs are never shipped. A
+  customer-licensed import needs the importer's attestation, stored on the version and audited
+  (`framework.licence_attested`); names of known licensed publications cannot be marked public
+  domain or open; identifiers-only and titles-only scopes are enforced by a database trigger.
+  Customer-licensed text is left out of requirement exports unless asked for (the choice is
+  audited) and always out of the mapping export. The attestation is the importer's statement; the
+  platform cannot verify a licence.
 - Methodology and appetite: `methodology.edit` (CISO, Cyber Risk Manager) proposes; `methodology.approve`
   (CISO) decides. A proposer cannot decide their own change, in the service or in the database.
 - Each grant has a scope: any record, or only records where the user is a named party (owner,
@@ -240,6 +258,11 @@ performed. A dependency audit runs in CI (see the gaps table).
   check as an exception, so the subject's own permission and classification apply.
 - The Next.js proxy buffers request bodies and truncates them silently at its limit;
   `proxyClientMaxBodySize` is set above the upload limit and the route bounds the stream itself.
+- Framework imports are sent to a server action as text. The service refuses files over 900 KB
+  and 5,000 requirements, and parses CSV, JSON and OSCAL without evaluating anything. The server
+  action body limit is 2 MB (`next.config.ts`) so that a file at the limit fits after JSON escaping;
+  every other action's input is bounded far below that by its schema. An import must send the
+  SHA-256 of the file that was checked, so a file changed after the check is refused.
 
 ## Secrets
 
@@ -295,6 +318,9 @@ performed. A dependency audit runs in CI (see the gaps table).
 | Email and Teams adapters are untested against Microsoft Graph | they are off by default; turning one on sends notification titles and links (identifiers and dates) to Microsoft 365, which needs the owner's approval (plan decision M10) |
 | Notification titles name record identifiers | an identifier stays in a person's inbox after they lose access to the record; it reveals that the record exists, not its content, and the link re-checks access |
 | A delegation is not revoked when either person loses the role or is deactivated | the decision trigger and the engine still require the delegator to hold an eligible role and the decider to be active at the time of the decision, so it cannot be used, but it stays listed as in force until it ends or is revoked |
+| A licence attestation cannot be verified | an importer can attest to a licence the organization does not hold; the attestation, the importer and the file hash are recorded and audited, and the licensed-name guard only catches known publications |
+| Mapping audit events hold the rationale | audit viewers (`audit.view`) see each mapping's coverage and rationale through event values; events name requirements by identifier only, never by a licensed title |
+| The 2 MB server action body limit applies to every action | an authenticated caller can send up to 2 MB to any action before its schema rejects it; there is no per-action limit |
 | A rejected renewal leaves its edits in the working copy | the authorized content is kept in the approved version and the detail page says the working copy differs; decisions and acceptance records always reference the version |
 
 Report a suspected vulnerability to the repository owner. Do not put details in a public issue.

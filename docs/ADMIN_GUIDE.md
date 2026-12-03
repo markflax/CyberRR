@@ -159,6 +159,25 @@ and the history, with the SHA-256 of each version and how many approval runs use
 Only one proposal per record type can await a decision. The definition format and the default are
 described in [POLICY_LIBRARY.md](POLICY_LIBRARY.md).
 
+Control mappings (G10) are a second record type, `CONTROL_MAPPING`, with their own definition:
+one review by a Compliance Manager, Cyber Risk Manager or the CISO who did not write or submit the
+mapping and does not own the control. Existing organizations received it from the
+`20261213000100_frameworks` migration and new ones from bootstrap. It is changed the same way; a
+proposal may route only to roles holding `framework.approveMapping`. See
+[FRAMEWORK_LIBRARY.md](FRAMEWORK_LIBRARY.md).
+
+## Framework catalogs
+
+The public catalogs offered on **Framework Library** (NIST CSF 2.0, NIST SP 800-53 Rev. 5, GDPR,
+HIPAA Security Rule, SEC cybersecurity disclosure) are files in
+`src/server/domains/framework/catalogs/`, built by a developer with
+`npx tsx scripts/build-framework-catalogs.ts`, which downloads from NIST, the eCFR and the EU
+Publications Office and records each source's address, retrieval date and SHA-256. Rebuilding
+changes the shipped files; organizations that already added a catalog keep the version they
+activated, and a new release is added as a new version and activated by a second person. Do not
+add licensed catalogs (ISO/IEC, SIG, CAIQ and others) to that folder: customers import them under
+their own licence.
+
 ## Scheduled jobs and notifications
 
 Reminders are created by `npm run jobs:run`, which runs the scheduled jobs once and exits. The
@@ -209,15 +228,17 @@ approval. The adapters have not been tested against a live tenant. Details:
 
 The seed creates 54 risks, 26 exceptions, 10 assets and 4 business processes marked as
 simulated, 5 fictional control evidence documents (3 reviewed, 1 expired, 1 also supporting an exception), and 4 fictional policy documents (2 in force, 1 waiting for the CISO's approval, 1 draft), an
-acknowledgement campaign asking everyone to acknowledge the policy in force, and a planned
-(not yet active) delegation of the risk approver's policy approvals to the CISO. The seed creates no
+acknowledgement campaign asking everyone to acknowledge the policy in force, a planned
+(not yet active) delegation of the risk approver's policy approvals to the CISO, and the five
+shipped framework catalogs with applicability recorded, seven control mappings (five approved,
+one in review, one draft) and a scheduled SEC disclosure deadline. The seed creates no
 notifications; run `npm run jobs:run` after seeding to create them. Demo exceptions are created through the services
 with an earlier date passed as "now", so their submitted, approved, effective and expiry dates
 can be in the past; their audit events carry the real seed time.
 
 Removal deletes only organizations flagged `isDemo = true`, in one transaction, using the
 migration role. It deletes notifications with their deliveries, preferences, job runs and policy
-acknowledgement campaigns first; then evidence reviews and links, and clears assessed controls' library evidence, before the evidence itself; approval decisions, steps, runs and delegations, then policy applicability, control links, versions with their record versions, documents and workflow definitions, after the exceptions that may name a policy version; exception records and inventory records before risks, controls and users, and access
+acknowledgement campaigns first; then evidence reviews and links, and clears assessed controls' library evidence, before the evidence itself; obligation deadlines and details; approval decisions, steps, runs and delegations, then policy applicability, control links, versions with their record versions together with control mappings (they reference each other's record versions), framework applicability, successions, requirements, versions and frameworks, policy documents and workflow definitions, after the exceptions that may name a policy version; exception records and inventory records before risks, controls and users, and access
 scope assignments before role assignments; to remove
 exception versions it first clears each exception's version references and sets its status to
 Withdrawn, which the database requires once those references are gone. Because audit events are protected by a trigger, the script disables that

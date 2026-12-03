@@ -64,8 +64,9 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/server/jobs` | the job runner (`runner.ts`: one run per organization, a PostgreSQL session advisory lock per job, the read-only per-person context, one `SYSTEM` audit event per run) and the reminders job (`reminders.ts`), started by `scripts/run-jobs.ts` (ADR-027) |
 | `src/server/files` | subject-agnostic file layer: store (PostgreSQL), malware scanner, content sniffing, size policy, upload (ADR-020) |
 | `src/server/domains/evidence` | evidence library: documents, versions, catalog, reviews, links to subjects through the evidence part of the record registry's adapters (`subjects.ts` dispatches through the registry), reuse across records, library register and export; rules (pure: classification floor, expiry, review blocker, completeness by role); the evidence document record adapter (`record.ts`). See [EVIDENCE_LIBRARY.md](EVIDENCE_LIBRARY.md) |
-| `src/server/platform/workflow` | workflow and approval engine (ADR-026): definition schema, validation against a record type's descriptor and routing (pure, `definition.ts`), the record type registry (`registry.ts`), definition proposals and decisions (`definitions.ts`), and the runtime (`engine.ts`: record versions, runs, steps, decisions, ending runs) that runs inside the calling domain's transaction |
+| `src/server/platform/workflow` | workflow and approval engine (ADR-026): definition schema, validation against a record type's descriptor and routing (pure, `definition.ts`), the record type registry (`registry.ts`), definition proposals and decisions (`definitions.ts`), and the runtime (`engine.ts`: record versions, runs, steps, decisions, ending runs) that runs inside the calling domain's transaction. Record types: policy versions (G5) and control mappings (G10) |
 | `src/server/domains/policy` | Policy Library: material content, routing facts, submission rules, evidence freeze and review due (pure, `rules.ts`), the policy record type descriptor and default definition (`workflow.ts`), input schemas, service, record adapters for documents and versions (`record.ts`). See [POLICY_LIBRARY.md](POLICY_LIBRARY.md) |
+| `src/server/domains/framework` | framework library (ADR-031): catalog formats, parsing of JSON, CSV and OSCAL, structure and licence-content rules (pure, `catalog.ts`); the shipped public catalogs (`builtin.ts`, files in `catalogs/`); succession, version decision, mapping submission, coverage and deadline rules (pure, `rules.ts`); the mapping record type descriptor and default definition (`workflow.ts`); input schemas; the library, import, applicability, obligation and export service (`service.ts`) and the mapping service on the workflow engine (`mapping.ts`). See [FRAMEWORK_LIBRARY.md](FRAMEWORK_LIBRARY.md) |
 | `src/server/canonical.ts` | canonical JSON and SHA-256 of record content (sorted keys) |
 | `src/server/domains/snapshot` | on-demand position snapshots and comparison (ADR-016) |
 | `src/server/domains/methodology` | proposal and approval of scoring and appetite changes (ADR-015) |
@@ -73,7 +74,7 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/server/domains/user` | user and role administration |
 | `src/server/{api,csv,db,errors,request-origin,validation}.ts` | cross-cutting helpers; `request-origin.ts` is the cross-site check used by `apiHandler` |
 | `prisma` | schema, migrations, seed and demo data |
-| `scripts` | database setup, demo data removal, the scheduled job command (`run-jobs.ts`, `npm run jobs:run`) |
+| `scripts` | database setup, demo data removal, the scheduled job command (`run-jobs.ts`, `npm run jobs:run`), the developer build of the shipped framework catalogs (`build-framework-catalogs.ts`) |
 | `tests` | unit, integration, end-to-end |
 
 ## Request flow for a mutation
