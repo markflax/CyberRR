@@ -49,12 +49,13 @@ L (a week or more). Nothing here has been started unless noted.
 | — E6 exception overview dashboard, charts, snapshots and as-of validity, reports, printable exception report, My Workspace widget: platform phases G6, G8, G27 and G32. Saved views for the exception register: done in G2 (ADR-023) | L |
 | — G2 shared record kit follow-ups: a correction control for comments in the interface (the service and database support corrections); register more record types as their modules are built; bulk actions once a safe one exists (reassign, remind, after G6); column reordering; a column choice for the CSV export | M |
 | — G3 inventory follow-ups: business process CSV import; asset and process history showing links made from a risk; demo exception scope items pointing at assets; require an inventory asset for selected exception scope kinds; asset and process detail on the risk register as a filter; criticality and data classification as inputs to impact scoring (needs an ADR under the risk methodology rules); asset and process API endpoints; CMDB sync is G40 | M |
+| — G4 evidence library follow-ups: an administrator report of stored files no document uses (removing them would be a migration-role procedure and needs Mark's approval, because files are append-only); removing a link with its own audit and rules; re-checking linked documents when a record's classification is raised; removing the link left when an assessed control's library evidence is replaced or cleared; library evidence in the exception compensating controls; versions added from the library audited on each linked record; bulk review; demo assessments pointing at library evidence | M |
 | — E7 notifications, expiry and review reminders, idempotent sweep, delegation and escalation: platform phase G6 | L |
 | — E8 policy and category administration (propose and approve, as ADR-015): a small exception PR after G5; the policy library and framework catalogs are G5 and G10 | M |
 | — E9 integrations, AI assistance behind a flag, audit hash chain, performance and accessibility review: platform phases G20, G36 to G38 and G41 | L |
 | POA&M with milestones | L |
 | Control testing: method, result, deficiency severity, test history | L |
-| Evidence repository: upload, hash, collector, expiry | L |
+| Evidence repository: upload, hash and expiry done (E3, platform phase G4: catalog, reuse, review, expiry derived when read). Remaining: automated collectors (platform phase G20 and later) | L |
 | Framework catalogs and control mapping in the product | L |
 | Configurable workflow and approval tiers | L |
 | Notifications (in-app first; external channels need approval) | M |

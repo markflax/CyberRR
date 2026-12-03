@@ -55,13 +55,13 @@ export async function listRiskActivity(ctx: RequestContext, riskId: string, take
     where: { id: riskId, organizationId: ctx.organizationId },
     select: {
       ...RISK_ACCESS_SELECT,
-      assessments: { select: { id: true } },
+      assessments: { select: { id: true, controls: { select: { id: true } } } },
       approvals: { select: { id: true } },
       treatments: { select: { id: true } },
     },
   });
   if (!risk || !canViewRisk(ctx, risk)) throw notFound("Risk");
-  const ids = [riskId, ...risk.assessments.map((a) => a.id), ...risk.approvals.map((a) => a.id), ...risk.treatments.map((t) => t.id)];
+  const ids = [riskId, ...risk.assessments.flatMap((a) => [a.id, ...a.controls.map((c) => c.id)]), ...risk.approvals.map((a) => a.id), ...risk.treatments.map((t) => t.id)];
   return db.auditEvent.findMany({
     where: { organizationId: ctx.organizationId, recordId: { in: ids } },
     orderBy: [{ occurredAt: "desc" }, { id: "desc" }],

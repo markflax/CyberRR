@@ -18,6 +18,8 @@ export interface AssessmentFacts {
     designEffectiveness: EffectivenessState;
     operatingEffectiveness: EffectivenessState;
     evidenceReference: string | null;
+    /** The evidence library item relied on, when one is selected. Either this or the reference identifies the evidence. */
+    evidenceId?: string | null;
   }[];
   residualLikelihood: number | null;
   residualImpact: number | null;
@@ -60,8 +62,8 @@ export function submissionIssues(a: AssessmentFacts, today: Date): FieldIssue[] 
 
   for (const c of a.controls) {
     const asserted = POSITIVE.includes(c.designEffectiveness) || POSITIVE.includes(c.operatingEffectiveness);
-    if (asserted && !filled(c.evidenceReference)) {
-      add(7, `Control ${c.controlCode} is asserted as effective or partially effective; identify the supporting evidence.`);
+    if (asserted && !filled(c.evidenceReference) && !c.evidenceId) {
+      add(7, `Control ${c.controlCode} is asserted as effective or partially effective; identify the supporting evidence (a library item or a reference).`);
     }
   }
 

@@ -22,6 +22,7 @@ interface ControlRow {
   designEffectiveness: string;
   operatingEffectiveness: string;
   evidenceReference: string;
+  evidenceId: string;
 }
 
 export interface WizardValues {
@@ -63,6 +64,10 @@ interface Props {
   impactLevels: Level[];
   bands: Band[];
   controlsLibrary: { id: string; controlCode: string; name: string; nature: string }[];
+  /** Library documents linked to each control that the assessor may rely on. */
+  evidenceChoices: Record<string, { id: string; evidenceNumber: string; title: string }[]>;
+  /** Evidence numbers of items already selected, which may no longer be offered (for example superseded). */
+  selectedEvidence: Record<string, string>;
   people: { id: string; name: string; title: string | null }[];
   previous: { version: number; approvedAt: string | null; inherentScore: number | null; inherentRating: RatingKey | null; residualScore: number | null; residualRating: RatingKey | null; targetScore: number | null; targetRating: RatingKey | null } | null;
   initialValues: WizardValues;
@@ -136,7 +141,7 @@ export function AssessmentWizard(props: Props) {
       inherentLikelihoodRationale: v.inherentLikelihoodRationale,
       inherentImpactRatings: Object.entries(v.impactRatings).map(([dimension, level]) => ({ dimension, level })),
       inherentImpactRationale: v.inherentImpactRationale,
-      controls: v.controls,
+      controls: v.controls.map((c) => ({ ...c, evidenceId: c.evidenceId || null })),
       residualLikelihood: v.residualLikelihood,
       residualImpact: v.residualImpact,
       residualRationale: v.residualRationale,
@@ -338,7 +343,7 @@ export function AssessmentWizard(props: Props) {
                               set(
                                 "controls",
                                 e.target.checked
-                                  ? [...v.controls, { controlId: c.id, designEffectiveness: "NOT_TESTED", operatingEffectiveness: "NOT_TESTED", evidenceReference: "" }]
+                                  ? [...v.controls, { controlId: c.id, designEffectiveness: "NOT_TESTED", operatingEffectiveness: "NOT_TESTED", evidenceReference: "", evidenceId: "" }]
                                   : v.controls.filter((x) => x.controlId !== c.id),
                               )
                             }
@@ -381,8 +386,17 @@ export function AssessmentWizard(props: Props) {
                                   {EFFECTIVENESS.map((s) => <option key={s} value={s}>{label(s)}</option>)}
                                 </select>
                               </td>
-                              <td className="td">
-                                <input aria-label={`Supporting evidence for ${c?.name}`} className="input" value={row.evidenceReference} placeholder="Report, test or record relied on" onChange={(e) => update({ evidenceReference: e.target.value })} />
+                              <td className="td space-y-1">
+                                <select aria-label={`Library evidence for ${c?.name}`} className="input" value={row.evidenceId} onChange={(e) => update({ evidenceId: e.target.value })}>
+                                  <option value="">No library item</option>
+                                  {row.evidenceId && !(props.evidenceChoices[row.controlId] ?? []).some((x) => x.id === row.evidenceId) && (
+                                    <option value={row.evidenceId}>{props.selectedEvidence[row.evidenceId] || "Selected item"}</option>
+                                  )}
+                                  {(props.evidenceChoices[row.controlId] ?? []).map((x) => (
+                                    <option key={x.id} value={x.id}>{x.evidenceNumber} · {x.title}</option>
+                                  ))}
+                                </select>
+                                <input aria-label={`Supporting evidence for ${c?.name}`} className="input" value={row.evidenceReference} placeholder="Or a reference to a report, test or record" onChange={(e) => update({ evidenceReference: e.target.value })} />
                               </td>
                             </tr>
                           );

@@ -4,6 +4,8 @@ import type { RequestContext } from "@/server/authz/authorize";
 import type { Db, Tx } from "@/server/db";
 import type { EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects";
 import { exceptionRecords } from "@/server/domains/exception/record";
+import { assessmentControlRecords } from "@/server/domains/assessment/record";
+import { controlRecords } from "@/server/domains/control/record";
 import { assetRecords, processRecords } from "@/server/domains/inventory/record";
 import { riskRecords } from "@/server/domains/risk/record";
 import { notFound } from "@/server/errors";
@@ -20,7 +22,10 @@ import { RECORD_TYPES, type RecordAdapter, type RecordHandle, type RecordRef, ty
  */
 
 /** Which record type each evidence subject type is. Every `EvidenceSubjectType` value must appear. */
-const EVIDENCE_SUBJECT_RECORDS = { EXCEPTION: "EXCEPTION" } as const satisfies Record<EvidenceSubjectType, RecordType>;
+const EVIDENCE_SUBJECT_RECORDS = { EXCEPTION: "EXCEPTION", CONTROL: "CONTROL", ASSESSMENT_CONTROL: "ASSESSMENT_CONTROL" } as const satisfies Record<EvidenceSubjectType, RecordType>;
+
+/** Every evidence subject type, for library queries that span them. */
+export const EVIDENCE_SUBJECT_TYPES = Object.keys(EVIDENCE_SUBJECT_RECORDS) as EvidenceSubjectType[];
 type EvidenceRecordType = (typeof EVIDENCE_SUBJECT_RECORDS)[EvidenceSubjectType];
 
 type Registry = { [T in RecordType]: RecordAdapter<T> & (T extends EvidenceRecordType ? { evidence: EvidenceSubjectAdapter } : unknown) };
@@ -30,6 +35,8 @@ const REGISTRY: Registry = {
   EXCEPTION: exceptionRecords,
   ASSET: assetRecords,
   BUSINESS_PROCESS: processRecords,
+  CONTROL: controlRecords,
+  ASSESSMENT_CONTROL: assessmentControlRecords,
 };
 
 export const recordTypeSchema = z.enum(RECORD_TYPES);
@@ -52,8 +59,8 @@ export function adapterFor<T extends RecordType>(type: T): Registry[T] {
 
 /** The evidence part of the adapter for an evidence subject type. */
 export function evidenceAdapter(type: EvidenceSubjectType): EvidenceSubjectAdapter {
+  if (!Object.hasOwn(EVIDENCE_SUBJECT_RECORDS, type)) throw notFound("Record");
   const recordType = EVIDENCE_SUBJECT_RECORDS[type];
-  if (!recordType) throw notFound("Record");
   return REGISTRY[recordType].evidence;
 }
 

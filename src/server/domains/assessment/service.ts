@@ -17,12 +17,13 @@ import { getActiveScoringDefinition, loadScoringDefinition } from "@/server/doma
 import { ASSESSABLE_STATES, WORKFLOW_VERSION, canTransition, label } from "@/server/domains/workflow/lifecycle";
 import { parse, toDateOrNull, todayUtc } from "@/server/validation";
 import { submissionIssues, type AssessmentFacts } from "./rules";
-import { approvalDecisionSchema, assessmentDraftSchema } from "./schemas";
+import { relyOnLibraryEvidence } from "@/server/domains/evidence/service";
+import { approvalDecisionSchema, assessmentDraftSchema, type AssessmentDraftInput } from "./schemas";
 
 const ASSESSMENT_INCLUDE = {
   risk: true,
   impactRatings: true,
-  controls: { include: { control: true } },
+  controls: { include: { control: true, evidence: { select: { evidenceNumber: true } } } },
   scoringModelVersion: { include: { scoringModel: true } },
 } satisfies Prisma.RiskAssessmentInclude;
 
@@ -231,6 +232,49 @@ const SCALAR_PATCH_FIELDS = [
   "rationale",
 ] as const;
 
+type ControlInput = NonNullable<AssessmentDraftInput["controls"]>[number];
+
+/**
+ * Saves the assessed controls in place: existing rows are updated, new ones created, and removed
+ * ones deleted, unless evidence is linked to them, which is refused because evidence links are never
+ * removed. A library evidence item selected for a control is checked (visible, current, classified
+ * at or above the risk) and linked to the assessed control as its effectiveness evidence, in the
+ * same transaction. Undefined keeps a row's current item; null clears the selection, while the link
+ * stays on record.
+ */
+async function saveAssessedControls(tx: Tx, ctx: RequestContext, assessmentId: string, controls: readonly ControlInput[]) {
+  const existing = await tx.assessmentControl.findMany({
+    where: { assessmentId },
+    select: { id: true, controlId: true, evidenceId: true, control: { select: { controlCode: true } }, _count: { select: { evidenceLinks: true } } },
+  });
+  const byControl = new Map(existing.map((e) => [e.controlId, e]));
+  const kept = new Set(controls.map((c) => c.controlId));
+  const removed = existing.filter((e) => !kept.has(e.controlId));
+  const blocked = removed.filter((e) => e._count.evidenceLinks > 0);
+  if (blocked.length > 0) {
+    throw workflow(`Evidence is linked to ${blocked.map((b) => b.control.controlCode).join(", ")} in this assessment, so it cannot be removed. Keep it and rate it as not tested if it no longer applies.`, [
+      { path: "step6", message: "A control with linked evidence cannot be removed from the assessment." },
+    ]);
+  }
+  if (removed.length > 0) await tx.assessmentControl.deleteMany({ where: { id: { in: removed.map((r) => r.id) } } });
+  for (const c of controls) {
+    const prev = byControl.get(c.controlId);
+    const evidenceId = c.evidenceId === undefined ? (prev?.evidenceId ?? null) : c.evidenceId;
+    const data = {
+      designEffectiveness: c.designEffectiveness,
+      operatingEffectiveness: c.operatingEffectiveness,
+      evidenceReference: c.evidenceReference ?? null,
+      evidenceId,
+    };
+    const row = prev
+      ? await tx.assessmentControl.update({ where: { id: prev.id }, data, select: { id: true } })
+      : await tx.assessmentControl.create({ data: { assessmentId, controlId: c.controlId, ...data }, select: { id: true } });
+    if (evidenceId && evidenceId !== prev?.evidenceId) {
+      await relyOnLibraryEvidence(tx, ctx, evidenceId, { type: "ASSESSMENT_CONTROL", id: row.id });
+    }
+  }
+}
+
 export async function saveAssessmentDraft(ctx: RequestContext, assessmentId: string, raw: unknown) {
   const input = parse(assessmentDraftSchema, raw);
   const db = getDb();
@@ -300,16 +344,7 @@ export async function saveAssessmentDraft(ctx: RequestContext, assessmentId: str
       });
     }
     if (input.controls !== undefined) {
-      await tx.assessmentControl.deleteMany({ where: { assessmentId: current.id } });
-      await tx.assessmentControl.createMany({
-        data: input.controls.map((c) => ({
-          assessmentId: current.id,
-          controlId: c.controlId,
-          designEffectiveness: c.designEffectiveness,
-          operatingEffectiveness: c.operatingEffectiveness,
-          evidenceReference: c.evidenceReference ?? null,
-        })),
-      });
+      await saveAssessedControls(tx, ctx, current.id, input.controls);
       // Controls identified during assessment become linked to the risk; links are never removed implicitly.
       await tx.riskControl.createMany({
         data: input.controls.map((c) => ({ organizationId: ctx.organizationId, riskId: current.riskId, controlId: c.controlId })),
@@ -348,6 +383,7 @@ export function factsOf(a: AssessmentWithRelations): AssessmentFacts {
       designEffectiveness: c.designEffectiveness,
       operatingEffectiveness: c.operatingEffectiveness,
       evidenceReference: c.evidenceReference,
+      evidenceId: c.evidenceId,
     })),
     residualLikelihood: a.residualLikelihood,
     residualImpact: a.residualImpact,

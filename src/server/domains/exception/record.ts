@@ -15,7 +15,7 @@ import { getDb } from "@/server/db";
 import { AppError } from "@/server/errors";
 import type { EvidenceSubject, EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects";
 import type { RecordAdapter, RecordHandle } from "@/server/platform/records/types";
-import { evidenceFrozen, FROZEN_MESSAGE, MAX_EVIDENCE_PER_EXCEPTION } from "./evidence-rules";
+import { EVIDENCE_FROZEN_STATUSES, evidenceFrozen, FROZEN_MESSAGE, MAX_EVIDENCE_PER_EXCEPTION } from "./evidence-rules";
 import { findExceptionForEvidence, listExceptionActivity, listExceptions, lockExceptionForEvidence, type EvidenceExceptionRecord } from "./service";
 
 /** The exception module's adapter in the record registry. Every answer comes from the exception module's own visibility rules. */
@@ -28,6 +28,8 @@ function evidenceSubject(ex: EvidenceExceptionRecord): EvidenceSubject {
     type: "EXCEPTION",
     id: ex.id,
     label: ex.exceptionNumber,
+    title: ex.title,
+    href: href(ex.exceptionNumber),
     classification: ex.classification,
     frozen: evidenceFrozen(ex.status),
     frozenMessage: FROZEN_MESSAGE,
@@ -53,6 +55,8 @@ const evidence: EvidenceSubjectAdapter = {
   idOfLink: (link) => link.exceptionId,
   validRole: (role) => EXCEPTION_ROLES.includes(role),
   roles: EXCEPTION_ROLES,
+  linkVisibilityWhere: (ctx) => ({ subjectType: "EXCEPTION", exception: exceptionVisibilityWhere(ctx) }),
+  frozenLinkWhere: () => ({ subjectType: "EXCEPTION", exception: { status: { in: [...EVIDENCE_FROZEN_STATUSES] } } }),
 };
 
 function handle(ctx: RequestContext, ex: EvidenceExceptionRecord): RecordHandle {

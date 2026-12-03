@@ -37,6 +37,8 @@ export const assessmentDraftSchema = z.object({
         designEffectiveness: z.enum(enumValues(EffectivenessState)),
         operatingEffectiveness: z.enum(enumValues(EffectivenessState)),
         evidenceReference: patchText(1000),
+        /** A library evidence item; undefined keeps the current one, blank or null clears it. */
+        evidenceId: patchId,
       }),
     )
     .max(100)

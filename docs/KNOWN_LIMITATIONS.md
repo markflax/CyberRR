@@ -15,7 +15,7 @@ Stated plainly so that nobody relies on something that is not there.
 - Scales, bands and appetite thresholds are project defaults, not framework requirements, and
   cannot be edited in the UI.
 - Control effectiveness is the assessor's recorded judgment. There is no control testing.
-- Evidence for risks, assessments and controls is a text reference. Nothing is uploaded, hashed or checked for currency. Exceptions can attach files (see Exception management).
+- Evidence for an assessed control is a library document or a text reference; controls and exceptions hold documents (see Evidence library). Risks themselves and treatments have text references only, which are not checked.
 - Selecting the Accept strategy marks the risk as requiring formal acceptance, but there is no
   acceptance record with approver, conditions or expiry. (Exceptions have acceptance records;
   risks do not yet.)
@@ -89,8 +89,8 @@ Stated plainly so that nobody relies on something that is not there.
   it is append-only for the runtime role, not tamper-proof against the schema owner.
 - No bulk actions on registers: none is safe yet (reassign and remind need My Work and
   notifications).
-- Risks have no Evidence tab yet; the standard Evidence heading is left out until evidence can
-  be attached to risks (G4).
+- Risks have no Evidence tab; evidence attaches to the risk's assessed controls (G4), shown on
+  the Controls tab, not to the risk.
 - The audit event for a saved view includes the filters, including any search text.
 - My Workspace shows 25 rows per list with complete counts, and no way yet to page further or
   to open the full list as a pre-filtered register. The approvals list reads at most the 500
@@ -102,7 +102,7 @@ Stated plainly so that nobody relies on something that is not there.
   is theirs (for example a treatment they own). This matches what they can open.
 - The workspace is not a notification system: nothing tells a person that work has arrived.
 - Demo data removal (`db:remove-demo`) deletes saved views, position snapshots, exception records,
-  inventory records and access scope assignments of the demo organization.
+  inventory records, evidence reviews and links, and access scope assignments of the demo organization.
 
 ## Organization context and inventory (G3)
 
@@ -126,6 +126,37 @@ Stated plainly so that nobody relies on something that is not there.
 - Organization structure entries cannot be deleted, retired or merged, and the screen needs
   organization-wide access. A change to where a business unit sits applies to scoped users from
   their next request; open pages are not refreshed.
+
+## Evidence library (G4)
+
+- Links cannot be removed. A document linked to the wrong record stays linked; the link records
+  who made it and for what role.
+- Replacing or clearing the library evidence chosen for an assessed control leaves the earlier
+  link in place; the assessed control then shows the new choice and the evidence tab of neither
+  record changes.
+- The classification floor is checked when linking. Raising a record's classification later does
+  not re-check documents already linked to it.
+- A document supporting a submitted or approved assessment, or a closed exception, takes no new
+  versions or supersession from any record. To change the content, add a new document.
+- Versions added from the library page are audited on the document only, not on each record it
+  supports.
+- An administrator report of stored files that no document uses (left by a failure between
+  upload and link) is not built; removing such files would need a migration-role procedure and
+  the owner's approval. Backlog.
+- Coverage says whether a current, unrejected document is held for each expected role. It does
+  not judge adequacy, and on an exception a typed supporting reference still counts as covering
+  a kind even when the only document of that kind is expired.
+- Expiry is a stated valid-until date; nothing checks it against the document's content. A
+  review records a person's judgment; the platform does not verify the document.
+- Library evidence is offered in the assessment wizard only for controls that have documents
+  linked in the library; exception compensating controls still use a text reference.
+- Rolling back the catalog migration removes control and assessed-control links and the numbers;
+  documents linked only to controls stay in the database unlinked and are then unreachable in the
+  application. Re-applying numbers documents again by creation time.
+- The demo assessments do not point at library evidence; the demo evidence is on controls and one
+  exception only.
+- The navigation item is "Evidence Library"; the plan's blade text called it "Evidence
+  Repository".
 
 ## Exception management
 
@@ -154,8 +185,10 @@ Phases 1 to 3 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MAN
 - The completeness view checks that a required kind of document is present, not that it is
   adequate or current. Links are recorded, not fetched or checked.
 - Evidence files are not part of CSV exports or position snapshots.
-- The development database `cyber_risk` has not had migration `20261204000000_evidence_library`
-  applied; run `npm run db:deploy` (with the owner's approval) before using evidence there.
+- The development database `cyber_risk` may not have the evidence migrations
+  (`20261204000000_evidence_library`, and G4's `20261208000000_evidence_subject_enums` and
+  `20261208000100_evidence_catalog`) applied; run `npm run db:deploy` (with the owner's approval)
+  before using evidence there.
 - Creating a new draft risk from an exception is not built (backlog E2 remainder). The
   reassessment flag points the risk owner at an existing risk only.
 - Reassessment flags are raised when an exception is authorized or a valid exception is linked.
@@ -211,7 +244,7 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 - No screen for the risk category list. Organization structure has a screen (G3) without delete.
 - One organization per user. No cross-organization administration.
 - **Access scope (G1)** covers risks, exceptions, assets and business processes (G3). The controls library, evidence documents
-  (which follow their exception) and the methodology are not scoped.
+  (which follow the records they support) and the methodology are not scoped.
 - A person with no scope assignment is organization-wide, so a new user reaches everything their roles
   allow until an administrator limits them. Scope is opt-in per person; there is no "scoped by default" mode.
 - A record is in scope when any one of its business unit, legal entity or region matches (a unit also

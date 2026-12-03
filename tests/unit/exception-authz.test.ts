@@ -196,9 +196,13 @@ describe("evidence documents", () => {
     expect(canViewEvidence(ctx(["CISO"]), { classification: "RESTRICTED", createdById: "x" })).toBe(true);
     expect(canViewEvidence(ctx(["READ_ONLY_USER"]), { classification: "CONFIDENTIAL", createdById: "x" })).toBe(false);
   });
-  it("builds a filter that admits documents with no version above clearance, or the uploader's own", () => {
+  it("builds a filter that admits documents with no version above clearance, or the uploader's or owner's own", () => {
     expect(evidenceVisibilityWhere(ctx(["SECURITY_ANALYST"], "u1"))).toEqual({
-      OR: [{ versions: { none: { classification: { notIn: ["PUBLIC", "INTERNAL", "CONFIDENTIAL"] } } } }, { createdById: "u1" }],
+      OR: [
+        { versions: { none: { classification: { notIn: ["PUBLIC", "INTERNAL", "CONFIDENTIAL"] } } } },
+        { createdById: "u1" },
+        { AND: [{ ownerId: { not: null } }, { ownerId: "u1" }] },
+      ],
     });
   });
   it("lets only the CISO and Cyber Risk Manager manage required flags, holds and superseding", () => {

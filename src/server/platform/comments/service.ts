@@ -2,7 +2,7 @@ import { z } from "zod";
 import { recordAudit } from "@/server/audit/audit";
 import type { RequestContext } from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
-import { validation } from "@/server/errors";
+import { forbidden, validation } from "@/server/errors";
 import { mergeActivity } from "@/server/platform/records/activity";
 import { adapterFor, parseRecordRef } from "@/server/platform/records/registry";
 import { optionalId, parse, text } from "@/server/validation";
@@ -31,6 +31,7 @@ export async function addComment(ctx: RequestContext, rawRef: unknown, raw: unkn
   const adapter = adapterFor(ref.type);
   const db = getDb();
   const record = await adapter.find(db, ctx, ref.id);
+  if (!adapter.commentArc) throw forbidden(`Comments are not available on a ${adapter.noun.toLowerCase()}.`);
   record.require("comment");
   const arc = adapter.commentArc(record.id);
   if (input.correctsId) {
@@ -61,6 +62,7 @@ export async function listComments(ctx: RequestContext, rawRef: unknown, take = 
   const adapter = adapterFor(ref.type);
   const db = getDb();
   const record = await adapter.find(db, ctx, ref.id);
+  if (!adapter.commentArc) return [];
   return db.comment.findMany({
     where: { organizationId: ctx.organizationId, ...adapter.commentArc(record.id) },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -75,7 +77,7 @@ export async function listRecordTimeline(ctx: RequestContext, rawRef: unknown, t
   const adapter = adapterFor(ref.type);
   const record = await adapter.find(getDb(), ctx, ref.id);
   const [events, comments] = await Promise.all([adapter.activity(ctx, record.id, take), listComments(ctx, ref, take)]);
-  return { entries: mergeActivity(events, comments), canComment: record.can("comment") };
+  return { entries: mergeActivity(events, comments), canComment: !!adapter.commentArc && record.can("comment") };
 }
 
 export type RecordTimeline = Awaited<ReturnType<typeof listRecordTimeline>>;

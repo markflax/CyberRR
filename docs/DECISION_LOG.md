@@ -910,3 +910,91 @@ renames are serialized by the organization lock).
 made from the risk side; the asset's Relationships tab shows the current links. Exceptions do not
 yet require an inventory asset; the text identifier remains the scope of record. CMDB sync (G40)
 can set provenance through the same `Provenance` parameter the import uses.
+
+## ADR-025: Shared evidence library: catalog, reuse across records, and review (platform phase G4)
+
+**Status:** accepted
+
+**Context.** E3 (ADR-020) built evidence as a shared layer with one subject, the exception. Control
+owners kept "evidence" as a text reference on each risk assessment, so the same report was typed
+again for every risk, nothing said when it went out of date, and nobody but the uploader had
+looked at it. G4 makes evidence a library: held once, catalogued, linked to every record it
+supports, and reviewed.
+
+**Decisions.**
+
+1. **Two new subjects.** `CONTROL` (a library control) and `ASSESSMENT_CONTROL` (a control as
+   assessed in one risk assessment), each a record adapter with its own roles: design, operating,
+   implementation and other supporting evidence for controls; effectiveness and supporting
+   evidence for assessed controls. Exception roles stay the `ExceptionDocumentKind` values. Each
+   subject adds a nullable foreign key on `EvidenceLink`, a unique index per document and record,
+   and a case in the subject CHECK. A control is classified Internal; an assessed control takes its
+   risk's classification. Attaching to a control needs `control.manage`; to an assessed control,
+   `risk.assess` on the risk while the assessment is a draft. Controls have no comment thread: the
+   registry's `commentArc` is now optional, and comments are refused on a record type without one.
+2. **Catalog on the document.** `EVD-YYYY-NNNN` numbers from the existing counter (existing rows
+   are numbered in the migration, by creation time within each organization and year) and
+   nullable catalog fields: evidence type, source system, collection method, collected time,
+   owner, reporting period and valid-until date. A field not recorded is shown as "Not recorded",
+   never as a default. The owner must be an active person in the organization cleared for the
+   document's classification, checked again when a version raises it.
+3. **Review is append-only and never by the uploader.** `EvidenceReview` rows (accepted or
+   rejected, reviewer, note; a rejection says why) are insert-only for the runtime role. The
+   reviewer differs from the person who uploaded the version, in the service, in a CHECK
+   (`EvidenceReview_reviewer_not_uploader`) and in a trigger that copies the uploader from the
+   version. Only the latest version of a current document is reviewed. `Evidence.reviewStatus`
+   and `reviewedVersion` are a summary kept by triggers: set when a review is inserted, cleared
+   when a version is added, and refused when the application writes them directly. Null means not
+   reviewed; there is no "not reviewed" value to forget to set. New permission `evidence.review`:
+   CISO, cyber risk manager, compliance manager, risk assessor and control tester.
+4. **Expiry is derived when read.** The valid-until date is the last UTC calendar day on which the
+   document is valid; within 30 days it is "expiring soon". Nothing changes in the database on the
+   day, so there is no job to fail.
+5. **The classification floor refuses, it never raises.** Linking an existing document to a
+   record classified above its latest version is refused with a message naming both
+   classifications and the fix (add a version at the record's classification first). It is checked
+   again under lock. This settles the plan's first "point for G4".
+6. **Library visibility.** A document appears in the library to someone with `evidence.view` who
+   uploaded it, owns it, or is cleared for every version and can see at least one record it
+   supports. The detail page lists the linked records the reader can see and a count of the rest,
+   without their labels. Evidence-level audit events (`recordType` "Evidence") hold record ids,
+   never other records' labels; each record's own history keeps its `<record>.evidence_*` events.
+   The register's "supports" filter uses only links the reader can see, so it does not disclose
+   the type of a hidden record.
+7. **A document relied on by a closed record is frozen everywhere.** If any linked exception is
+   closed to changes (E3's frozen statuses) or any linked assessment is no longer a draft, the
+   document takes no new versions and cannot be superseded, from any record. This keeps E3's
+   guarantee that a closed exception's evidence does not change, and keeps approved assessments
+   immutable. A current document can still be linked to further records; to change its content,
+   add a new document.
+8. **Assessed controls point at library evidence.** `AssessmentControl.evidenceId` is optional,
+   next to `evidenceReference`; either satisfies the submission rule for an asserted control. The
+   item is checked (visible, current, at or above the risk's classification) and linked to the
+   assessed control as effectiveness evidence in the save's transaction. Assessed controls are now
+   saved in place instead of deleted and re-created, so their ids, and the links to them, are
+   stable; removing a control that has linked evidence is refused. The selection is not carried
+   into the next assessment.
+9. **Completeness by role.** `roleCompleteness` generalizes the exception's kind completeness: a
+   role is present, present but unscanned, covered by a typed reference, expired, rejected or
+   missing; expired and rejected do not cover it. A control expects design and operating evidence.
+   Coverage is not a conclusion that the control is effective, and the page says so.
+10. **Permissions.** `evidence.view` (every internal role), `evidence.manage` (catalog and new
+    versions from the library: any document for the CISO, cyber risk manager and compliance
+    manager; documents they uploaded or own for practitioners), `evidence.review` and
+    `evidence.export` (CISO, cyber risk manager, compliance manager, internal auditor). Holds,
+    the required flag and superseding stay on the record pages under each record's permission.
+11. **Unreferenced files are not reported yet.** Upload and link stay in separate transactions
+    (ADR-020 decision 12). The administrator report of unreferenced files is in the backlog;
+    removing such files would be a migration-role procedure needing Mark's approval, because files
+    are append-only. This settles the plan's third point; the second was settled in G2 (ADR-023).
+
+**Alternatives not taken.** Raising the document's classification automatically when linking
+(the plan forbids it). A `NOT_REVIEWED` status value (a missing review would look like a status).
+Copying evidence per record (the purpose of the library is one item, many links). Removing links
+(links are evidence of what a decision relied on; unlinking is in the backlog with its own audit
+rules). Letting a closed record's document change for open records (the closed record would then
+show content it did not rely on).
+
+**Consequence.** Existing exception evidence is unchanged and gains a number. A rollback of the
+catalog migration removes control and assessed-control links (documents linked only to controls
+stay, unlinked) and the numbers; re-applying numbers the documents again by creation time.

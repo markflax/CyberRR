@@ -105,7 +105,7 @@ Mitigations are in section 13.
 ### 2.3 Authentication, roles and permissions
 
 - **Sign-in:** next-auth 4. `RequestContext` is rebuilt from the database on every request. Entra ID sign-in exists but has never been tested against a real tenant. Development sign-in is impossible in production.
-- **Roles and permissions:** 16 roles and **42 permissions** in a flat, exhaustively tested table (`permissions.ts`). `IMPLEMENTATION_STATUS.md` says 28, so the documentation has drifted. Scope is `any` or `party`, with a confidentiality clearance per role.
+- **Roles and permissions:** 16 roles and 42 permission entries when this plan was written (**46 permissions** after G4) in a flat, exhaustively tested table (`permissions.ts`). `IMPLEMENTATION_STATUS.md` says 28, so the documentation has drifted. Scope is `any` or `party`, with a confidentiality clearance per role.
 - **Records you cannot see:** reported as not found.
 - **Not yet built:**
   - business-unit, legal entity and geographic scoping (exception plan D5, deferred)
@@ -589,6 +589,7 @@ These come from the repository rules:
     - IDOR (insecure direct object reference) attempts on download through the new subjects
   - e2e: upload once, then link the same item to a control and to an exception
 - Criteria: 5, 12, 13.
+- **Delivered** (see ADR-025 in `DECISION_LOG.md` and `EVIDENCE_LIBRARY.md`). Differences from this text: the migrations are `20261208000000_evidence_subject_enums` and `20261208000100_evidence_catalog`, with a rollback and the record-preservation test in `tests/integration/evidence-library.test.ts`; four `evidence.*` permissions (view, manage, review, export), and the control tester gains evidence review and party-scoped catalog editing; the review state on `Evidence` (`reviewStatus`, `reviewedVersion`) is a summary written only by triggers from `EvidenceReview`, null meaning not reviewed; the classification floor refuses the link (it never creates a version); a document is visible in the library to its uploader, its owner, or a person cleared for all versions who can see a record it supports; E3's frozen rule is extended so a document supporting a closed exception or a submitted assessment takes no new versions or supersession from any record; a control detail page (`/controls/<code>`) was built to hold control evidence, and controls have no comment thread (the registry's comment arc became optional); assessed controls are now saved in place so links to them survive draft saves, a control with linked evidence cannot be removed from the draft, and the chosen evidence is not carried into the next assessment; links to assessed controls are made only from the wizard, and the library page links to controls and exceptions; links cannot be removed; the navigation item is "Evidence Library" (section 2 called it "Evidence Repository"); the unreferenced-files report is not built and is in the backlog (removal would be a migration-role procedure needing Mark's approval); the "two registries" point was settled in G2.
 
 **G5. Workflow and approval engine, with the Policy Library**
 - Scope:

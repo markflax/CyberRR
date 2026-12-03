@@ -24,6 +24,8 @@ const STEPS: [label: string, sql: string][] = [
   ["position snapshots", `DELETE FROM "PositionSnapshot" WHERE "organizationId" = ANY($1)`],
   ["comments", `DELETE FROM "Comment" WHERE "organizationId" = ANY($1)`],
   ["evidence links", `DELETE FROM "EvidenceLink" WHERE "organizationId" = ANY($1)`],
+  ["evidence reviews", `DELETE FROM "EvidenceReview" WHERE "organizationId" = ANY($1)`],
+  ["assessed control evidence", `UPDATE "AssessmentControl" SET "evidenceId" = NULL WHERE "evidenceId" IN (SELECT "id" FROM "Evidence" WHERE "organizationId" = ANY($1))`],
   ["evidence versions", `DELETE FROM "EvidenceVersion" WHERE "organizationId" = ANY($1)`],
   ["evidence documents", `DELETE FROM "Evidence" WHERE "organizationId" = ANY($1)`],
   ["file scan results", `DELETE FROM "FileScanResult" WHERE "organizationId" = ANY($1)`],

@@ -101,6 +101,26 @@ describe("database protection check", () => {
     expect(REQUIRED_UNIQUE_INDEXES).toEqual(expect.arrayContaining(["Asset_organizationId_assetNumber_key", "RiskAsset_riskId_assetId_key", "ProcessAsset_processId_assetId_key"]));
   });
 
+  it("covers the evidence library: append-only reviews, reviewer segregation, catalog integrity and one link per record", () => {
+    expect(APPEND_ONLY_TABLES).toEqual(expect.arrayContaining(["EvidenceReview"]));
+    expect(REQUIRED_TRIGGERS).toEqual(
+      expect.arrayContaining([
+        "evidence_link_same_organization",
+        "evidence_catalog_integrity",
+        "evidence_review_integrity",
+        "evidence_review_applied",
+        "evidence_version_resets_review",
+        "assessment_control_evidence_same_organization",
+      ]),
+    );
+    expect(REQUIRED_CHECK_CONSTRAINTS).toEqual(
+      expect.arrayContaining(["Evidence_number_format", "Evidence_reporting_period_valid", "Evidence_review_state_consistent", "EvidenceReview_reviewer_not_uploader", "EvidenceReview_rejection_explained"]),
+    );
+    expect(REQUIRED_UNIQUE_INDEXES).toEqual(
+      expect.arrayContaining(["Evidence_organizationId_evidenceNumber_key", "EvidenceLink_evidenceId_controlId_key", "EvidenceLink_evidenceId_assessmentControlId_key"]),
+    );
+  });
+
   it("reports a runtime role that can delete or truncate evidence documents", () => {
     expect(protectionProblems({ ...complete(), noDeletePrivileges: ["Evidence:DELETE"] })).toEqual([
       "The connected database role holds DELETE on Evidence, which must never be deleted from.",

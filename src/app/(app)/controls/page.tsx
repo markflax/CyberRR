@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ControlForm } from "@/components/ControlForm";
 import { EmptyState, PageHeader, Panel, StatusBadge } from "@/components/ui";
 import { label } from "@/lib/format";
@@ -38,7 +39,7 @@ export default async function ControlsPage() {
               <tbody>
                 {controls.map((c) => (
                   <tr key={c.id} className="hover:bg-surface-2">
-                    <td className="td whitespace-nowrap font-mono text-xs">{c.controlCode}</td>
+                    <td className="td whitespace-nowrap font-mono text-xs"><Link className="link" href={`/controls/${c.controlCode}`}>{c.controlCode}</Link></td>
                     <td className="td min-w-64">
                       {c.name}
                       {c.objective && <p className="text-xs text-muted">{c.objective}</p>}

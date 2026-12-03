@@ -9,6 +9,7 @@ import { getContext } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
 import { submissionIssues } from "@/server/domains/assessment/rules";
 import { factsOf, getAssessmentWorkspace } from "@/server/domains/assessment/service";
+import { listControlEvidenceChoices } from "@/server/domains/evidence/service";
 import { todayUtc } from "@/server/validation";
 
 export const metadata: Metadata = { title: "Risk assessment" };
@@ -41,6 +42,8 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
 
   const { definition, previousApproved, controls, people, appetite } = workspace as Required<typeof workspace>;
   const s = (value: string | null) => value ?? "";
+  const evidenceChoices = await listControlEvidenceChoices(ctx, controls.map((c) => c.id), risk.classification);
+  const selectedEvidence = Object.fromEntries(draft.controls.filter((c) => c.evidenceId && c.evidence).map((c) => [c.evidenceId, c.evidence?.evidenceNumber ?? ""]));
 
   return (
     <>
@@ -55,6 +58,8 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
         impactLevels={definition.impactLevels}
         bands={definition.bands}
         controlsLibrary={controls}
+        evidenceChoices={evidenceChoices}
+        selectedEvidence={selectedEvidence}
         people={people}
         previous={
           previousApproved
@@ -85,6 +90,7 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
             designEffectiveness: c.designEffectiveness,
             operatingEffectiveness: c.operatingEffectiveness,
             evidenceReference: s(c.evidenceReference),
+            evidenceId: s(c.evidenceId),
           })),
           residualLikelihood: draft.residualLikelihood,
           residualImpact: draft.residualImpact,

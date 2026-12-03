@@ -592,7 +592,7 @@ const DETAIL_INCLUDE = {
       treatmentOwner: { select: { id: true, name: true } },
       scoringModelVersion: { include: { scoringModel: true } },
       impactRatings: true,
-      controls: { include: { control: true } },
+      controls: { include: { control: true, evidence: { select: { evidenceNumber: true } } } },
       approvals: {
         orderBy: { requestedAt: "desc" },
         include: { requestedBy: { select: { name: true } }, decidedBy: { select: { name: true } } },
