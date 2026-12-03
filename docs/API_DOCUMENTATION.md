@@ -151,6 +151,33 @@ non-GET route.
 An exception the caller cannot see is reported as 404. Errors use the shape above; 413 is not
 used: an oversized body is a 422 validation error.
 
+## Evidence library
+
+Same session and cross-site rules as exception evidence. A document the caller cannot see in the
+library (ADR-025: uploader, owner, or cleared for every version and able to see a record it
+supports), or a record they cannot see, is reported as 404.
+
+- `POST /api/v1/evidence/upload`: multipart form with `file`, `subjectType` (`CONTROL`,
+  `ASSESSMENT_CONTROL` or `EXCEPTION`), `subjectId`, `role` (one of the subject's roles), `title`,
+  optional `description`, `labels`, `classification` (not below the record's), `required`,
+  `retainUntil`, and the catalog fields `evidenceType`, `sourceSystem`, `collectionMethod`,
+  `collectedAt`, `ownerId`, `reportingPeriodStart`, `reportingPeriodEnd`, `expiresOn`. Creates the
+  document, numbers it and links it to the record. Returns 201 with the evidence id and number.
+  Requires the record's own permission (`control.manage`, `risk.assess` on a draft assessment, or
+  `exception.edit`).
+- `POST /api/v1/evidence/{evidenceId}/versions`: multipart form with `file`, `rowVersion`,
+  `changeNote`, optional `classification`, and optionally `subjectType` and `subjectId` to add it
+  through a linked record; without them the caller needs `evidence.manage` on the document.
+  Refused (409) when any record the document supports is closed to changes; stale `rowVersion`
+  returns 409.
+- `GET /api/v1/evidence/{evidenceId}/versions/{version}`: the file, with the same headers and hash
+  check as the exception download. Audited on the document.
+- `GET /api/v1/evidence/export`: CSV of the filtered library (query parameters `q`,
+  `evidenceType`, `review`, `expiry`, `ownerId`, `subjectType`, `status`), named
+  `evidence-library-YYYY-MM-DD.csv`. Catalog fields, review state, expiry and the number of linked
+  records the caller can see; never file contents. Requires `evidence.export`. Audited as
+  `evidence.exported`.
+
 ## Not available
 
 Create, update, assessment and approval endpoints (for risks and exceptions); a single

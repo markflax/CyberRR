@@ -12,8 +12,9 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G1: new roles and business-unit, legal entity and region access | delivered: six roles, `UserScopeAssignment`, scope on risks, exceptions, exports, counts and the dashboard (ADR-022) |
 | G2: shared record kit | delivered: one record registry absorbing the evidence subject adapters, shared comments (now also on risks, `risk.comment`), standard detail tabs, shared record and register components, column chooser, saved views per register with exception register views (ADR-023) |
 | G3: organization context and inventory | delivered: organization structure administration, asset and business process inventory with crown jewels, data classification, owners, scope and provenance, asset CSV import, risk to asset and process links, process to asset links, exception scope items pointing at assets (ADR-024) |
-| G4: shared evidence library | next |
-| G5 to G41 | not started; see section 8 of the plan |
+| G4: shared evidence library | delivered: evidence on library controls and on assessed controls next to exception evidence, EVD numbers and catalog fields, review by someone other than the uploader (append-only), expiry derived when read, classification floor on linking, Evidence Library register and document page with hidden-link count, reuse across records, library evidence in the assessment wizard, completeness by required role, control detail page (ADR-025, [EVIDENCE_LIBRARY.md](EVIDENCE_LIBRARY.md)) |
+| G5: workflow and approval engine, with the Policy Library | next |
+| G6 to G41 | not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -24,7 +25,7 @@ folded into the platform plan.
 |---|---|
 | Application shell | authenticated layout, navigation with unbuilt modules hidden and expandable groups shown by permission, breadcrumbs |
 | Authentication | next-auth sessions; development sign-in outside production |
-| Authorization | 22 roles, 42 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets and business processes |
+| Authorization | 22 roles, 46 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets and business processes |
 | Organization hierarchy | legal entities, regions, business units as risk, exception and inventory attributes and filters; administered at `/admin/organization` (create, rename, place a business unit in a legal entity and region; reason required; names unique ignoring case; audited; no deletion) |
 | Asset inventory | `/inventory/assets`: register with filters (kind, data classification, status, owner, business unit, region, crown jewels only), saved views, column chooser and CSV export; create, edit with concurrency check, retire and reactivate with reason (no deletion); detail page with related risks, business processes and exceptions (hidden ones counted), comments and history; CSV import with check, all-or-nothing import and provenance |
 | Business processes | `/inventory/processes`: register, saved views, export; create, edit, retire and reactivate; stated criticality and recovery time and point objectives; link and unlink the assets a process depends on |
@@ -34,7 +35,8 @@ folded into the platform plan.
 | Risk detail | overview, assessment, controls, treatment, approvals, assets and processes, exceptions and activity tabs; append-only comments merged into the activity history |
 | Assessment wizard | 13 steps, saved drafts, live submission checks shared with the server |
 | Scoring engine | versioned 5×5, explanations, independent inherent, residual and target |
-| Controls | library; per-assessment design and operating effectiveness with evidence reference |
+| Controls | library with a detail page per control (overview, linked risks, evidence with design and operating coverage, history); per-assessment design and operating effectiveness with a library evidence item or an evidence reference |
+| Evidence library | `/evidence`: register of documents the reader may see with filters (type, review, expiry, records supported, owner, status), saved views, column chooser and audited CSV export; document page with catalog (edited with a concurrency check), review history and accept or reject by someone other than the uploader, versions and downloads, records supported (hidden ones counted, not named) and history; one document linked to several controls, assessed controls and exceptions with a role on each; linking refused below the record's classification; documents relied on by a closed record take no new versions |
 | Appetite | enterprise and per-category statements; evaluation; Accept does not hide a breach |
 | Treatment | strategy, action, owner, due date, target risk; treatment record created on approval |
 | Treatment progress | start, report complete with evidence reference, independent validation or rejection, cancel with reason, change due date with reason (original kept); segregation of duties (service and database); risk lifecycle follows its treatments; rating never changed |
@@ -46,18 +48,18 @@ folded into the platform plan.
 | Import | CSV of risks and of assets: template, line-by-line check of every row, all-or-nothing import, file hash guard against changed or repeated files, imported risks Draft and unassessed, batch record and audit events |
 | Methodology and appetite change | propose a scoring change (labels, definitions, three thresholds) or an appetite statement (enterprise or per category); a different person approves or rejects (CISO only); activation supersedes the one in force; the preview of an appetite change is simulated and writes nothing; database checks on status, separation of duties and one active or pending per scope |
 | Position snapshots | on-demand capture of the dashboard figures and every non-archived risk, in one repeatable-read transaction with its audit event; append-only for the runtime role; list, detail, comparison of two snapshots or a snapshot with the current register; metrics compared only when computed with the same definitions; capture refused when the caller cannot see the whole register |
-| Saved views | on the risk, exception, asset and business process registers: a person saves the register's filters, sort order and columns under a name (up to 25 per register, unique per register ignoring case), applies it with one click, and deletes it; private to its owner; creating and deleting are audited; a stored view is validated again with its register's rules when read and applying it runs the register query under the caller's own access |
-| Shared record kit | record registry and access dispatcher for risks, exceptions, assets and business processes (evidence, comments and related records go through it); shared comments with corrections; standard detail tabs checked in code; shared header, tabs, related-records and activity panels; shared filter panel, results table, column chooser (columns kept in the address and in saved views) and export button; the exception Related Records tab hides risks the viewer cannot see and counts them |
+| Saved views | on the risk, exception, asset, business process and evidence registers: a person saves the register's filters, sort order and columns under a name (up to 25 per register, unique per register ignoring case), applies it with one click, and deletes it; private to its owner; creating and deleting are audited; a stored view is validated again with its register's rules when read and applying it runs the register query under the caller's own access |
+| Shared record kit | record registry and access dispatcher for risks, exceptions, assets, business processes, controls and assessed controls (evidence, comments and related records go through it); shared comments with corrections; standard detail tabs checked in code; shared header, tabs, related-records and activity panels; shared filter panel, results table, column chooser (columns kept in the address and in saved views) and export button; the exception Related Records tab hides risks the viewer cannot see and counts them |
 | My Workspace | `/workspace`, open to every role that can view the register: my risks (owner, sponsor or risk manager; open risks only; unassessed and outside-appetite counts), my assessments (in progress, awaiting approval, returned), my approvals (waiting for my decision, using the approval rule including segregation of duties; submitted by me), my treatments (owned and unfinished with overdue and due-soon marking; completed work waiting for my validation, excluding work I own or reported); each list shows 25 rows and the full count; reads only through domain services |
 | Exception management (Phase 1) | see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md): request from scratch or from a risk; seven-step guided form with saved drafts and live submission checks shared with the server; four independently assessed positions scored by the engine; compensating controls from the library; immutable versions with SHA-256; routed approval (security concurrence, then acceptance by the named risk owner with a tier approver by rating or tolerance); segregation of duties and one decision per person per version (service and database); information requests and resubmission; rejection and withdrawal; no backdating; validity and expiry derived from dates when read; authorization periods and risk acceptance records (append-only); register with filters, sort, paging and CSV export; My Exceptions, My Approvals with a navigation count, Expiring, Overdue, Risk Acceptance Records and exception audit history; Exceptions tab and Request exception action on risks; 19 default categories with 4 subcategories and policy v1 for every organization |
 | Exception management (Phase 2) | renewal as a new approved version (no automatic extension, no backdating after a lapse, history and cumulative age kept, CISO escalation from the third renewal) with a Renewal Requests list; suspension and reinstatement (expiry unchanged); revocation by the CISO with period termination; closure with independent validation (service and database); emergency path (CISO-only approval, 72-hour limit, mandatory retrospective review that revokes on rejection, no renewal); periodic reviews with review-overdue status and filters; reassessment flags on linked risks, cleared by an approved risk assessment; non-waivable requirements in the policy (empty by default); policy v2 and workflow `exception-v2` |
 | Exception management (Phase 3) | evidence on exceptions in a shared, subject-agnostic library (see [ADR-020](DECISION_LOG.md)): upload of PDF, PNG, JPEG, Word, Excel, PowerPoint and text files up to 10 MiB checked by content, SHA-256 on every file and verified on download, optional ClamAV scanning (off by default, fail closed), notes in a safe Markdown subset and external links, immutable versions with a change note, classification per version that cannot fall, required flag, legal hold and retention date, supersede with reason, completeness of the category's required documentation, evidence frozen on terminal exceptions, append-only comments; every mutation and download audited; cross-site check on every mutating API route |
-| Export | CSV of the filtered risk, exception, asset and business process registers; authorized, audited, formula-safe |
-| API | `GET /api/v1/health`, `/risks`, `/risks/export`, `/exceptions`, `/exceptions/export`, `/assets/export`, `/processes/export`; exception evidence: `GET` and `POST /exceptions/{number}/evidence`, `POST .../{evidenceId}/versions`, `GET .../versions/{version}` (download) |
+| Export | CSV of the filtered risk, exception, asset, business process and evidence registers; authorized, audited, formula-safe |
+| API | `GET /api/v1/health`, `/risks`, `/risks/export`, `/exceptions`, `/exceptions/export`, `/assets/export`, `/processes/export`; exception evidence: `GET` and `POST /exceptions/{number}/evidence`, `POST .../{evidenceId}/versions`, `GET .../versions/{version}` (download); evidence library: `POST /evidence/upload`, `POST /evidence/{evidenceId}/versions`, `GET /evidence/{evidenceId}/versions/{version}`, `GET /evidence/export` |
 | User administration | add users, change roles, deactivate and reactivate; reason required; no self-change; authority re-checked inside the transaction; audited |
 | Organization bootstrap | `npm run org:bootstrap` creates a real organization and its first administrator in one transaction |
 | Database protection check | the application refuses to serve if audit triggers, integrity constraints or audit privilege restrictions are missing |
-| Demo data | fictional enterprise, 54 risks and 26 exceptions (including renewed, renewal pending, suspended, closure pending, closed, revoked and emergency examples), 10 assets and 4 business processes marked as simulated, with 17 links to risks, created through domain services; removal script |
+| Demo data | fictional enterprise, 54 risks and 26 exceptions (including renewed, renewal pending, suspended, closure pending, closed, revoked and emergency examples), 10 assets and 4 business processes marked as simulated, with 17 links to risks, 5 control evidence documents (3 reviewed, 1 expired, 1 also supporting an exception), created through domain services; removal script |
 
 ## Delivered, not verified
 
@@ -87,8 +89,8 @@ The remaining exception management phases are folded into the platform plan (sec
 business-unit scoping to G1, overview dashboard and reports to G8 and G27 to G32,
 notifications and scheduled processing to G6, integrations and AI to G20 and G36 to G38.
 
-Not started: control testing, evidence collection and expiry for other modules (the file store and
-evidence library exist; only exceptions use them), framework mapping in the product, POA&M,
+Not started: control testing, evidence on modules other than controls, assessed controls and
+exceptions (each later module adds its own subject), framework mapping in the product, POA&M,
 configurable workflow, notifications, indicators, integrations, incident materiality,
 quantification, board reporting, and the five platform blades (assessments, third-party risk,
 policy and control mapping, dashboards and reporting, AI and analytics).
@@ -141,6 +143,15 @@ identifier with no asset. Apply them with `npm run db:deploy` and regenerate the
 unique indexes and the revoked DELETE on `Asset` and `BusinessProcess` are present. The demo
 inventory appears only after the demo organization is removed and re-seeded, which needs the
 owner's approval; without it the inventory registers are empty.
+
+The G4 migrations (`20261208000000_evidence_subject_enums`, `20261208000100_evidence_catalog`) are
+additive: existing evidence keeps its versions and exception links and is numbered `EVD-YYYY-NNNN`
+in creation order; catalog fields start as not recorded and no document starts reviewed. Apply
+them with `npm run db:deploy` and regenerate the client with `npm run db:generate`; the
+protections check refuses requests until the new triggers, checks and the revoked UPDATE, DELETE
+and TRUNCATE on `EvidenceReview` are present. The demo control evidence appears only after the
+demo organization is removed and re-seeded, which needs the owner's approval; without it the
+library holds only existing exception evidence.
 
 ## Repository
 

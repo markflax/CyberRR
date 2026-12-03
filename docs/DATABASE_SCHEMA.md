@@ -24,6 +24,8 @@ document explains the model; it does not repeat every column.
 | `20261206000000_record_kit` | shared record kit (G2, ADR-023): `SavedView.module` (default `risks`, so existing views become risk register views) and `SavedView.columns` (default empty, meaning the register's default columns); `Comment.riskId` as a second arc of the comment subject; the checks, trigger and unique index listed below; the comment subject check widened to two arcs and the correction trigger extended to risks. DDL generated from the schema diff; rules written by hand. Rollback SQL: `prisma/rollback/20261206000000_record_kit.sql` (it deletes risk comments and non-risk views) |
 | `20261207000000_inventory_enums` | `AssetKind`, `InventoryStatus`, `ProcessCriticality` and `VerificationStatus` types and the `CounterKind` values `ASSET` and `BUSINESS_PROCESS` (G3). Enum only, separate for the same reason as above; not rolled back |
 | `20261207000100_inventory` | organization context and inventory (G3, ADR-024): `Asset`, `BusinessProcess`, `ProcessAsset`, `RiskAsset`, `RiskProcess`; `ExceptionScopeItem.assetId` (nullable, next to the text identifier); `Comment.assetId` and `Comment.businessProcessId` as third and fourth arcs of the comment subject; `ImportBatch.module` (default `risks`, so existing batches become risk imports); the checks, triggers and unique indexes listed below; DELETE and TRUNCATE on `Asset` and `BusinessProcess` revoked from the runtime role. DDL generated from the schema diff; rules written by hand. Rollback SQL: `prisma/rollback/20261207000100_inventory.sql` (it deletes every asset, process, inventory link, inventory comment and asset import batch; exception scope items keep their text) |
+| `20261208000000_evidence_subject_enums` | `EvidenceType`, `EvidenceCollectionMethod` and `EvidenceReviewStatus` types, `CounterKind` value `EVIDENCE` and `EvidenceSubjectType` values `CONTROL` and `ASSESSMENT_CONTROL` (G4). Enum only, separate for the same reason as above; not rolled back |
+| `20261208000100_evidence_catalog` | shared evidence library (G4, ADR-025): catalog columns, `evidenceNumber` (backfilled per organization and year in creation order, counters moved past them), review summary columns and `ownerId` on `Evidence`; `EvidenceLink.controlId` and `assessmentControlId` with one unique index each; `EvidenceReview`; `AssessmentControl.evidenceId`; the checks, triggers and privilege restriction listed below. Rollback SQL: `prisma/rollback/20261208000100_evidence_catalog.sql` |
 
 ## Entities
 
@@ -43,7 +45,8 @@ Organization ─┬─ LegalEntity
               ├─ StoredFile ─┬─ FileBlob
               │              └─ FileScanResult
               ├─ Evidence ─┬─ EvidenceVersion ── StoredFile
-              │            └─ EvidenceLink ── Exception
+              │            ├─ EvidenceReview (of one version)
+              │            └─ EvidenceLink ── Exception | Control | AssessmentControl
               ├─ Comment (exclusive-arc subject: Risk, Exception, Asset or BusinessProcess)
               ├─ Asset (owners, business unit, legal entity, region, provenance)
               ├─ BusinessProcess ── ProcessAsset ── Asset
@@ -85,7 +88,7 @@ Organization ─┬─ LegalEntity
 | `AssessmentImpactRating` | impact level per dimension and stage |
 | `Control` | controls library entry |
 | `RiskControl` | current link between a risk and a control |
-| `AssessmentControl` | the control as assessed in a specific assessment: design and operating effectiveness, evidence reference |
+| `AssessmentControl` | the control as assessed in a specific assessment: design and operating effectiveness, evidence reference and optionally the library evidence item relied on (`evidenceId`); saved in place, so its id is stable while the assessment is a draft |
 | `RiskTreatment` | treatment action, owner, original and current due date, status, who reported completion (summary, evidence reference), who validated it, cancellation reason, `rowVersion` |
 | `TreatmentDueDateChange` | one row per due date change: previous date, new date, reason, who, when |
 | `ImportBatch` | one accepted CSV import: `module` (`risks` or `assets`), file name, SHA-256 of the file, row count, who and when. Unique per organization and file hash |
@@ -93,7 +96,8 @@ Organization ─┬─ LegalEntity
 | `PositionSnapshotRisk` | one non-archived risk as it stood at capture: number, title, category name, lifecycle, residual score and rating, appetite status, treatment strategy. Unique per snapshot and risk number; append-only for the runtime role |
 | `SavedView` | a user's private saved register view: `module` (the register: `risks`, `exceptions`, `assets` or `processes`), name (unique per user and register ignoring case), `query` (canonical register filters, sort and direction as strings, validated with that register's filters), `columns` (canonical column selection; empty for the default columns). Read and deleted only by its owner through the service; validated again on every read |
 | `StoredFile`, `FileBlob`, `FileScanResult` | an uploaded file's metadata (SHA-256, size, sniffed type, sanitized name, backend, random key), its bytes (PostgreSQL backend) and scan results. Subject-agnostic and append-only for the runtime role |
-| `Evidence`, `EvidenceVersion`, `EvidenceLink` | a titled evidence document with labels, legal hold and retention date; append-only versions holding exactly one of a file, a note or a link, with SHA-256 and classification; links to a subject (`subjectType` plus one nullable key per subject, `exceptionId` only so far) with a role (the document purpose) and a required flag |
+| `Evidence`, `EvidenceVersion`, `EvidenceLink` | a titled evidence document with labels, legal hold and retention date; append-only versions holding exactly one of a file, a note or a link, with SHA-256 and classification; links to a subject (`subjectType` plus one nullable key per subject: `exceptionId`, `controlId`, `assessmentControlId`) with a role (the document purpose) and a required flag. Catalog on `Evidence`: `evidenceNumber` (`EVD-YYYY-NNNN`), evidence type, source system, collection method, collected time, owner, reporting period, `expiresOn` (last valid UTC day), and `reviewStatus` and `reviewedVersion` (null until reviewed; written only by triggers) |
+| `EvidenceReview` | an append-only review of one evidence version: accepted or rejected, reviewer, the version's uploader (copied and checked), note (required on rejection) |
 | `Comment` | append-only discussion with an exclusive-arc subject (`riskId`, `exceptionId`, `assetId` or `businessProcessId`) and an optional reference to the comment it corrects. Written and read through the record registry (`platform/comments/service.ts`) |
 | `UserScopeAssignment` | one row per business unit, legal entity or region a user is limited to (exactly one set, checked); no rows means organization-wide. Replaced as a set by the scope service; a trigger refuses units or users from another organization and a check refuses a person setting their own scope |
 | `ApprovalRequest` | request to approve an assessment and its decision |
@@ -129,7 +133,7 @@ SUBMITTED is defined but not used as a resting state), `ExceptionRequestSource`,
 `ExceptionStepStatus`, `ExceptionDecision`, `ExceptionRiskRelationship`,
 `ExceptionDocumentKind`, `FundingStatus`, `ExceptionRenewalStatus`, `ExceptionReviewOutcome`
 and `ExceptionTerminationReason`. The evidence layer adds `EvidenceContentKind`,
-`FileStorageBackend`, `FileScanStatus` and `EvidenceSubjectType`. The inventory adds `AssetKind`,
+`FileStorageBackend`, `FileScanStatus` and `EvidenceSubjectType` (`EXCEPTION`, `CONTROL`, `ASSESSMENT_CONTROL`); the library adds `EvidenceType`, `EvidenceCollectionMethod` and `EvidenceReviewStatus` (`ACCEPTED`, `REJECTED`). The inventory adds `AssetKind`,
 `InventoryStatus`, `ProcessCriticality` and `VerificationStatus` (`VERIFIED`, `UNVERIFIED`,
 `SIMULATED`, `AI_DRAFT`; the service refuses `AI_DRAFT` on inventory records).
 
@@ -144,12 +148,16 @@ records arrive in Phase 2.
 | Audit events cannot be updated or deleted | row trigger `audit_event_no_update_delete` |
 | Audit events cannot be truncated | statement trigger `audit_event_no_truncate` |
 | Runtime role cannot UPDATE, DELETE or TRUNCATE audit events | privileges revoked from `crip_app` |
-| Stored files, their bytes, scan results, evidence versions and comments cannot be updated, deleted or truncated | privileges revoked from `crip_app`; checked at start-up (`APPEND_ONLY_TABLES`) |
+| Stored files, their bytes, scan results, evidence versions, evidence reviews and comments cannot be updated, deleted or truncated | privileges revoked from `crip_app`; checked at start-up (`APPEND_ONLY_TABLES`) |
 | Evidence, evidence links, assets and business processes cannot be deleted or truncated | privileges revoked from `crip_app` (`NO_DELETE_TABLES`) |
 | A stored file has a 64-hex SHA-256 and a positive size within 10 MiB; its blob has the same size; a clean scan names its engine | checks `StoredFile_size_and_hash`, `FileBlob_size`, `FileScanResult_clean_names_engine` |
 | An evidence version has exactly one of a stored file, a note or a link; versions after the first have a change note | checks `EvidenceVersion_exactly_one_content`, `EvidenceVersion_change_note_required` |
 | An evidence version's classification cannot fall below the previous version's | trigger `evidence_version_classification` |
 | An evidence link names the subject its `subjectType` says, and exactly that one; evidence and links keep the evidence's organization | check `EvidenceLink_subject_matches_type`, triggers `evidence_integrity`, `evidence_link_integrity` |
+| An evidence document has a number in its published form, unique in its organization, that never changes; its owner is in its organization; a reporting period ends on or after it starts; a source system is not blank | checks `Evidence_number_format`, `Evidence_reporting_period_valid`, `Evidence_source_system_not_blank`, unique index `Evidence_organizationId_evidenceNumber_key`, trigger `evidence_catalog_integrity` |
+| The review state on a document is either empty or names a status and version, starts empty, is written only by recording a review and is cleared by a new version | check `Evidence_review_state_consistent`, triggers `evidence_catalog_integrity`, `evidence_review_applied`, `evidence_version_resets_review` |
+| A review names the latest version of its document, records that version's uploader, is by a different person in the same organization, and explains a rejection | checks `EvidenceReview_reviewer_not_uploader`, `EvidenceReview_rejection_explained`, `EvidenceReview_note_length`, trigger `evidence_review_integrity` |
+| A document is linked at most once to each control and each assessed control; link subjects and an assessed control's library item are in the evidence's organization | unique indexes `EvidenceLink_evidenceId_controlId_key`, `EvidenceLink_evidenceId_assessmentControlId_key`, triggers `evidence_link_same_organization`, `assessment_control_evidence_same_organization` |
 | A legal hold has a reason; a superseded document records who and why | checks `Evidence_legal_hold_reason`, `Evidence_supersession_recorded` |
 | A comment has exactly one subject (a risk, an exception, an asset or a business process) and may only correct a comment on the same subject | check `Comment_exactly_one_subject`, trigger `comment_corrects_same_subject` |
 | A comment's risk, exception, asset or business process is in the comment's organization | trigger `comment_subject_same_organization` |

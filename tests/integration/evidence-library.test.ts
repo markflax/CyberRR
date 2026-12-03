@@ -33,7 +33,6 @@ let org: Org;
 let other: Org;
 let controlOwner: RequestContext;
 let crm: RequestContext;
-let ciso: RequestContext;
 let assessor: RequestContext;
 let approver: RequestContext;
 let analyst: RequestContext;
@@ -83,7 +82,7 @@ beforeAll(async () => {
   other = await createTestOrg("Other Evidence Library Org");
   controlOwner = await org.user("control-owner", ["CONTROL_OWNER"]);
   crm = await org.user("crm", ["CYBER_RISK_MANAGER"]);
-  ciso = await org.user("ciso", ["CISO"]);
+  await org.user("ciso", ["CISO"]);
   assessor = await org.user("assessor", ["RISK_ASSESSOR"]);
   approver = await org.user("approver", ["RISK_APPROVER"]);
   analyst = await org.user("analyst", ["SECURITY_ANALYST"]);

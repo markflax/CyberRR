@@ -44,22 +44,23 @@ It creates no password; the administrator signs in through Entra ID with that em
 Changes take effect on the person's next request. Editing a user's name, title or email address
 is not available yet.
 
-Roles and what they grant are defined in `src/server/authz/permissions.ts` and summarized here:
+Roles and what they grant are defined in `src/server/authz/permissions.ts` and summarized here. Every internal role can read the Evidence Library within its clearance; CISO's evidence rights match the Cyber Risk Manager's, and the risk analyst, business risk owner, control owner, treatment owner, risk assessor and control tester catalog documents they uploaded or own:
 
 | Role | Summary |
 |---|---|
 | System Administrator | configuration, users, integrations, audit, export; cannot assess or approve |
 | CISO | everything on risks including approval and import; required approver for Critical or outside tolerance; the only role that closes a risk; proposes and approves methodology and appetite changes |
-| Cyber Risk Manager | create, import from CSV, edit, assign owner, assess, review, escalate, close, reopen, export, manage controls, audit; proposes methodology and appetite changes (cannot approve them) |
+| Cyber Risk Manager | create, import from CSV, edit, assign owner, assess, review, escalate, close, reopen, export, manage controls, audit; proposes methodology and appetite changes (cannot approve them); manages, reviews and exports evidence |
 | Security Analyst | create; edit and assess risks they are party to; export |
 | Business Risk Owner | create; edit, assess, accept and escalate risks they are party to; export |
-| Risk Assessor | create, assess, export |
+| Risk Assessor | create, assess, export; reviews evidence |
 | Risk Approver | review, approve, export, audit |
 | Control Owner | manage controls |
-| Internal Auditor, Compliance Manager | view, export, audit |
+| Internal Auditor, Compliance Manager | view, export, audit; export the evidence library. The Compliance Manager also manages and reviews evidence |
 | Executive | view, export |
 | Treatment Owner, Legal Reviewer, Finance Reviewer, Board Viewer, Read-only User | view |
-| Control Tester, Privacy Officer | view, up to Confidential. Their own functions arrive in later phases |
+| Control Tester | view, up to Confidential; reviews evidence and catalogs documents they uploaded or own. Control testing arrives in a later phase |
+| Privacy Officer | view, up to Confidential. Their own functions arrive in later phases |
 | Vendor Manager, Procurement | view, up to Internal. Their own functions arrive in later phases |
 | External Auditor, Vendor Respondent | nothing. They read no internal record; their limited surfaces arrive in later phases |
 
@@ -147,13 +148,13 @@ approver rejects it. Rationales are recorded in the audit history.
 | Preview removal | `npm run db:remove-demo` |
 | Remove | `npm run db:remove-demo -- --confirm` |
 
-The seed creates 54 risks, 26 exceptions, and 10 assets and 4 business processes marked as
-simulated. Demo exceptions are created through the services
+The seed creates 54 risks, 26 exceptions, 10 assets and 4 business processes marked as
+simulated, and 5 fictional control evidence documents (3 reviewed, 1 expired, 1 also supporting an exception). Demo exceptions are created through the services
 with an earlier date passed as "now", so their submitted, approved, effective and expiry dates
 can be in the past; their audit events carry the real seed time.
 
 Removal deletes only organizations flagged `isDemo = true`, in one transaction, using the
-migration role. It deletes exception records and inventory records before risks, controls and users, and access
+migration role. It deletes evidence reviews and links, and clears assessed controls' library evidence, before the evidence itself; exception records and inventory records before risks, controls and users, and access
 scope assignments before role assignments; to remove
 exception versions it first clears each exception's version references and sets its status to
 Withdrawn, which the database requires once those references are gone. Because audit events are protected by a trigger, the script disables that

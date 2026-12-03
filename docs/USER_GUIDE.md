@@ -91,7 +91,8 @@ leave and return.
 
 In outline: confirm the scenario and context; rate inherent likelihood and impact (per impact
 dimension) with rationale; select the controls that address the risk and rate each one's design
-and operating effectiveness, naming the evidence; rate residual likelihood and impact with
+and operating effectiveness, naming the evidence (choose a document held in the Evidence Library
+for that control, or type a reference); rate residual likelihood and impact with
 rationale; see the comparison with appetite; choose a treatment strategy and, unless accepting,
 the action, owner, due date and target risk; state your confidence, overall rationale and next
 assessment date; review and submit.
@@ -306,7 +307,36 @@ region can see, from their next page load.
 
 ## Controls Library
 
-Lists controls that can be linked in assessments. Roles that manage controls can add one.
+Lists controls that can be linked in assessments. Roles that manage controls can add one. Each
+control has a page (select its code) with an overview, the risks it is linked to, its
+**Evidence** and its history. The Evidence tab says whether current design and operating evidence
+is held (present, not scanned, expired, rejected in review, or missing); this is not a conclusion
+that the control works. If you manage controls you can add a document there or link one already
+in the library.
+
+## Evidence Library
+
+**Control Assurance → Evidence Library** lists the evidence documents you may see: those you
+uploaded or own, and those supporting a record you can see, within your clearance. Each document
+has an `EVD-` number, its catalog (type, source system, collection method, when collected, owner,
+reporting period, valid until; anything not recorded says so), its review state and its expiry.
+Filter by type, review, expiry, the kind of record it supports, owner and status, save views, and
+export (CISO, Cyber Risk Manager, Compliance Manager, Internal Auditor).
+
+A document's page shows its catalog, versions and downloads, reviews, the records it supports
+that you can see (and how many others exist, without naming them), and its history.
+
+- **Reuse.** One document can support several records. Link it from a record's evidence tab
+  ("Link existing evidence") or from the document's **Supported records** tab, choosing what it
+  is for on that record. A document classified below the record is refused: add a version at
+  the record's classification first. Links are not removed.
+- **Review.** A Cyber Risk Manager, the CISO, a Compliance Manager, a Risk Assessor or a Control
+  Tester who did not upload the latest version can accept or reject it; a rejection needs a
+  reason. Reviews are kept and cannot be changed. A new version starts unreviewed.
+- **Expiry.** A document is expired from the day after its valid-until date and "expiring" within
+  30 days of it. Expired and rejected documents do not count towards required evidence.
+- **Closed records.** Once a document supports a closed exception or a submitted assessment, it
+  takes no new versions. Add a new document instead.
 
 ## Position Snapshots
 
@@ -349,6 +379,6 @@ System Administrators add people, change their roles and access scope and deacti
 Importing risks or assets from Excel or JSON, updating existing risks or assets by import,
 importing business processes, deleting organization structure entries, shared saved views (views are personal), notifications, adding a
 treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
-reports. For exceptions: creating a risk from an exception, remediation plans,
+reports. For evidence: removing a link, and a report of stored files no document uses. For exceptions: creating a risk from an exception, remediation plans,
 reminders and the overview dashboard. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

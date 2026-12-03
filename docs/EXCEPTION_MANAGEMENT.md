@@ -362,12 +362,18 @@ its child records.
 ## Evidence
 
 The Documentation and Evidence tab holds the evidence for an exception, in the shared library
-described in ADR-020. Phase 1 text references stay on the tab as "Supporting references".
+described in ADR-020 and, since G4, the Evidence Library ([EVIDENCE_LIBRARY.md](EVIDENCE_LIBRARY.md),
+ADR-025). Phase 1 text references stay on the tab as "Supporting references".
 
 - **Add:** a file, a note (Markdown subset, never HTML) or an external link, with a document
   type (the `ExceptionDocumentKind` values), a title, optional description and labels, and a
   classification that is never lower than the exception's. A cyber risk manager or the CISO can
   mark a document required and set a retention date. Anyone who can edit the exception can add.
+  Each document has an `EVD-` number and optional catalog details (type, source, owner, period,
+  valid-until date).
+- **Link existing:** a document already in the library (for example a control's operating
+  evidence) can be linked to the exception with a document type, if it is classified at or above
+  the exception. The card says how many records it supports.
 - **Files:** PDF, PNG, JPEG, Word, Excel, PowerPoint, text, CSV, Markdown, JSON and log files up
   to 10 MiB. The type is decided from the content and must match the name; macro-enabled Office
   files, HTML, SVG and executables are refused. The SHA-256 is stored and checked on download.
@@ -378,12 +384,16 @@ described in ADR-020. Phase 1 text references stay on the tab as "Supporting ref
 - **Supersede:** the cyber risk manager or CISO can supersede a document with a reason unless it
   is required or under legal hold. Nothing is deleted.
 - **Completeness:** each category can require kinds of document; the tab shows each as present,
-  present but unscanned, reference only, or missing. This does not gate approval in Phase 3.
+  present but unscanned, reference only, expired, rejected in review, or missing. Expired and
+  rejected documents do not count. This does not gate approval.
 - **Visibility:** a person sees a document if no version is above their clearance, or if they
-  uploaded it. Hidden documents still count toward completeness and the page shows how many are
+  uploaded or own it. Hidden documents still count toward completeness and the page shows how many are
   hidden.
 - **Frozen:** rejected, withdrawn, revoked and closed exceptions accept no new documents or
-  versions. Legal hold and retention can still be changed.
+  versions. A document linked to such an exception also takes no new versions from any other
+  record (G4). Legal hold and retention can still be changed.
+- **Review:** documents are reviewed in the Evidence Library by someone other than the uploader;
+  the card shows the review state and expiry.
 - **Comments:** the Activity tab merges audit events and comments. Comments are append-only; a
   comment can reference the one it corrects. Since G2 they go through the shared comment service
   and the record registry (ADR-023), which risks use as well.

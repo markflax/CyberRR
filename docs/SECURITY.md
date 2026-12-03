@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 42 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 46 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
@@ -50,7 +50,7 @@ performed. A dependency audit runs in CI (see the gaps table).
   and user id, another person's view is reported as not found, and creating or deleting one is
   audited. A view holds filters and a column selection only and carries no access: the register
   query it triggers runs under the caller's own visibility and clearance. Each view belongs to one
-  register (risks, exceptions, assets or business processes), needs that register's view permission and is validated with that
+  register (risks, exceptions, assets, business processes or evidence), needs that register's view permission and is validated with that
   register's filters (ADR-023).
 - Record registry (ADR-023): shared features (evidence, comments, related records, search) ask
   `platform/records/registry.ts` whether a person may see a record, and the registry answers with
@@ -68,6 +68,19 @@ performed. A dependency audit runs in CI (see the gaps table).
   treatment that the register, the approvals page or the risk page would not show to the same
   person. Approvals offered for decision use the same segregation-of-duties function as the
   decision itself.
+- Evidence library (ADR-025): `evidence.view` for every internal role, `evidence.manage` (any
+  document for the CISO, cyber risk manager and compliance manager; documents they uploaded or own
+  for practitioners), `evidence.review` (CISO, cyber risk manager, compliance manager, risk
+  assessor, control tester) and `evidence.export` (CISO, cyber risk manager, compliance manager,
+  internal auditor). A document is visible to its uploader, its owner, or a person cleared for
+  every version who can see a record it supports; otherwise it and its files are not found. Its
+  page counts the linked records the reader cannot see without naming them, and evidence-level
+  audit events hold record ids, not labels. Linking an existing document needs edit rights on the
+  record, view access to the document, and a document classified at or above the record (refused,
+  never raised). A review is never by the person who uploaded the version (service, CHECK and
+  trigger) and is append-only for the runtime role. Review state on the document is written only
+  by database triggers. A document relied on by a closed exception or a submitted assessment takes
+  no new versions.
 - Inventory (ADR-024): five `inventory.*` permissions. Every internal role reads assets and
   business processes within its clearance and scope (a named owner or creator always sees their
   own record); external roles do not. The CISO, cyber risk manager and platform administrator
@@ -161,6 +174,10 @@ performed. A dependency audit runs in CI (see the gaps table).
   only `https` links are linked.
 - Every non-GET API route refuses cross-site requests (`Sec-Fetch-Site`, `Origin`) before
   authenticating. This is in addition to the framework's protections for server actions.
+- Library downloads (`/api/v1/evidence/{id}/versions/{n}`) apply the library visibility rule;
+  a document or version the caller cannot see, or a version that is not a file, is reported as
+  not found. Uploading to a control or assessed control goes through the same record registry
+  check as an exception, so the subject's own permission and classification apply.
 - The Next.js proxy buffers request bodies and truncates them silently at its limit;
   `proxyClientMaxBodySize` is set above the upload limit and the route bounds the stream itself.
 
@@ -198,6 +215,10 @@ performed. A dependency audit runs in CI (see the gaps table).
 | ESLint 9 is flagged as deprecated upstream | tooling upgrade pending |
 | Exception document references are unverified text | a reference can name any location; it is shown as plain text, never as a link, and nothing is fetched or checked |
 | Exception audit events hold justification and scope text | audit viewers (`audit.view`) see the content of exceptions above their clearance through event values, as with risk titles |
+| Evidence links cannot be removed | a document linked by mistake stays linked; its role says what it was linked for and the link event records who linked it |
+| Raising a record's classification after linking is not re-checked | a document linked when the record was Internal stays linked if the record later becomes Confidential; the floor applies only when linking |
+| Evidence titles are visible to audit viewers | evidence-level events carry the EVD number as label and catalog values, as with risk titles; they never carry another record's label |
+| Unreferenced files are not reported | an upload whose link failed leaves a stored file with no document; it is unreachable through the application, but nothing lists such files yet |
 | Inventory audit events hold names and descriptions | audit viewers (`audit.view`) see the names of assets and processes above their clearance through event values, as with risk titles; link events hold only ids |
 | Asset history does not show links made from a risk | a link is audited on the risk; the asset's Relationships tab shows current links, and the risk's history holds the link event |
 | Inventory data is self-declared | crown-jewel flags, data classification and recovery objectives are what an editor states; imported rows are marked unverified and nothing is checked against a source system |
