@@ -277,6 +277,8 @@ enum CounterKind {
   BUSINESS_PROCESS
   EVIDENCE
   POLICY
+  FINDING
+  REMEDIATION
 }
 
 /// What kind of thing an inventory asset is. Applications are assets of kind APPLICATION.
@@ -400,6 +402,11 @@ model Organization {
   requirementMappings      ControlRequirementMapping[]
   obligationDetails        ObligationDetail[]
   obligationDeadlines      ObligationDeadline[]
+  findings                 Finding[]
+  findingLinks             FindingLink[]
+  remediationActions       RemediationAction[]
+  remediationDueChanges    RemediationDueDateChange[]
+  remediationDependencies  RemediationDependency[]
 }
 
 model LegalEntity {
@@ -416,6 +423,7 @@ model LegalEntity {
   assets            Asset[]
   businessProcesses BusinessProcess[]
   controlScopes     ControlApplicability[]
+  findings          Finding[]
 
   @@unique([organizationId, name])
 }
@@ -434,6 +442,7 @@ model Region {
   businessProcesses BusinessProcess[]
   policyVersions    PolicyVersionRegion[]
   controlScopes     ControlApplicability[]
+  findings          Finding[]
 
   @@unique([organizationId, name])
 }
@@ -455,6 +464,7 @@ model BusinessUnit {
   businessProcesses BusinessProcess[]
   policyVersions    PolicyVersionBusinessUnit[]
   controlScopes     ControlApplicability[]
+  findings          Finding[]
 
   @@unique([organizationId, name])
 }
@@ -581,6 +591,16 @@ model User {
   obligationsCreated          ObligationDetail[]              @relation("ObligationCreatedBy")
   obligationDeadlinesCreated  ObligationDeadline[]            @relation("ObligationDeadlineCreatedBy")
   obligationDeadlinesRetired  ObligationDeadline[]            @relation("ObligationDeadlineRetiredBy")
+  findingsOwned               Finding[]                       @relation("FindingOwner")
+  findingsCreated             Finding[]                       @relation("FindingCreatedBy")
+  findingsClosed              Finding[]                       @relation("FindingClosedBy")
+  findingLinksCreated         FindingLink[]
+  remediationOwned            RemediationAction[]             @relation("RemediationOwner")
+  remediationCreated          RemediationAction[]             @relation("RemediationCreatedBy")
+  remediationCompleted        RemediationAction[]             @relation("RemediationCompletedBy")
+  remediationValidated        RemediationAction[]             @relation("RemediationValidatedBy")
+  remediationDueDateChanges   RemediationDueDateChange[]
+  remediationDependencies     RemediationDependency[]
 
   @@index([organizationId, isActive])
 }
@@ -681,6 +701,7 @@ model Asset {
   scopeItems ExceptionScopeItem[]
   comments   Comment[]
   controls   ControlApplicability[]
+  findings   FindingLink[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -1040,6 +1061,7 @@ model Risk {
   treatments     RiskTreatment[]
   approvals      ApprovalRequest[]
   exceptionLinks ExceptionRiskLink[]
+  findingLinks   FindingLink[]
   comments       Comment[]
   assetLinks     RiskAsset[]
   processLinks   RiskProcess[]
@@ -1218,6 +1240,7 @@ model Control {
   /// Controls this one compensates for.
   compensates         ControlCompensation[]       @relation("CompensatingControl")
   requirementMappings ControlRequirementMapping[]
+  findingLinks        FindingLink[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -1557,6 +1580,8 @@ enum ExceptionRiskRelationship {
   CREATED_FROM
   AFFECTS
   INTRODUCES
+  /// The risk was proposed from this exception and created as a Draft (G11).
+  PROPOSED
 }
 
 enum ExceptionApprovalStepKind {
@@ -1820,6 +1845,8 @@ model Exception {
   terminations  ExceptionPeriodTermination[]
   evidenceLinks EvidenceLink[]
   comments      Comment[]
+  findingLinks  FindingLink[]
+  remediation   RemediationAction[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -3319,4 +3346,229 @@ model ObligationDeadline {
 
   @@index([obligationDetailId])
   @@index([organizationId, nextDueOn])
+}
+
+// ─────────────────────── Findings and remediation actions (G11) ───────────────────────
+
+/// Where a finding came from. Every source shares the one register.
+enum FindingSource {
+  ASSESSMENT
+  CONTROL_TEST
+  VENDOR
+  AUDIT
+  MONITORING
+  MANUAL
+}
+
+/// A deficiency is a finding about a control that is missing or not working.
+enum FindingKind {
+  FINDING
+  DEFICIENCY
+}
+
+enum FindingSeverity {
+  LOW
+  MODERATE
+  HIGH
+  CRITICAL
+}
+
+enum FindingStatus {
+  OPEN
+  IN_REMEDIATION
+  CLOSED
+}
+
+enum FindingLinkTarget {
+  RISK
+  CONTROL
+  EXCEPTION
+  ASSET
+}
+
+/// PROPOSED_RISK marks the Draft risk a person proposed from this finding.
+enum FindingLinkRelation {
+  RELATED
+  PROPOSED_RISK
+}
+
+enum RemediationStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED_SELF_REPORTED
+  VALIDATED
+  CANCELLED
+}
+
+/// One register for findings from every source. Access follows the risk rules: clearance on
+/// `classification`, business unit, legal entity and region scope, and named-party access for the
+/// owner and the creator. Affected assets and related controls are FindingLink rows.
+model Finding {
+  id                String          @id @default(cuid())
+  organizationId    String
+  organization      Organization    @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier, never reused. Example: FND-2026-0001.
+  findingNumber     String
+  title             String
+  description       String
+  source            FindingSource
+  /// The audit, test, scan or vendor review the finding came from, as free text.
+  sourceReference   String?
+  kind              FindingKind     @default(FINDING)
+  severity          FindingSeverity
+  status            FindingStatus   @default(OPEN)
+  rootCause         String?
+  businessImpact    String?
+  recommendation    String?
+  /// Where the supporting evidence is, as a reference. Not a stored document.
+  evidenceReference String?
+  classification    Classification  @default(INTERNAL)
+  businessUnitId    String?
+  businessUnit      BusinessUnit?   @relation(fields: [businessUnitId], references: [id])
+  legalEntityId     String?
+  legalEntity       LegalEntity?    @relation(fields: [legalEntityId], references: [id])
+  regionId          String?
+  region            Region?         @relation(fields: [regionId], references: [id])
+  ownerId           String?
+  owner             User?           @relation("FindingOwner", fields: [ownerId], references: [id])
+  identifiedOn      DateTime        @db.Date
+  targetDate        DateTime?       @db.Date
+  closedAt          DateTime?       @db.Timestamptz(6)
+  closedById        String?
+  closedBy          User?           @relation("FindingClosedBy", fields: [closedById], references: [id])
+  closureReason     String?
+  createdById       String
+  createdBy         User            @relation("FindingCreatedBy", fields: [createdById], references: [id])
+  createdAt         DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(6)
+  rowVersion        Int             @default(1)
+
+  links       FindingLink[]
+  remediation RemediationAction[]
+
+  @@unique([organizationId, findingNumber])
+  @@index([organizationId, status, severity])
+  @@index([organizationId, ownerId])
+}
+
+/// A finding's link to one risk, control, exception or asset. Exactly the column named by
+/// `targetType` is set (check constraint). Links are never edited; a related link can be removed.
+model FindingLink {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  findingId      String
+  finding        Finding             @relation(fields: [findingId], references: [id])
+  targetType     FindingLinkTarget
+  relation       FindingLinkRelation @default(RELATED)
+  riskId         String?
+  risk           Risk?               @relation(fields: [riskId], references: [id], onDelete: Restrict)
+  controlId      String?
+  control        Control?            @relation(fields: [controlId], references: [id], onDelete: Restrict)
+  exceptionId    String?
+  exception      Exception?          @relation(fields: [exceptionId], references: [id], onDelete: Restrict)
+  assetId        String?
+  asset          Asset?              @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  rationale      String?
+  createdById    String
+  createdBy      User                @relation(fields: [createdById], references: [id])
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+
+  @@unique([findingId, riskId])
+  @@unique([findingId, controlId])
+  @@unique([findingId, exceptionId])
+  @@unique([findingId, assetId])
+  @@index([organizationId, riskId])
+  @@index([organizationId, controlId])
+  @@index([organizationId, exceptionId])
+  @@index([organizationId, assetId])
+}
+
+/// A remediation action of a finding or of an exception (its remediation plan). The original due
+/// date never changes (database trigger); every change of the current due date is a
+/// RemediationDueDateChange with a reason. Completion is self-reported and then validated by
+/// someone who is neither the owner nor the person who reported it (service and check constraint).
+/// Cost and risk reduction are estimates and feed no score.
+model RemediationAction {
+  id                     String            @id @default(cuid())
+  organizationId         String
+  organization           Organization      @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier, never reused. Example: RMD-2026-0001.
+  actionNumber           String
+  findingId              String?
+  finding                Finding?          @relation(fields: [findingId], references: [id], onDelete: Restrict)
+  exceptionId            String?
+  exception              Exception?        @relation(fields: [exceptionId], references: [id], onDelete: Restrict)
+  title                  String
+  description            String?
+  ownerId                String
+  owner                  User              @relation("RemediationOwner", fields: [ownerId], references: [id])
+  originalDueDate        DateTime          @db.Date
+  currentDueDate         DateTime          @db.Date
+  status                 RemediationStatus @default(PLANNED)
+  startedAt              DateTime?         @db.Timestamptz(6)
+  completedAt            DateTime?         @db.Timestamptz(6)
+  completedById          String?
+  completedBy            User?             @relation("RemediationCompletedBy", fields: [completedById], references: [id])
+  completionSummary      String?
+  completionEvidence     String?
+  validatedAt            DateTime?         @db.Timestamptz(6)
+  validatedById          String?
+  validatedBy            User?             @relation("RemediationValidatedBy", fields: [validatedById], references: [id])
+  validationNotes        String?
+  cancellationReason     String?
+  /// An estimate in the organization's base currency.
+  estimatedCost          Decimal?          @db.Decimal(14, 2)
+  /// An estimate, in words, of how the action is expected to reduce risk. Never used in scoring.
+  estimatedRiskReduction String?
+  createdById            String
+  createdBy              User              @relation("RemediationCreatedBy", fields: [createdById], references: [id])
+  createdAt              DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime          @updatedAt @db.Timestamptz(6)
+  rowVersion             Int               @default(1)
+
+  dueDateChanges RemediationDueDateChange[]
+  dependsOn      RemediationDependency[]    @relation("DependentAction")
+  requiredBy     RemediationDependency[]    @relation("PrerequisiteAction")
+
+  @@unique([organizationId, actionNumber])
+  @@index([organizationId, status, currentDueDate])
+  @@index([organizationId, ownerId])
+  @@index([findingId])
+  @@index([exceptionId])
+}
+
+/// One row per change of a remediation action's due date. Append-only for the runtime role.
+model RemediationDueDateChange {
+  id              String            @id @default(cuid())
+  organizationId  String
+  organization    Organization      @relation(fields: [organizationId], references: [id])
+  actionId        String
+  action          RemediationAction @relation(fields: [actionId], references: [id])
+  previousDueDate DateTime          @db.Date
+  newDueDate      DateTime          @db.Date
+  reason          String
+  changedById     String
+  changedBy       User              @relation(fields: [changedById], references: [id])
+  changedAt       DateTime          @default(now()) @db.Timestamptz(6)
+
+  @@index([actionId])
+}
+
+/// `actionId` cannot be completed until `dependsOnId` is validated or cancelled. The service and a
+/// database trigger refuse a dependency that would form a cycle.
+model RemediationDependency {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+  actionId       String
+  action         RemediationAction @relation("DependentAction", fields: [actionId], references: [id])
+  dependsOnId    String
+  dependsOn      RemediationAction @relation("PrerequisiteAction", fields: [dependsOnId], references: [id])
+  createdById    String
+  createdBy      User              @relation(fields: [createdById], references: [id])
+  createdAt      DateTime          @default(now()) @db.Timestamptz(6)
+
+  @@unique([actionId, dependsOnId])
+  @@index([dependsOnId])
 }

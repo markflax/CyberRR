@@ -213,6 +213,28 @@ See [FRAMEWORK_LIBRARY.md](FRAMEWORK_LIBRARY.md).
 Imports, version decisions, applicability, mappings and obligations are changed through the
 application's pages and server actions only.
 
+## Findings and remediation
+
+See [FINDINGS_AND_REMEDIATION.md](FINDINGS_AND_REMEDIATION.md).
+
+- `GET /api/v1/findings/export`: CSV of the filtered findings register (query parameters `q`,
+  `status`, `notClosed`, `severity`, `source`, `kind`, `ownerId`, `mine`, `overdue`,
+  `businessUnitId`, `sort`, `dir`), named `findings-register-YYYY-MM-DD.csv`: finding ID, title,
+  severity, status, kind, source and reference, classification, owner, identified and target
+  dates, the number of remediation actions and links, description, root cause, business impact
+  and recommendation. Rows are the findings the caller may see. Requires `finding.export`.
+  Audited as `finding.exported`.
+- `GET /api/v1/remediation/export`: CSV of the filtered remediation register (query parameters
+  `q`, `status`, `unfinished`, `parent` = `FINDING` or `EXCEPTION`, `ownerId`, `mine`, `overdue`,
+  `awaitingValidation`, `sort`, `dir`), named `remediation-register-YYYY-MM-DD.csv`: action ID,
+  title, parent type and ID, status, owner, original and current due dates, completion and
+  validation dates, and the two estimates, labelled as estimates. An action listed because the
+  caller owns it, whose parent the caller cannot see, has no parent ID. Requires
+  `finding.export`. Audited as `remediation.exported`.
+
+Findings, links, proposed risks and remediation changes are made through the application's pages
+and server actions only; there is no API for them.
+
 ## POST /api/v1/search
 
 Global search across the record types the caller may see (G7, ADR-028; see

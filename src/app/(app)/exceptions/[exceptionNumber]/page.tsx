@@ -2,6 +2,7 @@ import clsx from "clsx";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { RemediationPanel } from "@/app/(app)/remediation/_components/RemediationPanel";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { EvidenceAddForm, EvidenceLinkExistingForm } from "@/components/EvidenceForms";
 import { ROLE_STATE_LABEL } from "@/components/evidence/badges";
@@ -50,7 +51,9 @@ import {
   type ExceptionDetail,
 } from "@/server/domains/exception/service";
 import { requirementLabel } from "@/server/domains/exception/taxonomy";
+import { getFindingFormOptions } from "@/server/domains/finding/service";
 import { describePolicyVersion } from "@/server/domains/policy/service";
+import { listRemediationFor } from "@/server/domains/remediation/service";
 import { listRecordTimeline } from "@/server/platform/comments/service";
 import { isoDay, todayUtc } from "@/server/validation";
 import { EXCEPTION_TABS } from "./tabs";
@@ -485,7 +488,11 @@ function ControlsTab({ ex }: { ex: ExceptionDetail }) {
 async function RemediationTab({ ex, ctx }: { ex: ExceptionDetail; ctx: RequestContext }) {
   const { policy } = await getExceptionFormOptions(ctx);
   const max = durationLimitDays(policy, ex.assessment?.residualRating ?? null, ex.category.maxDurationDays, ex.emergency);
+  const terminal = ["REVOKED", "REJECTED", "WITHDRAWN", "CLOSED"].includes(ex.status);
+  const canAdd = !terminal && can(ctx, "remediation.manage");
+  const actions = can(ctx, "finding.view") ? await listRemediationFor(ctx, { exceptionId: ex.id }) : null;
   return (
+    <div className="space-y-3">
     <div className="grid gap-3 xl:grid-cols-2">
       <Panel title="Exit strategy">
         <dl>
@@ -509,6 +516,17 @@ async function RemediationTab({ ex, ctx }: { ex: ExceptionDetail; ctx: RequestCo
           <Field name="First authorized">{fmtDate(ex.firstAuthorizedAt)}</Field>
         </dl>
       </Panel>
+    </div>
+    {actions && (
+      <RemediationPanel
+        title="Remediation plan"
+        rows={actions}
+        parent={{ exceptionId: ex.id }}
+        people={canAdd ? (await getFindingFormOptions(ctx)).people : []}
+        canAdd={canAdd}
+        emptyText={terminal ? "The exception is no longer open." : "Add the actions that will end this exception: what will be done, by whom and by when."}
+      />
+    )}
     </div>
   );
 }
@@ -746,7 +764,22 @@ function RelatedTab({ ex, ctx, canLink }: { ex: ExceptionDetail; ctx: RequestCon
       noun="risk"
       empty="No risks linked"
       hiddenTestId="hidden-risks"
-      footer={canLink ? <ExceptionRiskLinkForm exceptionId={ex.id} /> : undefined}
+      footer={
+        canLink ? (
+          <>
+            <ExceptionRiskLinkForm exceptionId={ex.id} />
+            {can(ctx, "risk.create") && (
+              <p className="px-3 pb-3 text-sm">
+                If this exception creates a risk the register does not hold yet,{" "}
+                <Link className="link" href={`/risks/new?fromException=${ex.exceptionNumber}`}>
+                  propose a risk from {ex.exceptionNumber}
+                </Link>
+                . The risk is created as a Draft, unassessed, and linked here as Proposed.
+              </p>
+            )}
+          </>
+        ) : undefined
+      }
     >
       <table className="w-full border-collapse">
         <thead>
@@ -770,7 +803,7 @@ function RelatedTab({ ex, ctx, canLink }: { ex: ExceptionDetail; ctx: RequestCon
                   "—"
                 )}
               </td>
-              <td className="td">{canLink && <ExceptionRiskUnlink exceptionId={ex.id} riskId={l.riskId} riskNumber={l.risk.riskNumber} />}</td>
+              <td className="td">{canLink && l.relationship !== "PROPOSED" && <ExceptionRiskUnlink exceptionId={ex.id} riskId={l.riskId} riskNumber={l.risk.riskNumber} />}</td>
             </tr>
           ))}
         </tbody>

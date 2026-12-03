@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 62 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 68 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
@@ -53,6 +53,18 @@ performed. A dependency audit runs in CI (see the gaps table).
   Customer-licensed text is left out of requirement exports unless asked for (the choice is
   audited) and always out of the mapping export. The attestation is the importer's statement; the
   platform cannot verify a licence.
+- Findings and remediation (G11, ADR-032): `finding.view` for every internal role, `finding.create`
+  (CISO, Cyber Risk Manager, Compliance Manager, Security Analyst, Risk Assessor), `finding.manage`
+  (the first three on any finding; analysts and assessors on findings they own or recorded),
+  `finding.export` (the first three and Internal Auditor), `remediation.manage` and
+  `remediation.validate` (CISO, Cyber Risk Manager, Compliance Manager). Findings follow the risk
+  visibility pattern (organization, clearance, scope; owner and creator as parties); a remediation
+  action is visible with its finding or exception and to its owner. Linking needs authority on the
+  finding and visibility of the target. The owner of an action cannot validate it, cancel it or
+  move its deadline, and whoever reported completion cannot validate or reject it (service, CHECK
+  and transition trigger). The original due date is immutable and due-date changes are
+  append-only for the runtime role; findings and actions cannot be deleted by it. Proposing a risk
+  needs `risk.create` and authority on the source, and creates a Draft with no score.
 - Methodology and appetite: `methodology.edit` (CISO, Cyber Risk Manager) proposes; `methodology.approve`
   (CISO) decides. A proposer cannot decide their own change, in the service or in the database.
 - Each grant has a scope: any record, or only records where the user is a named party (owner,
@@ -320,6 +332,9 @@ performed. A dependency audit runs in CI (see the gaps table).
 | A delegation is not revoked when either person loses the role or is deactivated | the decision trigger and the engine still require the delegator to hold an eligible role and the decider to be active at the time of the decision, so it cannot be used, but it stays listed as in force until it ends or is revoked |
 | A licence attestation cannot be verified | an importer can attest to a licence the organization does not hold; the attestation, the importer and the file hash are recorded and audited, and the licensed-name guard only catches known publications |
 | Mapping audit events hold the rationale | audit viewers (`audit.view`) see each mapping's coverage and rationale through event values; events name requirements by identifier only, never by a licensed title |
+| Finding and remediation audit events hold field values | audit viewers (`audit.view`) see a restricted finding's title, description and analysis through event values, as with risk titles |
+| A finding's severity is the recorder's statement | it is not checked against any source; it is labelled as not a risk rating and feeds no score |
+| Completion evidence on a remediation action is an unverified reference | the validator is independent and writes what they checked, but the platform cannot confirm the work |
 | The 2 MB server action body limit applies to every action | an authenticated caller can send up to 2 MB to any action before its schema rejects it; there is no per-action limit |
 | A rejected renewal leaves its edits in the working copy | the authorized content is kept in the approved version and the detail page says the working copy differs; decisions and acceptance records always reference the version |
 

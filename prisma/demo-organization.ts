@@ -13,6 +13,7 @@ import { assignOwner, createRisk, identifyRisk } from "@/server/domains/risk/ser
 import { seedDemoEvidence } from "./demo-evidence";
 import { seedDemoExceptions } from "./demo-exceptions";
 import { seedDemoInventory } from "./demo-inventory";
+import { seedDemoFindings } from "./demo-findings";
 import { seedDemoFrameworks } from "./demo-frameworks";
 import { seedDemoPolicies } from "./demo-policies";
 import { BUSINESS_UNITS, CONTROLS, DEMO_ORG, LEGAL_ENTITIES, PEOPLE, REGIONS, RISKS, emailOf as personEmail, type DemoPerson, type DemoRisk } from "./demo-data";
@@ -222,6 +223,7 @@ export async function seedDemoOrganization(db: Db, org: { name: string; slug: st
   const evidence = await seedDemoEvidence(db, as, { controls });
   const policies = await seedDemoPolicies(db, as, { controls });
   const frameworks = await seedDemoFrameworks(db, as, { controls });
+  const findings = await seedDemoFindings(db, as, { controls });
 
-  return { organizationId, people, emailOf, counts, exceptionCounts, inventory, evidence, policies, frameworks };
+  return { organizationId, people, emailOf, counts, exceptionCounts, inventory, evidence, policies, frameworks, findings };
 }

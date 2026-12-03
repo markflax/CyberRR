@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
-import type { ExceptionDocumentKind, ExceptionStatus, RoleKey } from "@/generated/prisma/enums";
+import type { ExceptionDocumentKind, ExceptionRiskRelationship, ExceptionStatus, RoleKey } from "@/generated/prisma/enums";
 import { diff, recordAudit } from "@/server/audit/audit";
 import {
   ASSET_ACCESS_SELECT,
@@ -1900,24 +1900,45 @@ export async function recordExceptionReview(ctx: RequestContext, exceptionId: st
 export async function linkExceptionRisk(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
   const input = parse(riskLinkSchema, raw);
   const db = getDb();
-  return db.$transaction(async (tx) => {
-    let ex = await lockAndLoad(tx, ctx, exceptionId);
-    requireOnException(ctx, "exception.edit", ex);
-    if (TERMINAL.includes(ex.status)) throw workflow("Risks cannot be linked to a closed, rejected, revoked or withdrawn exception.");
-    ex = await materialize(tx, ctx, ex, now);
-    const risk = await findVisibleRiskByNumber(tx, ctx, input.riskNumber);
-    if (ex.riskLinks.some((l) => l.riskId === risk.id)) throw validation(`Risk ${risk.riskNumber} is already linked to this exception.`);
-    await tx.exceptionRiskLink.create({
-      data: { organizationId: ctx.organizationId, exceptionId: ex.id, riskId: risk.id, relationship: input.relationship, rationale: input.rationale, createdById: ctx.userId },
-    });
-    await tx.exception.update({ where: { id: ex.id }, data: { rowVersion: { increment: 1 } } });
-    await auditLink(tx, ctx, "linked", ex, risk, input.relationship, input.rationale);
-    if (isValidAuthorization(ex, todayUtc(now))) {
-      const linked = await tx.exceptionRiskLink.findMany({ where: { exceptionId: ex.id, riskId: risk.id }, include: DETAIL_INCLUDE.riskLinks.include });
-      await flagReassessment(tx, ctx, { ...ex, riskLinks: linked }, now);
-    }
-    return { exceptionNumber: ex.exceptionNumber, riskNumber: risk.riskNumber };
+  return db.$transaction((tx) =>
+    linkRiskInTransaction(tx, ctx, exceptionId, () => findVisibleRiskByNumber(tx, ctx, input.riskNumber), input.relationship, input.rationale, now),
+  );
+}
+
+/**
+ * Links a risk proposed from this exception (G11, the E2 remainder). The caller has authorized the
+ * proposal and validated the risk; `createRisk` writes it as a Draft in the caller's transaction,
+ * after the exception is locked and the caller's authority to link risks to it is checked.
+ */
+export async function linkProposedRisk(tx: Tx, ctx: RequestContext, exceptionId: string, createRisk: () => Promise<{ id: string; riskNumber: string }>, now: Date = new Date()) {
+  return linkRiskInTransaction(tx, ctx, exceptionId, createRisk, "PROPOSED", "Risk proposed from this exception for assessment.", now);
+}
+
+async function linkRiskInTransaction(
+  tx: Tx,
+  ctx: RequestContext,
+  exceptionId: string,
+  resolveRisk: () => Promise<{ id: string; riskNumber: string }>,
+  relationship: ExceptionRiskRelationship,
+  rationale: string,
+  now: Date,
+) {
+  let ex = await lockAndLoad(tx, ctx, exceptionId);
+  requireOnException(ctx, "exception.edit", ex);
+  if (TERMINAL.includes(ex.status)) throw workflow("Risks cannot be linked to a closed, rejected, revoked or withdrawn exception.");
+  ex = await materialize(tx, ctx, ex, now);
+  const risk = await resolveRisk();
+  if (ex.riskLinks.some((l) => l.riskId === risk.id)) throw validation(`Risk ${risk.riskNumber} is already linked to this exception.`);
+  await tx.exceptionRiskLink.create({
+    data: { organizationId: ctx.organizationId, exceptionId: ex.id, riskId: risk.id, relationship, rationale, createdById: ctx.userId },
   });
+  await tx.exception.update({ where: { id: ex.id }, data: { rowVersion: { increment: 1 } } });
+  await auditLink(tx, ctx, "linked", ex, risk, relationship, rationale);
+  if (isValidAuthorization(ex, todayUtc(now))) {
+    const linked = await tx.exceptionRiskLink.findMany({ where: { exceptionId: ex.id, riskId: risk.id }, include: DETAIL_INCLUDE.riskLinks.include });
+    await flagReassessment(tx, ctx, { ...ex, riskLinks: linked }, now);
+  }
+  return { exceptionNumber: ex.exceptionNumber, riskNumber: risk.riskNumber };
 }
 
 export async function unlinkExceptionRisk(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
@@ -1929,6 +1950,7 @@ export async function unlinkExceptionRisk(ctx: RequestContext, exceptionId: stri
     ex = await materialize(tx, ctx, ex, now);
     const link = ex.riskLinks.find((l) => l.riskId === input.riskId);
     if (!link) throw notFound("Risk link");
+    if (link.relationship === "PROPOSED") throw workflow("A risk proposed from this exception stays linked to it.");
     await tx.exceptionRiskLink.delete({ where: { id: link.id } });
     await tx.exception.update({ where: { id: ex.id }, data: { rowVersion: { increment: 1 } } });
     await auditLink(tx, ctx, "unlinked", ex, link.risk, link.relationship, input.rationale);

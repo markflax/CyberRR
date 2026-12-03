@@ -120,6 +120,9 @@ list read live from the module that owns it:
   decision, and assessments that were returned for rework.
 - **My treatments**: treatments you own that are not finished, marked overdue or due soon, and
   completed treatments waiting for you to validate (never your own, or ones you reported).
+- **My remediation actions**: remediation actions you own that are not finished (overdue first),
+  and actions reported complete that you may validate (never one you own or reported).
+- **My findings**: open findings you own, with how many are past their target date.
 - **My exception deadlines**: exceptions you requested, own or assessed that expire soon, have
   expired in the last 30 days, or have a review due.
 - **Evidence expiring**: evidence documents you own expiring within 30 days or recently expired.
@@ -301,6 +304,45 @@ to Validation; when none are open or awaiting validation it moves to Monitoring.
 Finishing a treatment does not change the risk rating or its appetite status. Those change only
 when a new assessment is approved, so a risk that was outside appetite stays in the breach
 counts until it is reassessed.
+
+## Findings
+
+**Findings** (`/findings`, under Risk Management) lists findings from assessments, control tests,
+vendors, audits, monitoring and manual review, with presets (Open, Past target date, Mine, Control
+deficiencies), filters, saved views and CSV export. **New finding** records one: a title, source,
+severity, description and, optionally, root cause, business impact, recommendation, owner and
+target date. Severity is how serious the finding is; it is **not a risk rating** and is never used
+in a score.
+
+On a finding's page:
+
+- **Relationships** links risks, controls, exceptions and assets by their number or code. You need
+  to be able to see the record you link. Links to records you cannot see are counted, not shown.
+- **Propose a risk** opens the risk form prefilled from the finding. Check and complete it, then
+  save: the risk is created as a **Draft with no assessment**, shown as unassessed, and linked to
+  the finding as "Risk proposed from this finding". That link cannot be removed. The same link
+  is on an exception's Related Records tab ("propose a risk from EXC-…").
+- **Remediation** lists the finding's actions. **Close finding** needs every action validated or
+  cancelled and a reason; **Reopen** needs a reason. Closing a finding never changes a risk.
+
+## Remediation actions
+
+**Remediation Actions** (`/remediation`) lists the actions of every finding and exception you can
+see, and actions you own, with presets (Unfinished, Overdue, Mine, Awaiting validation). Under
+Exception Management, **Remediation Plans** shows the actions of exceptions only. An exception's
+own Remediation tab has its remediation plan.
+
+| Action | Who | What it needs |
+|---|---|---|
+| Start work | the action owner, or a CISO, Cyber Risk Manager or Compliance Manager | nothing |
+| Report complete | the same | what was done, and an evidence reference; every action it depends on validated or cancelled |
+| Validate completion, or reject it | CISO, Cyber Risk Manager or Compliance Manager, but not the action owner and not whoever reported completion | what you checked, or why it is not accepted |
+| Change due date | CISO, Cyber Risk Manager or Compliance Manager, not the owner | a future date and a reason; the original date is kept |
+| Cancel | the same | a reason |
+| Add a dependency | the same | the action number it depends on; a dependency that would form a loop is refused |
+
+Estimated cost and estimated risk reduction are labelled as estimates and never change a score.
+Validating an action does not change a risk's rating; only an approved assessment does.
 
 ## Closing and reopening a risk
 
@@ -591,6 +633,6 @@ System Administrators add people, change their roles and access scope and deacti
 Importing risks or assets from Excel or JSON, updating existing risks or assets by import,
 importing business processes, deleting organization structure entries, shared saved views (views are personal), email and Teams notifications (built, not enabled), adding a
 treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
-reports. For evidence: removing a link, and a report of stored files no document uses. For policies: retiring a document and bulk approval. Delegation of risk and exception approvals. For exceptions: creating a risk from an exception, remediation plans
-and reports. See
+reports. For evidence: removing a link, and a report of stored files no document uses. For policies: retiring a document and bulk approval. Delegation of risk and exception approvals. For exceptions: reports. For findings: findings generated automatically by
+assessments, dismissing a finding, comments, global search, and remediation reminders. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

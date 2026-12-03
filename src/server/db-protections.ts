@@ -3,7 +3,7 @@ import { getDb } from "@/server/db";
 /**
  * Verifies that the governance protections created by the migrations (audit protection, treatment
  * progress, methodology governance, snapshots, saved views, exception management, evidence, evidence
- * reviews, comments, the workflow engine, the Policy Library, job runs, notifications, policy acknowledgement, the Control Library and the Framework Library) are really present in the connected database.
+ * reviews, comments, the workflow engine, the Policy Library, job runs, notifications, policy acknowledgement, the Control Library, the Framework Library, findings and remediation actions) are really present in the connected database.
  *
  * Migration history alone is not proof: a database was once found recorded as migrated while
  * holding none of these objects. The application therefore checks for them itself and refuses
@@ -11,7 +11,7 @@ import { getDb } from "@/server/db";
  *
  * When a migration adds a protection, add its name here and to the tests.
  */
-export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization", "workflow_definition_integrity", "record_version_same_organization", "workflow_instance_integrity", "approval_step_integrity", "approval_decision_integrity", "approval_delegation_integrity", "policy_document_integrity", "policy_version_integrity", "policy_version_business_unit_integrity", "policy_version_region_integrity", "policy_control_same_organization", "workflow_instance_policy_version", "exception_deviated_policy_version", "job_run_integrity", "notification_integrity", "notification_delivery_same_organization", "user_notification_preference_same_organization", "policy_acknowledgement_campaign_integrity", "policy_acknowledgement_integrity", "control_integrity", "control_applicability_same_organization", "control_compensation_same_organization", "framework_integrity", "framework_version_integrity", "framework_requirement_integrity", "requirement_succession_integrity", "framework_applicability_integrity", "control_mapping_integrity", "workflow_instance_control_mapping", "obligation_detail_integrity", "obligation_deadline_integrity"] as const;
+export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization", "workflow_definition_integrity", "record_version_same_organization", "workflow_instance_integrity", "approval_step_integrity", "approval_decision_integrity", "approval_delegation_integrity", "policy_document_integrity", "policy_version_integrity", "policy_version_business_unit_integrity", "policy_version_region_integrity", "policy_control_same_organization", "workflow_instance_policy_version", "exception_deviated_policy_version", "job_run_integrity", "notification_integrity", "notification_delivery_same_organization", "user_notification_preference_same_organization", "policy_acknowledgement_campaign_integrity", "policy_acknowledgement_integrity", "control_integrity", "control_applicability_same_organization", "control_compensation_same_organization", "framework_integrity", "framework_version_integrity", "framework_requirement_integrity", "requirement_succession_integrity", "framework_applicability_integrity", "control_mapping_integrity", "workflow_instance_control_mapping", "obligation_detail_integrity", "obligation_deadline_integrity", "finding_integrity", "finding_link_integrity", "remediation_action_integrity", "remediation_due_date_change_integrity", "remediation_dependency_integrity"] as const;
 
 export const REQUIRED_CHECK_CONSTRAINTS = [
   "Risk_active_requires_owner",
@@ -144,6 +144,21 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "ControlRequirementMapping_approver_independent",
   "ObligationDetail_text_valid",
   "ObligationDeadline_shape",
+  "Finding_number_format",
+  "Finding_text_valid",
+  "Finding_target_not_before_identified",
+  "Finding_closure_matches_status",
+  "FindingLink_target_matches_type",
+  "FindingLink_proposal_is_risk",
+  "RemediationAction_number_format",
+  "RemediationAction_one_parent",
+  "RemediationAction_title_valid",
+  "RemediationAction_estimates_valid",
+  "RemediationAction_completion_recorded",
+  "RemediationAction_validation_segregation_of_duties",
+  "RemediationAction_cancellation_requires_reason",
+  "RemediationDueDateChange_real_change_with_reason",
+  "RemediationDependency_not_self",
 ] as const;
 
 export const REQUIRED_UNIQUE_INDEXES = [
@@ -206,6 +221,14 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "ObligationDetail_requirementId_key",
   "RecordVersion_mappingId_version_key",
   "WorkflowInstance_one_in_progress_per_mapping",
+  "Finding_organizationId_findingNumber_key",
+  "FindingLink_findingId_riskId_key",
+  "FindingLink_findingId_controlId_key",
+  "FindingLink_findingId_exceptionId_key",
+  "FindingLink_findingId_assetId_key",
+  "FindingLink_one_proposal_per_risk",
+  "RemediationAction_organizationId_actionNumber_key",
+  "RemediationDependency_actionId_dependsOnId_key",
 ] as const;
 
 export const FORBIDDEN_AUDIT_PRIVILEGES = ["UPDATE", "DELETE", "TRUNCATE"] as const;
@@ -231,6 +254,7 @@ export const APPEND_ONLY_TABLES = [
   "ApprovalDecision",
   "FrameworkRequirement",
   "RequirementSuccession",
+  "RemediationDueDateChange",
 ] as const;
 
 /** Tables the runtime role may update but never delete from or truncate. */
@@ -258,6 +282,8 @@ export const NO_DELETE_TABLES = [
   "ControlRequirementMapping",
   "ObligationDetail",
   "ObligationDeadline",
+  "Finding",
+  "RemediationAction",
 ] as const;
 
 export interface ProtectionState {

@@ -74,7 +74,7 @@ describe("result ordering and grouping", () => {
   });
 
   it("adds no permission: what a search shows is decided by each record type's own view permission", () => {
-    expect(PERMISSIONS).toHaveLength(62);
+    expect(PERMISSIONS).toHaveLength(68);
     expect(PERMISSIONS.some((p) => p.startsWith("search."))).toBe(false);
   });
 });

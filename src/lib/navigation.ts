@@ -38,6 +38,8 @@ export const NAVIGATION: NavGroup[] = [
     label: "Risk Management",
     items: [
       { label: "Cyber Risk Register", href: "/risks", enabled: true, permission: "risk.view" },
+      { label: "Findings", href: "/findings", enabled: true, permission: "finding.view" },
+      { label: "Remediation Actions", href: "/remediation", enabled: true, permission: "finding.view" },
       { label: "Risk Appetite and Tolerance", href: "/appetite", enabled: false },
       { label: "Risk Treatment", href: "/treatments", enabled: false },
       { label: "POA&M", href: "/poam", enabled: false },
@@ -62,7 +64,7 @@ export const NAVIGATION: NavGroup[] = [
           { label: "Expiring Exceptions", href: "/exceptions/expiring", enabled: true, permission: "exception.view" },
           { label: "Overdue Exceptions", href: "/exceptions/overdue", enabled: true, permission: "exception.view" },
           { label: "Compensating Controls", href: "/exceptions/controls", enabled: false },
-          { label: "Remediation Plans", href: "/exceptions/remediation", enabled: false },
+          { label: "Remediation Plans", href: "/exceptions/remediation", enabled: true, permission: "finding.view" },
           { label: "Renewal Requests", href: "/exceptions/renewals", enabled: true, permission: "exception.view" },
           { label: "Risk Acceptance Records", href: "/exceptions/acceptances", enabled: true, permission: "exception.view" },
           { label: "Reports and Analytics", href: "/exceptions/reports", enabled: false },

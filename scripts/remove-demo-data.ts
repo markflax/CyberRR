@@ -6,7 +6,8 @@
  *
  * Audit history is append-only for the application role. Removing a demo organization's audit
  * rows therefore requires the migration role (MIGRATION_DATABASE_URL), which owns the table and
- * disables the row trigger inside this transaction only (likewise for policy scope rows). Audit history of non-demo
+ * disables the row trigger inside this transaction only (likewise for policy scope rows and the kept
+ * link from a finding to the risk proposed from it). Audit history of non-demo
  * organizations is never touched. The removal is logged to the console, not to the audit table,
  * because the organization that would own the entry no longer exists.
  */
@@ -23,12 +24,18 @@ const SUSPENDED_TRIGGERS: [table: string, trigger: string][] = [
   ["AuditEvent", "audit_event_no_update_delete"],
   ["PolicyVersionBusinessUnit", "policy_version_business_unit_integrity"],
   ["PolicyVersionRegion", "policy_version_region_integrity"],
+  ["FindingLink", "finding_link_integrity"],
 ];
 
 /** Deletion order respects foreign keys. Each statement is scoped to the demo organization ids. */
 const STEPS: [label: string, sql: string][] = [
   ["audit events", `DELETE FROM "AuditEvent" WHERE "organizationId" = ANY($1)`],
   ["approval requests", `DELETE FROM "ApprovalRequest" WHERE "organizationId" = ANY($1)`],
+  ["remediation dependencies", `DELETE FROM "RemediationDependency" WHERE "organizationId" = ANY($1)`],
+  ["remediation due date changes", `DELETE FROM "RemediationDueDateChange" WHERE "organizationId" = ANY($1)`],
+  ["remediation actions", `DELETE FROM "RemediationAction" WHERE "organizationId" = ANY($1)`],
+  ["finding links", `DELETE FROM "FindingLink" WHERE "organizationId" = ANY($1)`],
+  ["findings", `DELETE FROM "Finding" WHERE "organizationId" = ANY($1)`],
   ["notification deliveries", `DELETE FROM "NotificationDelivery" WHERE "organizationId" = ANY($1)`],
   ["notifications", `DELETE FROM "Notification" WHERE "organizationId" = ANY($1)`],
   ["notification preferences", `DELETE FROM "UserNotificationPreference" WHERE "organizationId" = ANY($1)`],

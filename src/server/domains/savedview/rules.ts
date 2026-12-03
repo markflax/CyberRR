@@ -2,6 +2,7 @@ import { z } from "zod";
 import { canonicalColumns, type RegisterColumn } from "@/lib/register";
 import { CONTROL_COLUMNS, CONTROL_SORT_FIELDS, controlFilterSchema } from "@/server/domains/control/schemas";
 import { EVIDENCE_COLUMNS, EVIDENCE_SORT_FIELDS, evidenceFilterSchema } from "@/server/domains/evidence/schemas";
+import { FINDING_COLUMNS, FINDING_SORT_FIELDS, findingFilterSchema, REMEDIATION_COLUMNS, REMEDIATION_SORT_FIELDS, remediationFilterSchema } from "@/server/domains/finding/schemas";
 import { EXCEPTION_COLUMNS, EXCEPTION_SORT_FIELDS, exceptionFilterSchema } from "@/server/domains/exception/schemas";
 import { POLICY_COLUMNS, POLICY_SORT_FIELDS, policyFilterSchema } from "@/server/domains/policy/schemas";
 import { ASSET_COLUMNS, ASSET_SORT_FIELDS, assetFilterSchema, PROCESS_COLUMNS, PROCESS_SORT_FIELDS, processFilterSchema } from "@/server/domains/inventory/schemas";
@@ -81,6 +82,20 @@ const MODULES = {
     defaultDir: "asc",
     columns: CONTROL_COLUMNS,
     path: "/controls",
+  },
+  findings: {
+    shape: findingFilterSchema.extend(sortAndDir(FINDING_SORT_FIELDS)),
+    defaultSort: "findingNumber",
+    defaultDir: "desc",
+    columns: FINDING_COLUMNS,
+    path: "/findings",
+  },
+  remediation: {
+    shape: remediationFilterSchema.extend(sortAndDir(REMEDIATION_SORT_FIELDS)),
+    defaultSort: "currentDueDate",
+    defaultDir: "asc",
+    columns: REMEDIATION_COLUMNS,
+    path: "/remediation",
   },
 } as const satisfies Record<string, ModuleRules>;
 

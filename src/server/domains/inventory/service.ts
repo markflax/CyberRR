@@ -230,6 +230,16 @@ export async function findVisibleAsset(db: Db | Tx, ctx: RequestContext, assetId
   return asset;
 }
 
+/** An asset the caller can see, by its permanent identifier, or not found. */
+export async function findVisibleAssetByNumber(db: Db | Tx, ctx: RequestContext, assetNumber: string) {
+  const asset = await db.asset.findFirst({
+    where: { assetNumber, organizationId: ctx.organizationId },
+    select: { ...ASSET_ACCESS_SELECT, id: true, assetNumber: true, name: true, kind: true, status: true },
+  });
+  if (!asset || !canViewAsset(ctx, asset)) throw notFound("Asset");
+  return asset;
+}
+
 /**
  * Writes a new asset and its audit event inside the caller's transaction. The caller has
  * authorized the action and validated the input and its references. Provenance is set only by

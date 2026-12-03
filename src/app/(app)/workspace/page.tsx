@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AcknowledgeButton, DelegationForm, NotificationLink, RevokeDelegationForm } from "@/components/MyWorkForms";
 import { Alert, AppetiteBadge, Badge, EmptyState, PageHeader, Panel, RatingBadge, StatusBadge } from "@/components/ui";
 import { RATING_CLASS, fmtDate, fmtDateTime, label } from "@/lib/format";
+import { REMEDIATION_STATUS_LABEL } from "@/lib/findings";
 import { MAPPING_DISCLAIMER } from "@/lib/frameworks";
 import { getContext } from "@/server/auth/session";
 import { can } from "@/server/authz/authorize";
@@ -218,6 +219,78 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
             )}
           </div>
         </Panel>
+
+        {work.remediation && (
+          <Panel
+            title="My remediation actions"
+            actions={
+              <span className="text-muted">
+                {work.remediation.owned.total} unfinished · {work.remediation.owned.overdue} overdue · {work.remediation.awaitingValidation.total} for me to validate
+              </span>
+            }
+          >
+            <div className="space-y-4 py-2" data-testid="my-remediation">
+              <section aria-labelledby="remediation-owned-h">
+                <h3 id="remediation-owned-h" className="px-3 pb-1 text-xs font-semibold uppercase text-muted">
+                  Actions I own
+                </h3>
+                {work.remediation.owned.rows.length === 0 ? (
+                  <p className="px-3 text-muted">You own no unfinished remediation action.</p>
+                ) : (
+                  <>
+                    <RemediationRows rows={work.remediation.owned.rows} today={today} />
+                    <More shown={work.remediation.owned.rows.length} total={work.remediation.owned.total} />
+                  </>
+                )}
+              </section>
+              {work.remediation.awaitingValidation.total > 0 && (
+                <section aria-labelledby="remediation-validate-h" data-testid="remediation-to-validate">
+                  <h3 id="remediation-validate-h" className="px-3 pb-1 text-xs font-semibold uppercase text-muted">
+                    Completion reported, waiting for validation
+                  </h3>
+                  <RemediationRows rows={work.remediation.awaitingValidation.rows} today={today} />
+                  <More shown={work.remediation.awaitingValidation.rows.length} total={work.remediation.awaitingValidation.total} />
+                </section>
+              )}
+            </div>
+          </Panel>
+        )}
+
+        {work.findings && (
+          <Panel title="My findings" actions={<span className="text-muted">{work.findings.total} not closed · {work.findings.overdue} past target date</span>}>
+            <div data-testid="my-findings">
+              {work.findings.rows.length === 0 ? (
+                <p className="px-3 py-2 text-muted">You own no open finding.</p>
+              ) : (
+                <>
+                  <Table headers={["Finding", "Severity", "Status", "Target date", "Actions"]}>
+                    {work.findings.rows.map((f) => (
+                      <tr key={f.id} data-finding={f.findingNumber} className="hover:bg-surface-2">
+                        <td className="td min-w-64">
+                          <Link className="hover:underline" href={`/findings/${f.findingNumber}`}>
+                            <span className="link font-mono text-xs">{f.findingNumber}</span> {f.title}
+                          </Link>
+                        </td>
+                        <td className="td">
+                          <Badge className={RATING_CLASS[f.severity]}>{label(f.severity)}</Badge>
+                        </td>
+                        <td className="td">
+                          <StatusBadge value={f.status} />
+                        </td>
+                        <td className="td whitespace-nowrap">
+                          {f.targetDate ? fmtDate(f.targetDate) : <span className="text-muted">Not set</span>}
+                          {f.targetDate && isoDay(f.targetDate) < today && <Badge className={`ml-1 ${RATING_CLASS.CRITICAL}`}>Overdue</Badge>}
+                        </td>
+                        <td className="td tabular-nums">{f._count.remediation}</td>
+                      </tr>
+                    ))}
+                  </Table>
+                  <More shown={work.findings.rows.length} total={work.findings.total} />
+                </>
+              )}
+            </div>
+          </Panel>
+        )}
 
         {ws && (
           <>
@@ -557,6 +630,30 @@ function ApprovalTable({ rows }: { rows: ApprovalRows }) {
           </td>
           <td className="td">{a.requestedByName}</td>
           <td className="td whitespace-nowrap">{fmtDateTime(a.requestedAt)}</td>
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
+type RemediationRow = NonNullable<Awaited<ReturnType<typeof getMyWork>>["remediation"]>["owned"]["rows"][number];
+
+function RemediationRows({ rows, today }: { rows: RemediationRow[]; today: string }) {
+  return (
+    <Table headers={["Action", "Owner", "Status", "Due"]}>
+      {rows.map((a) => (
+        <tr key={a.id} data-remediation={a.actionNumber} className="hover:bg-surface-2">
+          <td className="td min-w-64">
+            <Link className="hover:underline" href={`/remediation/${a.actionNumber}`}>
+              <span className="link font-mono text-xs">{a.actionNumber}</span> {a.title}
+            </Link>
+          </td>
+          <td className="td">{a.owner.name}</td>
+          <td className="td">{REMEDIATION_STATUS_LABEL[a.status] ?? label(a.status)}</td>
+          <td className="td whitespace-nowrap">
+            {fmtDate(a.currentDueDate)}
+            {(a.status === "PLANNED" || a.status === "IN_PROGRESS") && isoDay(a.currentDueDate) < today && <Badge className={`ml-1 ${RATING_CLASS.CRITICAL}`}>Overdue</Badge>}
+          </td>
         </tr>
       ))}
     </Table>

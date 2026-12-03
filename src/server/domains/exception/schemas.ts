@@ -247,7 +247,8 @@ export const reviewSchema = z.object({
 
 export const riskLinkSchema = z.object({
   riskNumber: z.string().trim().min(1, "Enter a risk number.").max(32),
-  relationship: z.preprocess(blank, z.enum(enumValues(ExceptionRiskRelationship)).default("AFFECTS")),
+  /** PROPOSED is set only when a risk is proposed from the exception, never by hand. */
+  relationship: z.preprocess(blank, z.enum(["CREATED_FROM", "AFFECTS", "INTRODUCES"] as const satisfies readonly ExceptionRiskRelationship[]).default("AFFECTS")),
   rationale: text(10, 2000),
 });
 
