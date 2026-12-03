@@ -1,13 +1,12 @@
 import type { RequestContext } from "@/server/authz/authorize";
 import type { Tx } from "@/server/db";
 
-/** One in-progress demo assessment on a published starter template (G15). */
-export async function seedDemoEngagementAssessments(tx: Tx, ctx: RequestContext) {
+/** One in-progress demo assessment on the published custom template from G14 seed (G15). */
+export async function seedDemoEngagementAssessments(tx: Tx, ctx: RequestContext, templateId: string) {
   const existing = await tx.engagementAssessment.count({ where: { organizationId: ctx.organizationId } });
   if (existing > 0) return;
   const template = await tx.assessmentTemplate.findFirst({
-    where: { organizationId: ctx.organizationId, publications: { some: {} } },
-    orderBy: { updatedAt: "desc" },
+    where: { id: templateId, organizationId: ctx.organizationId, publications: { some: {} } },
     select: { id: true, assessmentType: true, publications: { orderBy: { version: "desc" }, take: 1, select: { id: true, version: true } } },
   });
   if (!template?.publications[0]) return;
@@ -36,4 +35,13 @@ export async function seedDemoEngagementAssessments(tx: Tx, ctx: RequestContext)
     select: { id: true },
   });
   await tx.engagementAssessment.update({ where: { id: created.id }, data: { status: "IN_PROGRESS" } });
+  await tx.engagementAssessmentResponse.create({
+    data: {
+      organizationId: ctx.organizationId,
+      assessmentId: created.id,
+      questionKey: "mfa_enabled",
+      value: true,
+      updatedById: ctx.userId,
+    },
+  });
 }

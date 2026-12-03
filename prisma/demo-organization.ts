@@ -231,7 +231,7 @@ export async function seedDemoOrganization(db: Db, org: { name: string; slug: st
   const controlTests = await seedDemoControlTests(db, as, { controls });
   const soa = await seedDemoSoa(db, as, { controls, riskIds });
   const assessmentTemplateId = await seedDemoAssessmentTemplates(db, as);
-  await db.$transaction((tx) => seedDemoEngagementAssessments(tx, as("marcus")));
+  await db.$transaction((tx) => seedDemoEngagementAssessments(tx, as("marcus"), assessmentTemplateId));
 
   return { organizationId, people, emailOf, counts, exceptionCounts, inventory, evidence, policies, frameworks, findings, controlTests, soa, assessmentTemplateId };
 }

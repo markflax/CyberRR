@@ -285,6 +285,8 @@ export async function createEngagementAssessment(ctx: RequestContext, raw: unkno
         templatePublicationId: publication.id,
         templatePublicationVersion: publication.version,
         scoringModelVersionId: scoring.versionId,
+        scopeStatement: "Scope to be refined before submission.",
+        executiveSummary: "Executive summary to be refined before submission.",
         createdById: ctx.userId,
         assessorId: ctx.userId,
         status: "DRAFT",

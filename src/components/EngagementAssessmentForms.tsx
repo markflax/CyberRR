@@ -30,7 +30,9 @@ export function EngagementCreatePanel({ templates }: { templates: { id: string; 
           else setMessage(r.message);
         }}
       >
-        <Field name="Title"><input className="input w-full" value={title} onChange={(e) => setTitle(e.target.value)} required minLength={3} /></Field>
+        <Field name="Title">
+          <input className="input w-full" value={title} onChange={(e) => setTitle(e.target.value)} required minLength={3} data-testid="engagement-create-title" />
+        </Field>
         <Field name="Published template">
           <select className="input w-full" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
             {templates.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
@@ -54,6 +56,7 @@ export function EngagementMetadataForm({
   scopeStatement: string;
   executiveSummary: string;
 }) {
+  const router = useRouter();
   const [scope, setScope] = useState(scopeStatement);
   const [summary, setSummary] = useState(executiveSummary);
   const [message, setMessage] = useState<string | null>(null);
@@ -64,7 +67,7 @@ export function EngagementMetadataForm({
         e.preventDefault();
         const r = await updateEngagementAction(assessmentNumber, { rowVersion, scopeStatement: scope, executiveSummary: summary });
         if (!r.ok) setMessage(r.message);
-        else window.location.reload();
+        else router.refresh();
       }}
     >
       <Field name="Scope statement"><textarea className="input w-full" value={scope} onChange={(e) => setScope(e.target.value)} rows={3} /></Field>
@@ -88,6 +91,7 @@ export function EngagementQuestionForm({
   questionType: string;
   initialValue: unknown;
 }) {
+  const router = useRouter();
   const [value, setValue] = useState(initialValue === true ? "yes" : initialValue === false ? "no" : "");
   const [message, setMessage] = useState<string | null>(null);
   return (
@@ -99,7 +103,10 @@ export function EngagementQuestionForm({
         const parsed = questionType === "YES_NO" ? value === "yes" : value;
         const r = await saveEngagementResponseAction(assessmentNumber, { questionKey, value: parsed });
         if (!r.ok) setMessage(r.message);
-        else setMessage("Saved.");
+        else {
+          setMessage("Saved.");
+          router.refresh();
+        }
       }}
     >
       <p className="font-medium">{prompt}</p>
