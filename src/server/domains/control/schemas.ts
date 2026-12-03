@@ -128,4 +128,16 @@ export const controlListQuerySchema = controlFilterSchema.extend({
 });
 
 /** The audit record types of the Policy and Control Mapping blade's change history. Later Blade 3 modules add theirs. */
-export const CHANGE_HISTORY_RECORD_TYPES = ["Control", "ControlLibrary", "PolicyDocument", "PolicyVersion", "PolicyLibrary", "Evidence", "EvidenceLibrary"] as const;
+export const CHANGE_HISTORY_RECORD_TYPES = [
+  "Control",
+  "ControlLibrary",
+  "PolicyDocument",
+  "PolicyVersion",
+  "PolicyLibrary",
+  "Evidence",
+  "EvidenceLibrary",
+  "Framework",
+  "ControlRequirementMapping",
+  "FrameworkMapping",
+  "ObligationDetail",
+] as const;

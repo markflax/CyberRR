@@ -11,15 +11,17 @@ import { catalogOptions, classificationsFrom, roleOptions } from "@/components/e
 import { ActivityPanel } from "@/components/record/ActivityPanel";
 import { RecordHeader, RecordTabs, SummaryItem as Summary } from "@/components/record/RecordHeader";
 import { RelatedRecordsPanel } from "@/components/record/RelatedRecordsPanel";
-import { Alert, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, StatusBadge } from "@/components/ui";
+import { Alert, Badge, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, StatusBadge } from "@/components/ui";
 import { designationLabel, SCOPE_TYPE_OPTIONS } from "@/lib/controls";
 import { fmtDate, label } from "@/lib/format";
+import { COVERAGE_CLASS, COVERAGE_LABEL, MAPPING_DISCLAIMER } from "@/lib/frameworks";
 import { currentTab } from "@/lib/record-tabs";
 import { getContext } from "@/server/auth/session";
 import { can, type RequestContext } from "@/server/authz/authorize";
 import { AppError } from "@/server/errors";
 import { CONTROL_EVIDENCE_ROLES, CONTROL_REQUIRED_ROLES } from "@/server/domains/control/evidence-rules";
 import { getControlDetail, getControlFormOptions, listCompensationCandidates, type ControlDetail } from "@/server/domains/control/service";
+import { listControlMappings } from "@/server/domains/framework/mapping";
 import { getEvidenceFormOptions, getEvidenceWorkspace, listLinkableEvidence } from "@/server/domains/evidence/service";
 import { listAssetChoices } from "@/server/domains/inventory/service";
 import { listRecordTimeline } from "@/server/platform/comments/service";
@@ -174,6 +176,7 @@ async function RelationshipsTab({ detail, ctx }: { detail: ControlDetail; ctx: R
   const [options, assets, candidates] = manage
     ? await Promise.all([getControlFormOptions(ctx), listAssetChoices(ctx), listCompensationCandidates(ctx, control.id)])
     : [null, [], []];
+  const mappings = await listControlMappings(ctx, control.id);
   const compensating = new Set(detail.compensatedBy.map((c) => c.compensatingControlId));
   const reciprocal = new Set(detail.compensates.map((c) => c.controlId));
   return (
@@ -210,6 +213,34 @@ async function RelationshipsTab({ detail, ctx }: { detail: ControlDetail; ctx: R
           </tbody>
         </table>
       </RelatedRecordsPanel>
+      {mappings && (
+        <Panel title="Framework mappings" actions={<Link className="link" href={`/frameworks/mapping?controlId=${control.id}`}>Open in the mapping register</Link>}>
+          <p className="px-3 pt-2 text-muted" data-testid="mapping-disclaimer">{MAPPING_DISCLAIMER} Mappings are made from a requirement in the Framework Library and approved by someone who did not write them and does not own this control.</p>
+          {mappings.length === 0 ? (
+            <EmptyState title="This control is not mapped to any framework requirement" />
+          ) : (
+            <table className="w-full border-collapse" data-testid="control-mappings">
+              <thead>
+                <tr>{["Framework", "Requirement", "Coverage", "Status", ""].map((h, i) => <th key={h || i} scope="col" className="th">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {mappings.map((m) => (
+                  <tr key={m.id}>
+                    <td className="td">
+                      {m.requirement.frameworkVersion.framework.name} <span className="text-muted">{m.requirement.frameworkVersion.label}</span>
+                      {m.requirement.frameworkVersion.status !== "ACTIVE" && <span className="ml-1 text-xs text-muted">({label(m.requirement.frameworkVersion.status).toLowerCase()})</span>}
+                    </td>
+                    <td className="td"><span className="font-mono text-xs">{m.requirement.identifier}</span> {m.requirement.title}</td>
+                    <td className="td"><Badge className={COVERAGE_CLASS[m.coverage]}>{COVERAGE_LABEL[m.coverage]}</Badge></td>
+                    <td className="td"><StatusBadge value={m.status} /></td>
+                    <td className="td"><Link className="link" href={`/frameworks/mapping/${m.id}`}>Open</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Panel>
+      )}
       <RelatedRecordsPanel title="Exceptions that name it" note="Set in the exception's controls step." count={detail.exceptions.rows.length} hidden={detail.exceptions.hidden} noun="exception" empty="No exceptions name this control">
         <table className="w-full border-collapse">
           <thead>

@@ -392,6 +392,14 @@ model Organization {
   notificationPreferences  UserNotificationPreference[]
   acknowledgementCampaigns PolicyAcknowledgementCampaign[]
   policyAcknowledgements   PolicyAcknowledgement[]
+  frameworks               Framework[]
+  frameworkVersions        FrameworkVersion[]
+  frameworkRequirements    FrameworkRequirement[]
+  requirementSuccessions   RequirementSuccession[]
+  frameworkApplicability   FrameworkApplicability[]
+  requirementMappings      ControlRequirementMapping[]
+  obligationDetails        ObligationDetail[]
+  obligationDeadlines      ObligationDeadline[]
 }
 
 model LegalEntity {
@@ -561,6 +569,18 @@ model User {
   campaignsLaunched           PolicyAcknowledgementCampaign[] @relation("CampaignLaunchedBy")
   campaignsClosed             PolicyAcknowledgementCampaign[] @relation("CampaignClosedBy")
   policyAcknowledgements      PolicyAcknowledgement[]
+  frameworksCreated           Framework[]                     @relation("FrameworkCreatedBy")
+  frameworkVersionsImported   FrameworkVersion[]              @relation("FrameworkVersionImportedBy")
+  frameworkVersionsDecided    FrameworkVersion[]              @relation("FrameworkVersionDecidedBy")
+  frameworkApplicability      FrameworkApplicability[]        @relation("FrameworkApplicabilityDecidedBy")
+  mappingsCreated             ControlRequirementMapping[]     @relation("MappingCreatedBy")
+  mappingsEdited              ControlRequirementMapping[]     @relation("MappingLastEditedBy")
+  mappingsApproved            ControlRequirementMapping[]     @relation("MappingApprovedBy")
+  mappingsRetired             ControlRequirementMapping[]     @relation("MappingRetiredBy")
+  obligationsOwned            ObligationDetail[]              @relation("ObligationOwner")
+  obligationsCreated          ObligationDetail[]              @relation("ObligationCreatedBy")
+  obligationDeadlinesCreated  ObligationDeadline[]            @relation("ObligationDeadlineCreatedBy")
+  obligationDeadlinesRetired  ObligationDeadline[]            @relation("ObligationDeadlineRetiredBy")
 
   @@index([organizationId, isActive])
 }
@@ -1187,16 +1207,17 @@ model Control {
   /// Optimistic concurrency token; incremented on every update.
   rowVersion                Int               @default(1)
 
-  risks         RiskControl[]
-  assessments   AssessmentControl[]
-  exceptions    ExceptionControl[]
-  evidenceLinks EvidenceLink[]
-  policies      PolicyControl[]
-  applicability ControlApplicability[]
+  risks               RiskControl[]
+  assessments         AssessmentControl[]
+  exceptions          ExceptionControl[]
+  evidenceLinks       EvidenceLink[]
+  policies            PolicyControl[]
+  applicability       ControlApplicability[]
   /// Controls that compensate for this one.
-  compensatedBy ControlCompensation[]  @relation("CompensatedControl")
+  compensatedBy       ControlCompensation[]       @relation("CompensatedControl")
   /// Controls this one compensates for.
-  compensates   ControlCompensation[]  @relation("CompensatingControl")
+  compensates         ControlCompensation[]       @relation("CompensatingControl")
+  requirementMappings ControlRequirementMapping[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -2501,6 +2522,7 @@ model AuditEvent {
 /// Record types routed by the workflow engine. Each has a descriptor in code (facts, parties, approver roles).
 enum WorkflowRecordType {
   POLICY_VERSION
+  CONTROL_MAPPING
 }
 
 enum WorkflowInstanceStatus {
@@ -2559,59 +2581,66 @@ model WorkflowDefinitionVersion {
 /// An immutable content snapshot of a record, with its SHA-256: what an approval decision binds
 /// to. The generalized ExceptionVersion. Append-only for the runtime role.
 model RecordVersion {
-  id              String             @id @default(cuid())
+  id              String                     @id @default(cuid())
   organizationId  String
-  organization    Organization       @relation(fields: [organizationId], references: [id])
+  organization    Organization               @relation(fields: [organizationId], references: [id])
   subjectType     WorkflowRecordType
   policyVersionId String?
-  policyVersion   PolicyVersion?     @relation("PolicyRecordVersions", fields: [policyVersionId], references: [id], onDelete: Restrict)
+  policyVersion   PolicyVersion?             @relation("PolicyRecordVersions", fields: [policyVersionId], references: [id], onDelete: Restrict)
+  mappingId       String?
+  mapping         ControlRequirementMapping? @relation("MappingRecordVersions", fields: [mappingId], references: [id], onDelete: Restrict)
   version         Int
   /// SUBMISSION or RESUBMISSION.
   reason          String
   content         Json
-  contentSha256   String             @db.Char(64)
+  contentSha256   String                     @db.Char(64)
   createdById     String
-  createdBy       User               @relation(fields: [createdById], references: [id])
-  createdAt       DateTime           @default(now()) @db.Timestamptz(6)
+  createdBy       User                       @relation(fields: [createdById], references: [id])
+  createdAt       DateTime                   @default(now()) @db.Timestamptz(6)
 
-  approvedFor PolicyVersion?     @relation("PolicyApprovedRecordVersion")
-  instances   WorkflowInstance[]
-  steps       ApprovalStep[]
-  decisions   ApprovalDecision[]
+  approvedFor        PolicyVersion?             @relation("PolicyApprovedRecordVersion")
+  approvedForMapping ControlRequirementMapping? @relation("MappingApprovedRecordVersion")
+  instances          WorkflowInstance[]
+  steps              ApprovalStep[]
+  decisions          ApprovalDecision[]
 
   @@unique([policyVersionId, version])
+  @@unique([mappingId, version])
   @@index([organizationId])
 }
 
 /// One run of a record through its approval definition, from submission to approval, return or withdrawal.
 model WorkflowInstance {
-  id                  String                    @id @default(cuid())
+  id                  String                     @id @default(cuid())
   organizationId      String
-  organization        Organization              @relation(fields: [organizationId], references: [id])
+  organization        Organization               @relation(fields: [organizationId], references: [id])
   subjectType         WorkflowRecordType
   policyVersionId     String?
-  policyVersion       PolicyVersion?            @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
+  policyVersion       PolicyVersion?             @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
+  mappingId           String?
+  mapping             ControlRequirementMapping? @relation(fields: [mappingId], references: [id], onDelete: Restrict)
   definitionVersionId String
-  definitionVersion   WorkflowDefinitionVersion @relation(fields: [definitionVersionId], references: [id])
+  definitionVersion   WorkflowDefinitionVersion  @relation(fields: [definitionVersionId], references: [id])
   recordVersionId     String
-  recordVersion       RecordVersion             @relation(fields: [recordVersionId], references: [id])
-  status              WorkflowInstanceStatus    @default(IN_PROGRESS)
-  currentStage        Int                       @default(0)
+  recordVersion       RecordVersion              @relation(fields: [recordVersionId], references: [id])
+  status              WorkflowInstanceStatus     @default(IN_PROGRESS)
+  currentStage        Int                        @default(0)
   /// The facts routing was evaluated on, as recorded at submission.
   facts               Json
   /// People who may never decide a step of this run: the submitter and the parties the definition excludes.
   excludedPartyIds    String[]
   submittedById       String
-  submittedBy         User                      @relation(fields: [submittedById], references: [id])
-  submittedAt         DateTime                  @db.Timestamptz(6)
-  completedAt         DateTime?                 @db.Timestamptz(6)
-  rowVersion          Int                       @default(0)
+  submittedBy         User                       @relation(fields: [submittedById], references: [id])
+  submittedAt         DateTime                   @db.Timestamptz(6)
+  completedAt         DateTime?                  @db.Timestamptz(6)
+  rowVersion          Int                        @default(0)
 
   steps     ApprovalStep[]
   decisions ApprovalDecision[]
 
   @@index([organizationId, status])
   @@index([policyVersionId])
+  @@index([mappingId])
 }
 
 /// One approval required by one run. Steps of the same stage run in parallel; a stage starts when the previous one is approved.
@@ -2988,4 +3017,306 @@ model PolicyAcknowledgement {
 
   @@unique([campaignId, userId])
   @@index([organizationId, userId, acknowledgedAt])
+}
+
+// ───────────────────────────── Framework library, mapping and obligations (G10, ADR-031) ─────────────────────────────
+
+enum FrameworkKind {
+  FRAMEWORK
+  REGULATION
+  CONTRACTUAL
+  INTERNAL
+}
+
+/// The licence a framework version's content is held under (plan section 10).
+enum FrameworkLicence {
+  PUBLIC_DOMAIN
+  OPEN_WITH_ATTRIBUTION
+  CUSTOMER_LICENSED
+  IDENTIFIERS_ONLY
+}
+
+/// How much of the publication a version holds.
+enum FrameworkContentScope {
+  FULL_TEXT
+  TITLES_ONLY
+  IDENTIFIERS_ONLY
+}
+
+enum FrameworkImportFormat {
+  BUILT_IN
+  OSCAL
+  JSON
+  CSV
+}
+
+enum FrameworkApplicabilityStatus {
+  APPLICABLE
+  NOT_APPLICABLE
+  UNDER_REVIEW
+}
+
+/// What became of a requirement in the next version of its framework.
+enum RequirementSuccessionRelation {
+  UNCHANGED
+  CHANGED
+  REPLACED
+  WITHDRAWN
+}
+
+enum MappingCoverage {
+  FULL
+  PARTIAL
+  SUPPORTING
+  NONE
+  NOT_APPLICABLE
+  PENDING_VALIDATION
+}
+
+enum MappingStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  RETIRED
+}
+
+enum ObligationType {
+  NOTIFICATION
+  DISCLOSURE
+  RECORD_KEEPING
+  SAFEGUARD
+  GOVERNANCE
+  ASSESSMENT
+  RIGHTS_REQUEST
+}
+
+enum DeadlineKind {
+  EVENT_DRIVEN
+  RECURRING
+  FIXED_DATE
+  RETENTION
+}
+
+enum DeadlinePeriodUnit {
+  HOURS
+  DAYS
+  BUSINESS_DAYS
+  MONTHS
+  YEARS
+}
+
+/// A framework, regulation, contractual or internal requirement set of one organization. Its
+/// content lives in versions; nothing about it is assumed to apply until the organization says so.
+model Framework {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  key            String
+  name           String
+  kind           FrameworkKind
+  publisher      String?
+  description    String?
+  createdById    String
+  createdBy      User          @relation("FrameworkCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime      @default(now()) @db.Timestamptz(6)
+
+  versions      FrameworkVersion[]
+  applicability FrameworkApplicability?
+
+  @@unique([organizationId, key])
+}
+
+/// One published version of a framework, with its licence metadata. Imported awaiting activation,
+/// activated by someone other than the importer (ADR-015), superseded by the next activation.
+/// Its requirements never change once imported.
+model FrameworkVersion {
+  id                 String                @id @default(cuid())
+  organizationId     String
+  organization       Organization          @relation(fields: [organizationId], references: [id])
+  frameworkId        String
+  framework          Framework             @relation(fields: [frameworkId], references: [id])
+  label              String
+  status             ChangeStatus          @default(PENDING_APPROVAL)
+  /// Mirrors status = ACTIVE (database check). Used by the one-active-per-framework index.
+  isActive           Boolean               @default(false)
+  licenceType        FrameworkLicence
+  contentScope       FrameworkContentScope
+  attribution        String?
+  sourceName         String?
+  sourceUrl          String?
+  sourceVersion      String?
+  publishedOn        DateTime?             @db.Date
+  importFormat       FrameworkImportFormat
+  /// SHA-256 of the imported file (or of the built-in catalog file).
+  contentSha256      String                @db.Char(64)
+  requirementCount   Int
+  /// Required for customer-licensed content: the importer's statement that the organization holds a licence.
+  licenceAttestation String?
+  importedById       String
+  importedBy         User                  @relation("FrameworkVersionImportedBy", fields: [importedById], references: [id])
+  importedAt         DateTime              @default(now()) @db.Timestamptz(6)
+  decidedById        String?
+  decidedBy          User?                 @relation("FrameworkVersionDecidedBy", fields: [decidedById], references: [id])
+  decidedAt          DateTime?             @db.Timestamptz(6)
+  decisionRationale  String?
+  supersededAt       DateTime?             @db.Timestamptz(6)
+
+  requirements FrameworkRequirement[]
+
+  @@unique([frameworkId, label])
+  @@index([organizationId, status])
+}
+
+/// One requirement of a framework version. Title and text are null where the licence holds identifiers only.
+model FrameworkRequirement {
+  id                 String                 @id @default(cuid())
+  organizationId     String
+  organization       Organization           @relation(fields: [organizationId], references: [id])
+  frameworkVersionId String
+  frameworkVersion   FrameworkVersion       @relation(fields: [frameworkVersionId], references: [id])
+  identifier         String
+  title              String?
+  description        String?
+  parentId           String?
+  parent             FrameworkRequirement?  @relation("RequirementParent", fields: [parentId], references: [id])
+  children           FrameworkRequirement[] @relation("RequirementParent")
+  category           String?
+  sourceReference    String?
+  sortOrder          Int
+
+  mappings     ControlRequirementMapping[]
+  successors   RequirementSuccession[]     @relation("SuccessionFrom")
+  predecessors RequirementSuccession[]     @relation("SuccessionTo")
+  obligation   ObligationDetail?
+
+  @@unique([frameworkVersionId, identifier])
+  @@index([frameworkVersionId, sortOrder])
+  @@index([organizationId])
+}
+
+/// What became of a requirement when the next version of its framework was imported.
+model RequirementSuccession {
+  id                String                        @id @default(cuid())
+  organizationId    String
+  organization      Organization                  @relation(fields: [organizationId], references: [id])
+  fromRequirementId String
+  fromRequirement   FrameworkRequirement          @relation("SuccessionFrom", fields: [fromRequirementId], references: [id])
+  /// Null when the requirement was withdrawn.
+  toRequirementId   String?
+  toRequirement     FrameworkRequirement?         @relation("SuccessionTo", fields: [toRequirementId], references: [id])
+  relation          RequirementSuccessionRelation
+  createdAt         DateTime                      @default(now()) @db.Timestamptz(6)
+
+  @@unique([fromRequirementId, toRequirementId])
+  @@index([toRequirementId])
+  @@index([organizationId])
+}
+
+/// Whether a framework applies to the organization, decided with a justification. No row means not decided.
+model FrameworkApplicability {
+  id               String                       @id @default(cuid())
+  organizationId   String
+  organization     Organization                 @relation(fields: [organizationId], references: [id])
+  frameworkId      String                       @unique
+  framework        Framework                    @relation(fields: [frameworkId], references: [id])
+  status           FrameworkApplicabilityStatus
+  justification    String
+  scopeDescription String?
+  decidedById      String
+  decidedBy        User                         @relation("FrameworkApplicabilityDecidedBy", fields: [decidedById], references: [id])
+  decidedAt        DateTime                     @db.Timestamptz(6)
+  rowVersion       Int                          @default(1)
+
+  @@index([organizationId])
+}
+
+/// A judgment that a control covers a requirement, to a stated degree, with a rationale, approved
+/// through the workflow engine by someone who did not write it and does not own the control.
+/// A mapping is not evidence of compliance.
+model ControlRequirementMapping {
+  id                      String               @id @default(cuid())
+  organizationId          String
+  organization            Organization         @relation(fields: [organizationId], references: [id])
+  controlId               String
+  control                 Control              @relation(fields: [controlId], references: [id])
+  requirementId           String
+  requirement             FrameworkRequirement @relation(fields: [requirementId], references: [id])
+  coverage                MappingCoverage      @default(PENDING_VALIDATION)
+  rationale               String?
+  status                  MappingStatus        @default(DRAFT)
+  createdById             String
+  createdBy               User                 @relation("MappingCreatedBy", fields: [createdById], references: [id])
+  createdAt               DateTime             @default(now()) @db.Timestamptz(6)
+  lastEditedById          String
+  lastEditedBy            User                 @relation("MappingLastEditedBy", fields: [lastEditedById], references: [id])
+  updatedAt               DateTime             @updatedAt @db.Timestamptz(6)
+  /// The person whose decision completed the approval run, and when.
+  approvedById            String?
+  approvedBy              User?                @relation("MappingApprovedBy", fields: [approvedById], references: [id])
+  approvedAt              DateTime?            @db.Timestamptz(6)
+  approvedRecordVersionId String?              @unique
+  approvedRecordVersion   RecordVersion?       @relation("MappingApprovedRecordVersion", fields: [approvedRecordVersionId], references: [id])
+  retiredById             String?
+  retiredBy               User?                @relation("MappingRetiredBy", fields: [retiredById], references: [id])
+  retiredAt               DateTime?            @db.Timestamptz(6)
+  retirementReason        String?
+  rowVersion              Int                  @default(1)
+
+  recordVersions RecordVersion[]    @relation("MappingRecordVersions")
+  instances      WorkflowInstance[]
+
+  @@index([organizationId, status])
+  @@index([controlId])
+  @@index([requirementId])
+}
+
+/// What an organization records about a regulatory requirement: who regulates it, where, and what kind of obligation it is.
+model ObligationDetail {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  requirementId  String               @unique
+  requirement    FrameworkRequirement @relation(fields: [requirementId], references: [id])
+  regulator      String
+  jurisdiction   String
+  obligationType ObligationType
+  note           String?
+  ownerId        String?
+  owner          User?                @relation("ObligationOwner", fields: [ownerId], references: [id])
+  createdById    String
+  createdBy      User                 @relation("ObligationCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(6)
+  rowVersion     Int                  @default(1)
+
+  deadlines ObligationDeadline[]
+
+  @@index([organizationId])
+}
+
+/// A deadline an obligation sets: a period after an event, a recurring or fixed due date, or a retention period.
+model ObligationDeadline {
+  id                 String              @id @default(cuid())
+  organizationId     String
+  organization       Organization        @relation(fields: [organizationId], references: [id])
+  obligationDetailId String
+  obligationDetail   ObligationDetail    @relation(fields: [obligationDetailId], references: [id])
+  label              String
+  kind               DeadlineKind
+  periodValue        Int?
+  periodUnit         DeadlinePeriodUnit?
+  trigger            String?
+  recurrenceMonths   Int?
+  /// The next date it falls due, for recurring and fixed deadlines; set by the organization.
+  nextDueOn          DateTime?           @db.Date
+  createdById        String
+  createdBy          User                @relation("ObligationDeadlineCreatedBy", fields: [createdById], references: [id])
+  createdAt          DateTime            @default(now()) @db.Timestamptz(6)
+  retiredAt          DateTime?           @db.Timestamptz(6)
+  retiredById        String?
+  retiredBy          User?               @relation("ObligationDeadlineRetiredBy", fields: [retiredById], references: [id])
+  rowVersion         Int                 @default(1)
+
+  @@index([obligationDetailId])
+  @@index([organizationId, nextDueOn])
 }

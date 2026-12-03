@@ -72,11 +72,21 @@ const STEPS: [label: string, sql: string][] = [
   ["policy business units", `DELETE FROM "PolicyVersionBusinessUnit" WHERE "organizationId" = ANY($1)`],
   ["policy regions", `DELETE FROM "PolicyVersionRegion" WHERE "organizationId" = ANY($1)`],
   ["policy control links", `DELETE FROM "PolicyControl" WHERE "organizationId" = ANY($1)`],
-  // A policy version and its record versions reference each other, so they go in one statement.
+  ["obligation deadlines", `DELETE FROM "ObligationDeadline" WHERE "organizationId" = ANY($1)`],
+  ["obligation details", `DELETE FROM "ObligationDetail" WHERE "organizationId" = ANY($1)`],
+  // Policy versions and control mappings reference their record versions and are referenced by
+  // them, so they go in one statement.
   [
-    "record versions (with their policy versions)",
-    `WITH removed AS (DELETE FROM "PolicyVersion" WHERE "organizationId" = ANY($1) RETURNING "id") DELETE FROM "RecordVersion" WHERE "organizationId" = ANY($1)`,
+    "record versions (with their policy versions and control mappings)",
+    `WITH removed_policies AS (DELETE FROM "PolicyVersion" WHERE "organizationId" = ANY($1) RETURNING "id"),
+          removed_mappings AS (DELETE FROM "ControlRequirementMapping" WHERE "organizationId" = ANY($1) RETURNING "id")
+     DELETE FROM "RecordVersion" WHERE "organizationId" = ANY($1)`,
   ],
+  ["framework applicability", `DELETE FROM "FrameworkApplicability" WHERE "organizationId" = ANY($1)`],
+  ["requirement succession", `DELETE FROM "RequirementSuccession" WHERE "organizationId" = ANY($1)`],
+  ["framework requirements", `DELETE FROM "FrameworkRequirement" WHERE "organizationId" = ANY($1)`],
+  ["framework versions", `DELETE FROM "FrameworkVersion" WHERE "organizationId" = ANY($1)`],
+  ["frameworks", `DELETE FROM "Framework" WHERE "organizationId" = ANY($1)`],
   ["policy documents", `DELETE FROM "PolicyDocument" WHERE "organizationId" = ANY($1)`],
   ["workflow definitions", `DELETE FROM "WorkflowDefinitionVersion" WHERE "organizationId" = ANY($1)`],
   ["exception policy versions", `DELETE FROM "ExceptionPolicyVersion" WHERE "organizationId" = ANY($1)`],

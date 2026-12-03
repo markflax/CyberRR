@@ -187,11 +187,14 @@ describe("Policy and Control Mapping navigation (Blade 3)", () => {
     expect(parent.children.filter((c) => c.enabled).map((c) => [c.href, c.permission])).toEqual([
       ["/policies", "policy.view"],
       ["/controls", "control.view"],
+      ["/frameworks", "framework.view"],
+      ["/frameworks/mapping", "framework.view"],
       ["/evidence", "evidence.view"],
       ["/policies/exceptions", "exception.view"],
+      ["/obligations", "framework.view"],
       ["/controls/history", "audit.view"],
     ]);
-    for (const later of ["/controls/overview", "/frameworks", "/frameworks/mapping", "/soa", "/controls/assessments", "/controls/tests", "/controls/deficiencies", "/obligations"]) {
+    for (const later of ["/controls/overview", "/soa", "/controls/assessments", "/controls/tests", "/controls/deficiencies"]) {
       expect(child(later)?.enabled, later).toBe(false);
     }
   });
@@ -202,6 +205,18 @@ describe("Policy and Control Mapping navigation (Blade 3)", () => {
   });
 
   it("limits the change history to Blade 3 record types", () => {
-    expect([...CHANGE_HISTORY_RECORD_TYPES].sort()).toEqual(["Control", "ControlLibrary", "Evidence", "EvidenceLibrary", "PolicyDocument", "PolicyLibrary", "PolicyVersion"]);
+    expect([...CHANGE_HISTORY_RECORD_TYPES].sort()).toEqual([
+      "Control",
+      "ControlLibrary",
+      "ControlRequirementMapping",
+      "Evidence",
+      "EvidenceLibrary",
+      "Framework",
+      "FrameworkMapping",
+      "ObligationDetail",
+      "PolicyDocument",
+      "PolicyLibrary",
+      "PolicyVersion",
+    ]);
   });
 });

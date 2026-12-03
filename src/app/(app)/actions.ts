@@ -112,6 +112,19 @@ import {
   launchAcknowledgementCampaign,
 } from "@/server/domains/policy/service";
 import { createDelegation, revokeDelegation } from "@/server/domains/delegation/service";
+import { createMapping, decideMappingStep, retireMapping, reviseMapping, submitMapping, updateMapping } from "@/server/domains/framework/mapping";
+import {
+  addBuiltInFramework,
+  addObligationDeadline,
+  checkFrameworkImport,
+  createObligation,
+  decideFrameworkVersion,
+  importFrameworkVersion,
+  retireObligationDeadline,
+  setDeadlineDueDate,
+  setFrameworkApplicability,
+  updateObligation,
+} from "@/server/domains/framework/service";
 import { markAllNotificationsRead, markNotificationRead, updateMyNotificationPreferences } from "@/server/domains/notification/service";
 import { decideWorkflowDefinition, proposeWorkflowDefinition } from "@/server/platform/workflow/definitions";
 import { todayUtc } from "@/server/validation";
@@ -815,5 +828,89 @@ export async function acknowledgePolicyAction(acknowledgementId: string) {
     revalidateMyWork();
     revalidatePolicy(result.data.policyNumber);
   }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+// ───────────────────────────── Framework library, mapping and obligations (G10) ─────────────────────────────
+
+const revalidateFrameworks = () => {
+  revalidatePath("/frameworks", "layout");
+  revalidatePath("/obligations");
+  revalidatePath("/controls", "layout");
+  revalidatePath("/approvals");
+  revalidatePath("/workspace");
+};
+
+/** Checks an import file without writing anything. */
+export async function checkFrameworkImportAction(input: Record<string, unknown>) {
+  return run((ctx) => checkFrameworkImport(ctx, input));
+}
+
+/** Imports a checked file as a version awaiting activation. */
+export async function importFrameworkAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => importFrameworkVersion(ctx, input));
+  if (result.ok) revalidateFrameworks();
+  return result;
+}
+
+export async function addBuiltInFrameworkAction(file: string) {
+  const result = await run((ctx) => addBuiltInFramework(ctx, { file }));
+  if (result.ok) revalidateFrameworks();
+  return result;
+}
+
+export async function decideFrameworkVersionAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => decideFrameworkVersion(ctx, input));
+  if (result.ok) revalidateFrameworks();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function setFrameworkApplicabilityAction(key: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => setFrameworkApplicability(ctx, key, input));
+  if (result.ok) revalidateFrameworks();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function createMappingAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => createMapping(ctx, input));
+  if (result.ok) revalidateFrameworks();
+  return result;
+}
+
+const MAPPING_ACTIONS = {
+  update: updateMapping,
+  submit: submitMapping,
+  revise: reviseMapping,
+  retire: retireMapping,
+} as const;
+
+/** Edit, submit, revise or retire a mapping. The service authorizes, validates, checks the row version and audits. */
+export async function mappingAction(mappingId: string, action: keyof typeof MAPPING_ACTIONS, input: Record<string, unknown>) {
+  if (!Object.hasOwn(MAPPING_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run((ctx) => MAPPING_ACTIONS[action](ctx, mappingId, input));
+  if (result.ok) revalidateFrameworks();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+/** One decision on one mapping approval step, bound to the record version and hash the approver was shown. */
+export async function decideMappingStepAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => decideMappingStep(ctx, input));
+  if (result.ok) revalidateFrameworks();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+const OBLIGATION_ACTIONS = {
+  create: (ctx: RequestContext, id: string, input: Record<string, unknown>) => createObligation(ctx, id, input),
+  update: (ctx: RequestContext, id: string, input: Record<string, unknown>) => updateObligation(ctx, id, input),
+  addDeadline: (ctx: RequestContext, id: string, input: Record<string, unknown>) => addObligationDeadline(ctx, id, input),
+  setDue: (ctx: RequestContext, _id: string, input: Record<string, unknown>) => setDeadlineDueDate(ctx, input),
+  retireDeadline: (ctx: RequestContext, _id: string, input: Record<string, unknown>) => retireObligationDeadline(ctx, input),
+} as const;
+
+/** Obligation details and deadlines. `id` is the requirement for create and the obligation otherwise. */
+export async function obligationAction(action: keyof typeof OBLIGATION_ACTIONS, id: string, input: Record<string, unknown>) {
+  if (!Object.hasOwn(OBLIGATION_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run((ctx) => OBLIGATION_ACTIONS[action](ctx, id, input));
+  if (result.ok) revalidateFrameworks();
   return result.ok ? { ok: true as const, data: undefined } : result;
 }

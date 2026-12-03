@@ -4,6 +4,7 @@ import { listMyDelegations } from "@/server/domains/delegation/service";
 import { listMyEvidenceDeadlines } from "@/server/domains/evidence/service";
 import { listMyExceptionApprovalSteps, listMyExceptionDeadlines } from "@/server/domains/exception/service";
 import { listMyNotifications } from "@/server/domains/notification/service";
+import { listMyMappingApprovals } from "@/server/domains/framework/mapping";
 import { listMyAcknowledgements, listMyPolicyApprovals, listMyPolicyReviews } from "@/server/domains/policy/service";
 import { listMyRisks } from "@/server/domains/risk/service";
 import { listMyTreatments } from "@/server/domains/treatment/service";
@@ -112,17 +113,18 @@ export type Workspace = Awaited<ReturnType<typeof getWorkspace>>;
 
 /**
  * My Work (G6): the risk workspace above, for people with risk access, plus everything else waiting
- * for the person: approvals from every approval source (risk assessments, exception steps and policy
- * steps), their exceptions' deadlines, evidence they are responsible for that is expiring, policy
+ * for the person: approvals from every approval source (risk assessments, exception steps, policy
+ * steps and control mapping steps), their exceptions' deadlines, evidence they are responsible for that is expiring, policy
  * reviews and acknowledgements, their approval delegations and their unread notifications. Each
  * list is read from the service that owns it, under the same access rules as that module's pages.
  * Like the workspace it changes nothing.
  */
 export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
-  const [risk, exceptionApprovals, policyApprovals, exceptions, evidence, policyReviews, acknowledgements, delegations, notifications] = await Promise.all([
+  const [risk, exceptionApprovals, policyApprovals, mappingApprovals, exceptions, evidence, policyReviews, acknowledgements, delegations, notifications] = await Promise.all([
     can(ctx, "risk.view") ? getWorkspace(ctx, now) : Promise.resolve(null),
     listMyExceptionApprovalSteps(ctx),
     listMyPolicyApprovals(ctx, now),
+    listMyMappingApprovals(ctx, now),
     listMyExceptionDeadlines(ctx, now, WORKSPACE_LIST_LIMIT),
     listMyEvidenceDeadlines(ctx, now, WORKSPACE_LIST_LIMIT),
     listMyPolicyReviews(ctx, now, WORKSPACE_LIST_LIMIT),
@@ -146,6 +148,7 @@ export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
         overdue: step.slaDueAt !== null && step.slaDueAt < now,
       })),
       policies: policyApprovals,
+      mappings: mappingApprovals,
     },
     exceptions: can(ctx, "exception.view") ? exceptions : null,
     evidence: can(ctx, "evidence.view") ? evidence : null,

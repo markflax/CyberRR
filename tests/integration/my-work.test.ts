@@ -481,7 +481,10 @@ describe("migrations", () => {
       try {
         const count = async (sql: string) => (await client.query(sql)).rows[0].n as number;
         const audit = await count(`SELECT count(*)::int AS n FROM "AuditEvent"`);
-        const decisions = await count(`SELECT count(*)::int AS n FROM "ApprovalDecision"`);
+        // Rolling back to G6 also rolls back G10, whose rollback removes control mapping runs and their
+        // decisions with the mappings; the decisions this migration must keep are the policy ones.
+        const policyDecisions = `SELECT count(*)::int AS n FROM "ApprovalDecision" d JOIN "WorkflowInstance" i ON i."id" = d."instanceId" WHERE i."subjectType" = 'POLICY_VERSION'`;
+        const decisions = await count(policyDecisions);
         await rollBackTo(client, "20261210000000_audit_actor_type");
         for (const table of ["Notification", "JobRun", "Job", "PolicyAcknowledgementCampaign", "UserNotificationPreference"]) {
           expect((await client.query(`SELECT to_regclass($1) AS t`, [`"${table}"`])).rows[0].t).toBeNull();
@@ -489,7 +492,7 @@ describe("migrations", () => {
         expect((await client.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'AuditEvent' AND column_name IN ('actorType', 'serviceIdentity')`)).rows).toEqual([]);
         expect((await client.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'ApprovalDecision' AND column_name = 'onBehalfOfId'`)).rows).toEqual([]);
         expect(await count(`SELECT count(*)::int AS n FROM "AuditEvent"`)).toBe(audit);
-        expect(await count(`SELECT count(*)::int AS n FROM "ApprovalDecision"`)).toBe(decisions);
+        expect(await count(policyDecisions)).toBe(decisions);
         await reapplyFrom(client, "20261210000000_audit_actor_type");
         expect(await count(`SELECT count(*)::int AS n FROM "Job" WHERE "key" = 'reminders'`)).toBe(1);
         expect(await count(`SELECT count(*)::int AS n FROM "AuditEvent" WHERE "actorType" = 'USER'`)).toBe(audit);
