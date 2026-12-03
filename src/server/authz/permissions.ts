@@ -9,6 +9,7 @@ import { PLATFORM_GRANTS } from "./grants/platform";
 import { POLICY_GRANTS } from "./grants/policy";
 import { RISK_GRANTS } from "./grants/risk";
 import { SOA_GRANTS } from "./grants/soa";
+import { TEMPLATE_GRANTS } from "./grants/template";
 
 /**
  * Authorization policy: one table, composed from per-domain files in `grants/` and exhaustively
@@ -62,6 +63,10 @@ export const PERMISSIONS = [
   "soa.prepare",
   "soa.approve",
   "soa.export",
+  "template.view",
+  "template.manage",
+  "template.approve",
+  "template.export",
   "finding.view",
   "finding.create",
   "finding.manage",
@@ -150,7 +155,7 @@ export const ROLE_CLEARANCE: Record<RoleKey, Classification> = {
  */
 export const EXTERNAL_ROLES: readonly RoleKey[] = ["EXTERNAL_AUDITOR", "VENDOR_RESPONDENT"];
 
-const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, INVENTORY_GRANTS, EVIDENCE_GRANTS, POLICY_GRANTS, CONTROL_GRANTS, FRAMEWORK_GRANTS, SOA_GRANTS, FINDING_GRANTS, PLATFORM_GRANTS] as const;
+const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, INVENTORY_GRANTS, EVIDENCE_GRANTS, POLICY_GRANTS, CONTROL_GRANTS, FRAMEWORK_GRANTS, SOA_GRANTS, TEMPLATE_GRANTS, FINDING_GRANTS, PLATFORM_GRANTS] as const;
 
 export const ROLE_GRANTS: Record<RoleKey, Partial<Record<Permission, Scope>>> = Object.fromEntries(
   (Object.keys(ROLE_CLEARANCE) as RoleKey[]).map((role) => [role, Object.assign({}, ...DOMAIN_GRANTS.map((domain) => domain[role] ?? {}))]),

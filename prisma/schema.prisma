@@ -280,6 +280,7 @@ enum CounterKind {
   FINDING
   REMEDIATION
   CONTROL_TEST
+  ASSESSMENT_TEMPLATE
 }
 
 /// What kind of thing an inventory asset is. Applications are assets of kind APPLICATION.
@@ -417,6 +418,15 @@ model Organization {
   soaEntryRisks            SoaEntryRisk[]
   soaEntryEvidence         SoaEntryEvidence[]
   soaPublications          SoaPublication[]
+  assessmentTemplates      AssessmentTemplate[]
+  templateSections         TemplateSection[]
+  templateQuestions        TemplateQuestion[]
+  questionLibraryItems     QuestionLibraryItem[]
+  templateQuestionRules    TemplateQuestionRule[]
+  templateScoringRules     TemplateScoringRule[]
+  templateFindingRules     TemplateFindingRule[]
+  templateControlMappings  TemplateQuestionControlMapping[]
+  templatePublications     TemplatePublication[]
 }
 
 model LegalEntity {
@@ -631,6 +641,15 @@ model User {
   soaEvidenceLinksCreated     SoaEntryEvidence[]              @relation("SoaEvidenceLinkedBy")
   soaEvidenceLinksRemoved     SoaEntryEvidence[]              @relation("SoaEvidenceUnlinkedBy")
   soaPublished                SoaPublication[]                @relation("SoaPublishedBy")
+  templatesCreated            AssessmentTemplate[]            @relation("TemplateCreatedBy")
+  templateSectionsCreated     TemplateSection[]               @relation("TemplateSectionCreatedBy")
+  templateQuestionsCreated    TemplateQuestion[]              @relation("TemplateQuestionCreatedBy")
+  libraryItemsCreated         QuestionLibraryItem[]           @relation("LibraryItemCreatedBy")
+  templateRulesCreated        TemplateQuestionRule[]          @relation("TemplateQuestionRuleCreatedBy")
+  templateScoringCreated      TemplateScoringRule[]           @relation("TemplateScoringRuleCreatedBy")
+  templateFindingCreated      TemplateFindingRule[]           @relation("TemplateFindingRuleCreatedBy")
+  templateMappingsCreated     TemplateQuestionControlMapping[] @relation("TemplateMappingCreatedBy")
+  templatePublished           TemplatePublication[]           @relation("TemplatePublishedBy")
 
   @@index([organizationId, isActive])
 }
@@ -1281,6 +1300,7 @@ model Control {
   testResults         ControlTestResult[]
   deficiencies        ControlDeficiencyDetail[]
   soaEntries          SoaEntry[]
+  templateMappings    TemplateQuestionControlMapping[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -2598,6 +2618,7 @@ enum WorkflowRecordType {
   POLICY_VERSION
   CONTROL_MAPPING
   STATEMENT_OF_APPLICABILITY
+  ASSESSMENT_TEMPLATE
 }
 
 enum WorkflowInstanceStatus {
@@ -2664,9 +2685,11 @@ model RecordVersion {
   policyVersion   PolicyVersion?             @relation("PolicyRecordVersions", fields: [policyVersionId], references: [id], onDelete: Restrict)
   mappingId       String?
   mapping         ControlRequirementMapping? @relation("MappingRecordVersions", fields: [mappingId], references: [id], onDelete: Restrict)
-  soaId           String?
-  soa             StatementOfApplicability?  @relation("SoaRecordVersions", fields: [soaId], references: [id], onDelete: Restrict)
-  version         Int
+  soaId                String?
+  soa                  StatementOfApplicability? @relation("SoaRecordVersions", fields: [soaId], references: [id], onDelete: Restrict)
+  assessmentTemplateId String?
+  assessmentTemplate   AssessmentTemplate?       @relation("TemplateRecordVersions", fields: [assessmentTemplateId], references: [id], onDelete: Restrict)
+  version              Int
   /// SUBMISSION or RESUBMISSION.
   reason          String
   content         Json
@@ -2677,14 +2700,16 @@ model RecordVersion {
 
   approvedFor        PolicyVersion?             @relation("PolicyApprovedRecordVersion")
   approvedForMapping ControlRequirementMapping? @relation("MappingApprovedRecordVersion")
-  soaPublication     SoaPublication?
-  instances          WorkflowInstance[]
-  steps              ApprovalStep[]
-  decisions          ApprovalDecision[]
+  soaPublication         SoaPublication?
+  templatePublication    TemplatePublication?
+  instances              WorkflowInstance[]
+  steps                  ApprovalStep[]
+  decisions              ApprovalDecision[]
 
   @@unique([policyVersionId, version])
   @@unique([mappingId, version])
   @@unique([soaId, version])
+  @@unique([assessmentTemplateId, version])
   @@index([organizationId])
 }
 
@@ -2698,9 +2723,11 @@ model WorkflowInstance {
   policyVersion       PolicyVersion?             @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
   mappingId           String?
   mapping             ControlRequirementMapping? @relation(fields: [mappingId], references: [id], onDelete: Restrict)
-  soaId               String?
-  soa                 StatementOfApplicability?  @relation(fields: [soaId], references: [id], onDelete: Restrict)
-  definitionVersionId String
+  soaId                String?
+  soa                  StatementOfApplicability? @relation(fields: [soaId], references: [id], onDelete: Restrict)
+  assessmentTemplateId String?
+  assessmentTemplate   AssessmentTemplate?       @relation(fields: [assessmentTemplateId], references: [id], onDelete: Restrict)
+  definitionVersionId  String
   definitionVersion   WorkflowDefinitionVersion  @relation(fields: [definitionVersionId], references: [id])
   recordVersionId     String
   recordVersion       RecordVersion              @relation(fields: [recordVersionId], references: [id])
@@ -3972,5 +3999,271 @@ model SoaPublication {
   publishedAt     DateTime                 @db.Timestamptz(6)
 
   @@unique([soaId, version])
+  @@index([organizationId])
+}
+
+// ───────────────────────────── Assessment templates (G14, ADR-035) ─────────────────────────────
+
+/// DRAFT is the working copy; IN_REVIEW while an approval run is in progress; ARCHIVED when retired
+/// from active use. Published versions are separate immutable records (TemplatePublication).
+enum TemplateStatus {
+  DRAFT
+  IN_REVIEW
+  ARCHIVED
+}
+
+/// The kind of risk assessment a template is designed for.
+enum AssessmentType {
+  ENTERPRISE_CYBER
+  BUSINESS_APPLICATION
+  CLOUD_SECURITY
+  INFRASTRUCTURE
+  DATA_PRIVACY
+  AI_ML
+  THIRD_PARTY
+  BCDR
+  RANSOMWARE_READINESS
+  IAM
+  DATA_PROTECTION
+  MERGERS_ACQUISITIONS
+  REGULATORY_COMPLIANCE
+  SECURITY_ARCHITECTURE
+  NEW_TECHNOLOGY
+  VULNERABILITY
+  CROWN_JEWEL
+  PROJECT_SECURITY
+}
+
+enum TemplateQuestionType {
+  YES_NO
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  FREE_TEXT
+  NUMERIC
+  PERCENTAGE
+  DATE
+  FILE_ATTACHMENT
+  EVIDENCE_REQUIREMENT
+}
+
+enum TemplateQuestionRuleKind {
+  VISIBLE
+  FOLLOW_UP
+}
+
+model AssessmentTemplate {
+  id                           String           @id @default(cuid())
+  organizationId               String
+  organization                 Organization     @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier. Example: TPL-2026-0001.
+  templateNumber               String
+  name                         String
+  description                  String           @default("")
+  assessmentType               AssessmentType
+  status                       TemplateStatus   @default(DRAFT)
+  /// Starter templates ship with the platform and are labelled for review before use.
+  isStarter                    Boolean          @default(false)
+  clonedFromTemplateId         String?
+  clonedFromTemplate           AssessmentTemplate?  @relation("TemplateCloneLineage", fields: [clonedFromTemplateId], references: [id], onDelete: SetNull)
+  clonedFromPublicationVersion Int?
+  createdById                  String
+  createdBy                    User             @relation("TemplateCreatedBy", fields: [createdById], references: [id])
+  createdAt                    DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt                    DateTime         @updatedAt @db.Timestamptz(6)
+  rowVersion                   Int              @default(1)
+
+  clones           AssessmentTemplate[] @relation("TemplateCloneLineage")
+  sections         TemplateSection[]
+  questions        TemplateQuestion[]
+  questionRules    TemplateQuestionRule[]
+  scoringRules     TemplateScoringRule[]
+  findingRules     TemplateFindingRule[]
+  controlMappings  TemplateQuestionControlMapping[]
+  publications     TemplatePublication[]
+  recordVersions   RecordVersion[]      @relation("TemplateRecordVersions")
+  instances        WorkflowInstance[]
+
+  @@unique([organizationId, templateNumber])
+  @@index([organizationId, status])
+}
+
+model TemplateSection {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  templateId     String
+  template       AssessmentTemplate @relation(fields: [templateId], references: [id])
+  title          String
+  description    String             @default("")
+  sortOrder      Int
+  createdById    String
+  createdBy      User               @relation("TemplateSectionCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(6)
+  rowVersion     Int                @default(1)
+
+  questions TemplateQuestion[]
+
+  @@index([templateId, sortOrder])
+  @@index([organizationId])
+}
+
+model TemplateQuestion {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  templateId     String
+  template       AssessmentTemplate   @relation(fields: [templateId], references: [id])
+  sectionId      String
+  section        TemplateSection      @relation(fields: [sectionId], references: [id])
+  libraryItemId  String?
+  libraryItem    QuestionLibraryItem? @relation(fields: [libraryItemId], references: [id], onDelete: SetNull)
+  /// Stable key within the template, used by conditions and scoring.
+  questionKey    String
+  prompt         String
+  helpText       String               @default("")
+  questionType   TemplateQuestionType
+  sortOrder      Int
+  isMandatory    Boolean              @default(false)
+  /// Optional weight for scoring rules. Null means not weighted.
+  weight         Int?
+  /// Choices for selection types, numeric bounds, and other type-specific settings.
+  config         Json                 @default("{}")
+  createdById    String
+  createdBy      User                 @relation("TemplateQuestionCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(6)
+  rowVersion     Int                  @default(1)
+
+  rulesAsTarget     TemplateQuestionRule[]         @relation("QuestionRuleTarget")
+  rulesAsFollowUp   TemplateQuestionRule[]         @relation("QuestionRuleFollowUp")
+  controlMappings   TemplateQuestionControlMapping[]
+
+  @@unique([templateId, questionKey])
+  @@index([sectionId, sortOrder])
+  @@index([organizationId])
+}
+
+/// Reusable question text within an organization. Cloning into a template copies the fields.
+model QuestionLibraryItem {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  title          String
+  prompt         String
+  helpText       String               @default("")
+  questionType   TemplateQuestionType
+  config         Json                 @default("{}")
+  createdById    String
+  createdBy      User                 @relation("LibraryItemCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(6)
+  rowVersion     Int                  @default(1)
+
+  questions TemplateQuestion[]
+
+  @@index([organizationId])
+}
+
+/// Conditional visibility or follow-up questions. Evaluated by the pure rules module.
+model TemplateQuestionRule {
+  id               String                   @id @default(cuid())
+  organizationId   String
+  organization     Organization             @relation(fields: [organizationId], references: [id])
+  templateId       String
+  template         AssessmentTemplate       @relation(fields: [templateId], references: [id])
+  kind             TemplateQuestionRuleKind
+  targetQuestionId String
+  targetQuestion   TemplateQuestion         @relation("QuestionRuleTarget", fields: [targetQuestionId], references: [id])
+  followUpQuestionId String?
+  followUpQuestion TemplateQuestion?        @relation("QuestionRuleFollowUp", fields: [followUpQuestionId], references: [id], onDelete: SetNull)
+  /// Condition AST (question key, operator, value, and/or and/or/not).
+  condition        Json
+  createdById      String
+  createdBy        User                     @relation("TemplateQuestionRuleCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(6)
+  rowVersion       Int                      @default(1)
+
+  @@index([templateId])
+  @@index([organizationId])
+}
+
+model TemplateScoringRule {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  templateId     String
+  template       AssessmentTemplate @relation(fields: [templateId], references: [id])
+  name           String
+  condition      Json
+  /// Points added when the condition matches. May be negative.
+  scoreDelta     Int
+  createdById    String
+  createdBy      User               @relation("TemplateScoringRuleCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime           @default(now()) @db.Timestamptz(6)
+  rowVersion     Int                @default(1)
+
+  @@index([templateId])
+  @@index([organizationId])
+}
+
+/// Rules that generate proposed findings on assessment submission (evaluated in G16).
+model TemplateFindingRule {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  templateId     String
+  template       AssessmentTemplate @relation(fields: [templateId], references: [id])
+  name           String
+  condition      Json
+  findingTitle   String
+  findingText    String
+  createdById    String
+  createdBy      User               @relation("TemplateFindingRuleCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime           @default(now()) @db.Timestamptz(6)
+  rowVersion     Int                @default(1)
+
+  @@index([templateId])
+  @@index([organizationId])
+}
+
+model TemplateQuestionControlMapping {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  templateId     String
+  template       AssessmentTemplate @relation(fields: [templateId], references: [id])
+  questionId     String
+  question       TemplateQuestion   @relation(fields: [questionId], references: [id])
+  controlId      String
+  control        Control            @relation(fields: [controlId], references: [id])
+  rationale      String             @default("")
+  createdById    String
+  createdBy      User               @relation("TemplateMappingCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime           @default(now()) @db.Timestamptz(6)
+  rowVersion     Int                @default(1)
+
+  @@unique([questionId, controlId])
+  @@index([templateId])
+  @@index([organizationId])
+}
+
+/// A published version of an assessment template: the record version an approved run approved.
+/// Append-only for the runtime role.
+model TemplatePublication {
+  id              String             @id @default(cuid())
+  organizationId  String
+  organization    Organization       @relation(fields: [organizationId], references: [id])
+  templateId      String
+  template        AssessmentTemplate @relation(fields: [templateId], references: [id])
+  version         Int
+  recordVersionId String             @unique
+  recordVersion   RecordVersion      @relation(fields: [recordVersionId], references: [id])
+  contentSha256   String             @db.Char(64)
+  publishedById   String
+  publishedBy     User               @relation("TemplatePublishedBy", fields: [publishedById], references: [id])
+  publishedAt     DateTime           @db.Timestamptz(6)
+
+  @@unique([templateId, version])
   @@index([organizationId])
 }

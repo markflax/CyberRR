@@ -105,7 +105,7 @@ Mitigations are in section 13.
 ### 2.3 Authentication, roles and permissions
 
 - **Sign-in:** next-auth 4. `RequestContext` is rebuilt from the database on every request. Entra ID sign-in exists but has never been tested against a real tenant. Development sign-in is impossible in production.
-- **Roles and permissions:** 16 roles and 42 permission entries when this plan was written (**76 permissions** after G13: G5 brought it to fifty-two, G6 to fifty-three, G9 to fifty-six, G10 to sixty-two, G11 to sixty-eight, G12 to seventy-two) in a flat, exhaustively tested table (`permissions.ts`). `IMPLEMENTATION_STATUS.md` says 28, so the documentation has drifted. Scope is `any` or `party`, with a confidentiality clearance per role.
+- **Roles and permissions:** 16 roles and 42 permission entries when this plan was written (**80 permissions** after G14: G5 brought it to fifty-two, G6 to fifty-three, G9 to fifty-six, G10 to sixty-two, G11 to sixty-eight, G12 to seventy-two) in a flat, exhaustively tested table (`permissions.ts`). `IMPLEMENTATION_STATUS.md` says 28, so the documentation has drifted. Scope is `any` or `party`, with a confidentiality clearance per role.
 - **Records you cannot see:** reported as not found.
 - **Not yet built:**
   - business-unit, legal entity and geographic scoping (exception plan D5, deferred)
@@ -748,6 +748,7 @@ These come from the repository rules:
   - integration: publish approval; editing a published version refused; clone history
   - e2e: build a conditional template and preview it
 - Criteria: 1, 8.
+- **Delivered** (see ADR-035 in `DECISION_LOG.md` and `ASSESSMENT_TEMPLATES.md`).
 
 **G15. Assessment records, responses and workflow**
 - Scope:

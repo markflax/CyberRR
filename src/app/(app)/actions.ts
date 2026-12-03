@@ -130,6 +130,23 @@ import {
   withdrawSoa,
 } from "@/server/domains/soa/service";
 import {
+  archiveTemplate,
+  createQuestionRule,
+  createTemplate,
+  createTemplateQuestion,
+  createTemplateSection,
+  decideTemplateStep,
+  deleteQuestionRule,
+  deleteTemplateQuestion,
+  deleteTemplateSection,
+  previewTemplate,
+  submitTemplate,
+  updateTemplateMeta,
+  updateTemplateQuestion,
+  updateTemplateSection,
+  withdrawTemplate,
+} from "@/server/domains/template/service";
+import {
   addBuiltInFramework,
   addObligationDeadline,
   checkFrameworkImport,
@@ -1153,4 +1170,84 @@ export async function decideSoaStepAction(input: Record<string, unknown>) {
   const result = await run((ctx) => decideSoaStep(ctx, input));
   if (result.ok) revalidateSoa();
   return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+// ───────────────────────────── Assessment templates (G14) ─────────────────────────────
+
+function revalidateTemplates() {
+  revalidatePath("/assessments", "layout");
+  revalidatePath("/approvals");
+  revalidatePath("/workspace");
+}
+
+export async function createTemplateAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => createTemplate(ctx, input));
+  if (result.ok) revalidateTemplates();
+  return result.ok ? { ok: true as const, data: result.data } : result;
+}
+
+export async function updateTemplateAction(templateId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => updateTemplateMeta(ctx, templateId, input));
+  if (result.ok) revalidateTemplates();
+  return result;
+}
+
+export async function submitTemplateAction(templateId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => submitTemplate(ctx, templateId, input));
+  if (result.ok) revalidateTemplates();
+  return result;
+}
+
+export async function withdrawTemplateAction(templateId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => withdrawTemplate(ctx, templateId, input));
+  if (result.ok) revalidateTemplates();
+  return result;
+}
+
+export async function decideTemplateStepAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => decideTemplateStep(ctx, input));
+  if (result.ok) revalidateTemplates();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function templateSectionAction(templateId: string, action: "create" | "update" | "delete", input: Record<string, unknown>, sectionId?: string) {
+  const result = await run(async (ctx) => {
+    if (action === "create") return createTemplateSection(ctx, templateId, input);
+    if (action === "update" && sectionId) return updateTemplateSection(ctx, sectionId, input);
+    if (action === "delete" && sectionId) return deleteTemplateSection(ctx, sectionId, Number(input.rowVersion));
+    throw new Error("Unknown action");
+  });
+  if (result.ok) revalidateTemplates();
+  return result;
+}
+
+export async function templateQuestionAction(templateId: string, sectionId: string, action: "create" | "update" | "delete", input: Record<string, unknown>, questionId?: string) {
+  const result = await run(async (ctx) => {
+    if (action === "create") return createTemplateQuestion(ctx, templateId, sectionId, input);
+    if (action === "update" && questionId) return updateTemplateQuestion(ctx, questionId, input);
+    if (action === "delete" && questionId) return deleteTemplateQuestion(ctx, questionId, Number(input.rowVersion));
+    throw new Error("Unknown action");
+  });
+  if (result.ok) revalidateTemplates();
+  return result;
+}
+
+export async function templatePreviewAction(templateId: string, input: Record<string, unknown>) {
+  return run((ctx) => previewTemplate(ctx, templateId, input));
+}
+
+export async function templateRuleAction(templateId: string, action: "create" | "delete", input: Record<string, unknown>, ruleId?: string) {
+  const result = await run(async (ctx) => {
+    if (action === "create") return createQuestionRule(ctx, templateId, input);
+    if (action === "delete" && ruleId) return deleteQuestionRule(ctx, ruleId);
+    throw new Error("Unknown action");
+  });
+  if (result.ok) revalidateTemplates();
+  return result;
+}
+
+export async function archiveTemplateAction(templateId: string, rowVersion: number) {
+  const result = await run((ctx) => archiveTemplate(ctx, templateId, rowVersion));
+  if (result.ok) revalidateTemplates();
+  return result;
 }
