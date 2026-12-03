@@ -7,6 +7,7 @@ import { getContext } from "@/server/auth/session";
 import { can, type RequestContext } from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
 import { countMyExceptionApprovals } from "@/server/domains/exception/service";
+import { countMyUnreadNotifications } from "@/server/domains/notification/service";
 
 const visible = (ctx: RequestContext, item: NavItem) =>
   item.enabled && (!item.permission || (Array.isArray(item.permission) ? item.permission.some((p) => can(ctx, p)) : can(ctx, item.permission)));
@@ -18,7 +19,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     cookies(),
   ]);
 
-  const counts = { exceptionApprovals: can(ctx, "exception.securityReview") || can(ctx, "exception.accept") ? await countMyExceptionApprovals(ctx) : 0 };
+  const [exceptionApprovals, unread] = await Promise.all([
+    can(ctx, "exception.securityReview") || can(ctx, "exception.accept") ? countMyExceptionApprovals(ctx) : Promise.resolve(0),
+    countMyUnreadNotifications(ctx),
+  ]);
+  const counts = { exceptionApprovals };
 
   // Navigation is filtered for convenience only. Every page and action re-checks authorization on the server.
   const groups = NAVIGATION.map((group) => ({
@@ -41,6 +46,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       organization={organization.name}
       isDemo={organization.isDemo}
       dark={cookieStore.get("theme")?.value === "dark"}
+      unread={unread}
     >
       {children}
     </Shell>

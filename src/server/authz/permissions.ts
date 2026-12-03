@@ -76,6 +76,7 @@ export const PERMISSIONS = [
   "policy.export",
   "workflow.manage",
   "workflow.approve",
+  "job.view",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

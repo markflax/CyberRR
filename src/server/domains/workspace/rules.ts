@@ -1,7 +1,7 @@
 import type { AssessmentStatus } from "@/generated/prisma/enums";
 
 /**
- * My Workspace rules. Pure, so they are unit tested without a database.
+ * My Work rules. Pure, so they are unit tested without a database.
  * The workspace only groups and labels what the domain services return; it adds no access.
  */
 

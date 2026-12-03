@@ -30,7 +30,7 @@ import { ScoringError, aggregateImpact, scoreIfComplete } from "@/server/domains
 import { getActiveScoringDefinition, loadScoringDefinition } from "@/server/domains/scoring/repository";
 import { isoDay, parse, toDate, toDateOrNull, todayUtc } from "@/server/validation";
 import { EVIDENCE_FROZEN_STATUSES } from "./evidence-rules";
-import { exceptionFilterWhere, mineWhere } from "./filters";
+import { effectiveStatusWhere, exceptionFilterWhere, mineWhere, reviewOverdueWhere, validOnWhere } from "./filters";
 import {
   CLOSURE_REQUESTABLE,
   EDITABLE,
@@ -52,7 +52,7 @@ import {
   renewalPeriodStart,
   statusAfterReturnedClosure,
 } from "./lifecycle";
-import { readPolicy, type ExceptionPolicy } from "./policy";
+import { DEFAULT_EXCEPTION_POLICY, readPolicy, type ExceptionPolicy } from "./policy";
 import { retrospectiveStep, routeApprovals, STEP_LABEL } from "./routing";
 import { canonicalJson, durationLimitDays, latestExpiry, reassessmentReason, submissionIssues, type ExceptionFacts } from "./rules";
 import {
@@ -2176,6 +2176,78 @@ export async function listMyExceptionApprovalSteps(ctx: RequestContext) {
       .filter((p) => p.blocker === null)
       .map((p) => ({ exception: ex, step: p.step })),
   );
+}
+
+/** Days before a periodic review date that My Work and the reminders treat the review as due soon. */
+export const EXCEPTION_REVIEW_SOON_DAYS = 14;
+/** How long after expiry an expired exception stays in My Work and the reminders. */
+export const EXCEPTION_EXPIRED_LOOKBACK_DAYS = 30;
+
+const DEADLINE_SELECT = {
+  ...EXCEPTION_ACCESS_SELECT,
+  id: true,
+  exceptionNumber: true,
+  title: true,
+  status: true,
+  statusBeforeClosure: true,
+  approvedEffectiveDate: true,
+  currentExpirationDate: true,
+  nextReviewDate: true,
+} satisfies Prisma.ExceptionSelect;
+
+/**
+ * The caller's own exceptions (requested, owned or assessed) that need attention by date: expiring
+ * within the exception policy's window, expired in the last 30 days, and with a periodic review
+ * overdue or due within 14 days. Validity is derived from the dates here as everywhere else; no job
+ * has to run for an exception to show as expired.
+ */
+export async function listMyExceptionDeadlines(ctx: RequestContext, now: Date = new Date(), take = 100) {
+  if (!can(ctx, "exception.view")) return { windowDays: null, expiring: [], expired: [], reviewDue: [] };
+  const db = getDb();
+  const today = todayUtc(now);
+  const row = await db.exceptionPolicyVersion.findFirst({ where: { organizationId: ctx.organizationId, isActive: true }, select: { policy: true } });
+  // Without an active policy no exception can be submitted; the default window still finds old ones.
+  const policy = row ? readPolicy(row.policy) : DEFAULT_EXCEPTION_POLICY;
+  const base: Prisma.ExceptionWhereInput[] = [exceptionVisibilityWhere(ctx), mineWhere(ctx.userId)];
+  const [expiring, expired, reviewDue] = await Promise.all([
+    db.exception.findMany({
+      where: { AND: [...base, validOnWhere(today), { currentExpirationDate: { lte: addDays(today, policy.expiringWindowDays) } }] },
+      select: DEADLINE_SELECT,
+      orderBy: [{ currentExpirationDate: "asc" }, { exceptionNumber: "asc" }],
+      take,
+    }),
+    db.exception.findMany({
+      where: { AND: [...base, effectiveStatusWhere("EXPIRED", today), { currentExpirationDate: { gte: addDays(today, -EXCEPTION_EXPIRED_LOOKBACK_DAYS) } }] },
+      select: DEADLINE_SELECT,
+      orderBy: [{ currentExpirationDate: "desc" }, { exceptionNumber: "asc" }],
+      take,
+    }),
+    db.exception.findMany({
+      where: {
+        AND: [
+          ...base,
+          { OR: [reviewOverdueWhere(today), { AND: [validOnWhere(today), { nextReviewDate: { gte: today, lte: addDays(today, EXCEPTION_REVIEW_SOON_DAYS) } }] }] },
+        ],
+      },
+      select: DEADLINE_SELECT,
+      orderBy: [{ nextReviewDate: "asc" }, { exceptionNumber: "asc" }],
+      take,
+    }),
+  ]);
+  const shape = (r: (typeof expiring)[number]) => ({
+    id: r.id,
+    exceptionNumber: r.exceptionNumber,
+    title: r.title,
+    effectiveStatus: effectiveStatus(r, today),
+    currentExpirationDate: r.currentExpirationDate,
+    nextReviewDate: r.nextReviewDate,
+  });
+  return {
+    windowDays: policy.expiringWindowDays,
+    expiring: expiring.filter((r) => canViewException(ctx, r)).map(shape),
+    expired: expired.filter((r) => canViewException(ctx, r)).map(shape),
+    reviewDue: reviewDue.filter((r) => canViewException(ctx, r)).map(shape),
+  };
 }
 
 export async function countMyExceptionApprovals(ctx: RequestContext): Promise<number> {

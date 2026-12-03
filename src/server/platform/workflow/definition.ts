@@ -294,6 +294,48 @@ export function stepBlocker(
   return null;
 }
 
+/** An approval delegation in force for the actor, with what the delegator holds now. */
+export interface DelegatedAuthority {
+  delegationId: string;
+  delegatorId: string;
+  delegatorName: string;
+  delegatorRoles: readonly RoleKeyType[];
+}
+
+export interface StepAuthority {
+  blocker: string | null;
+  /** The delegation the actor would decide under, or null when they decide on their own authority. */
+  onBehalfOf: DelegatedAuthority | null;
+}
+
+/**
+ * Whether `actor` may decide `step` on their own authority or, lacking the role, under one of their
+ * delegations (ADR-027). A delegation lends the delegator's role, never their exemption: the actor
+ * and the delegator must both be free of the run's excluded parties, and neither may have decided
+ * another step of it, directly or through someone else. `run.deciderIds` lists every person whose
+ * authority has been used in the run, deciders and delegators alike.
+ */
+export function stepAuthority(
+  actor: { userId: string; roles: readonly RoleKeyType[] },
+  step: StepForDecision,
+  run: { status: string; excludedPartyIds: readonly string[]; deciderIds: readonly string[] },
+  delegations: readonly DelegatedAuthority[],
+): StepAuthority {
+  const own = stepBlocker(actor, step, run);
+  const holdsRole = step.eligibleRoles.some((r) => actor.roles.includes(r));
+  if (!own || holdsRole || delegations.length === 0) return { blocker: own, onBehalfOf: null };
+  if (stepBlocker({ userId: actor.userId, roles: step.eligibleRoles }, step, run)) return { blocker: own, onBehalfOf: null };
+  const usable = delegations.filter((d) => d.delegatorRoles.some((r) => step.eligibleRoles.includes(r)));
+  if (usable.length === 0) return { blocker: own, onBehalfOf: null };
+  const free = usable.find((d) => !run.excludedPartyIds.includes(d.delegatorId) && !run.deciderIds.includes(d.delegatorId));
+  if (free) return { blocker: null, onBehalfOf: free };
+  const first = usable[0];
+  if (first && run.excludedPartyIds.includes(first.delegatorId)) {
+    return { blocker: `${first.delegatorName} submitted, wrote or owns this record, so their delegation cannot be used for it.`, onBehalfOf: null };
+  }
+  return { blocker: `${first?.delegatorName ?? "The delegator"} has already decided another step of this approval.`, onBehalfOf: null };
+}
+
 /** SLA due time of a step activated at `activatedAt`, or null without an SLA. Calendar days in UTC. */
 export function slaDueAt(activatedAt: Date, slaDays: number | null): Date | null {
   if (slaDays === null) return null;

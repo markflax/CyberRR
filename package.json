@@ -23,6 +23,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:remove-demo": "tsx scripts/remove-demo-data.ts",
     "org:bootstrap": "tsx scripts/bootstrap-organization.ts",
+    "jobs:run": "tsx scripts/run-jobs.ts",
     "verify": "npm run lint && npm run typecheck && npm run test:all"
   },
   "dependencies": {

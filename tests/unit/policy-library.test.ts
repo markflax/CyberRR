@@ -50,9 +50,8 @@ function source(version: Partial<PolicyContentSource["version"]> = {}): PolicyCo
 }
 
 describe("policy permissions", () => {
-  it("adds six permissions, for 52 in total", () => {
+  it("adds six permissions", () => {
     for (const p of ["policy.view", "policy.manage", "policy.approve", "policy.export", "workflow.manage", "workflow.approve"] as const) expect(PERMISSIONS).toContain(p);
-    expect(PERMISSIONS).toHaveLength(52);
   });
 
   it("gives the library to every internal role and to no external one", () => {

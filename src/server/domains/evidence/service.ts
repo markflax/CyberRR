@@ -1174,6 +1174,33 @@ export async function listEvidenceLibrary(ctx: RequestContext, rawQuery: unknown
 
 export type EvidenceLibraryRow = Awaited<ReturnType<typeof listEvidenceLibrary>>["rows"][number];
 
+/** How long after expiry an expired document stays in My Work and the reminders. */
+export const EVIDENCE_EXPIRED_LOOKBACK_DAYS = 30;
+
+/**
+ * Current documents the caller is responsible for that expire soon or expired in the last 30 days:
+ * documents they own, and documents with no owner that they uploaded. For My Work and the
+ * reminders; read under the same library visibility as the register.
+ */
+export async function listMyEvidenceDeadlines(ctx: RequestContext, now: Date = new Date(), take = 100) {
+  if (!can(ctx, "evidence.view")) return [];
+  const { today, soon } = expiryBounds(now);
+  const rows = await getDb().evidence.findMany({
+    where: {
+      AND: [
+        libraryVisibilityWhere(ctx),
+        { supersededAt: null },
+        { expiresOn: { gte: new Date(today.getTime() - EVIDENCE_EXPIRED_LOOKBACK_DAYS * 86_400_000), lte: soon } },
+        { OR: [evidenceOwnedBy(ctx.userId), { ownerId: null, createdById: ctx.userId }] },
+      ],
+    },
+    select: { id: true, evidenceNumber: true, title: true, expiresOn: true, ownerId: true },
+    orderBy: [{ expiresOn: "asc" }, { evidenceNumber: "asc" }],
+    take,
+  });
+  return rows.map((r) => ({ ...r, expiry: expiryState(r.expiresOn, now), yours: r.ownerId === ctx.userId ? ("OWNER" as const) : ("UPLOADER" as const) }));
+}
+
 /** All matching rows for export, capped, through the same filter as the register. Metadata only, never file contents. Audited. */
 export async function exportEvidenceLibrary(ctx: RequestContext, rawFilters: unknown, limit = 10_000, now: Date = new Date()) {
   requirePermission(ctx, "evidence.view");

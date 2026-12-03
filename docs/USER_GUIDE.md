@@ -45,24 +45,48 @@ filters under a new name and delete the old one. A view never widens what you ca
 register applies your own access every time. Saving and deleting a view are recorded in audit
 history, including the filters and any search text.
 
-## My Workspace
+## My Work
 
-**My Workspace** (every role that can see the register) lists your own work:
+**My Work** (`/workspace`, called My Workspace before; open to everyone) lists your own work, each
+list read live from the module that owns it:
 
+- **Notifications**: your five newest unread notifications. The bell in the top bar shows how many
+  are unread and opens the full inbox.
+- **My approvals**: risk assessments you may decide now (never one you assessed, submitted or own
+  the risk of, and only at the authority your role carries) and ones you submitted; exception
+  approval steps you may decide, with their target date; and policy approval steps you may decide,
+  including steps escalated to your role and steps you may decide on someone's behalf under a
+  delegation. Decide them on the **Approvals** page or the record's page.
+- **Policy acknowledgements**: policies in force you have been asked to read, with the due date.
+  Press **I have read and acknowledge it**; it is recorded once.
 - **My risks**: open risks where you are the accountable owner, executive sponsor or risk
   manager, with how you are named. A risk with no approved assessment is shown as unassessed,
   not low, and is counted separately. A risk outside appetite is counted even if its strategy is
   Accept.
 - **My assessments**: drafts you are working on, assessments you submitted that await a
   decision, and assessments that were returned for rework.
-- **My approvals**: requests you may decide now (never one you assessed, submitted or own the
-  risk of, and only at the authority your role carries), and requests you submitted. Decide them
-  on the **Approvals** page.
 - **My treatments**: treatments you own that are not finished, marked overdue or due soon, and
   completed treatments waiting for you to validate (never your own, or ones you reported).
+- **My exception deadlines**: exceptions you requested, own or assessed that expire soon, have
+  expired in the last 30 days, or have a review due.
+- **Evidence expiring**: evidence documents you own expiring within 30 days or recently expired.
+- **Policy reviews due**: policy documents you own due for review within 30 days or overdue.
+- **Approval delegations**: if you approve policies, you can delegate your policy approvals while
+  you are away, to someone who can approve policies themselves, for up to 90 days. Either of you
+  can revoke it. Neither of you can decide a version you submitted, wrote or own. Risk and
+  exception approvals are not delegated.
 
-Each list shows up to 25 items and always gives the full count. Work on a risk you are not
+The risk, assessment and treatment lists appear to roles that can see the register. Each list shows
+up to 25 items (deadlines up to 100) and always gives the full count. Work on a record you are not
 cleared to see is not shown.
+
+## Notifications
+
+The **Notifications** page has your inbox and your preferences. Notifications are reminders created
+by the platform's scheduled job, so they can arrive some minutes after the event; My Work is always
+current. Each names the record by its identifier and a date, not its content. Opening one marks it
+read. On **Preferences** you can turn each kind of reminder off. Email and Teams are not enabled on
+this installation unless your administrator has turned them on.
 
 ## Creating a risk
 
@@ -370,6 +394,13 @@ See [POLICY_LIBRARY.md](POLICY_LIBRARY.md) for the full rules.
   supporting documents on the **Evidence** tab until the version is approved.
 - **Exceptions.** In step 2 of an exception request, **Policy Library document** names the
   published version the exception deviates from.
+- **Acknowledgement.** On a document's **Overview** tab, someone who can manage it can ask people
+  to acknowledge the version in force: choose roles (none means everyone who can see it), a due
+  date and an optional message. The people asked see it in My Work. The panel shows progress, and
+  to managers who has not acknowledged yet. Close a request with a reason; publishing a new
+  version closes it.
+- **Delegation.** A step you may decide on someone's behalf says so before you decide; the
+  decision records both of you.
 
 ## Position Snapshots
 
@@ -410,8 +441,8 @@ System Administrators add people, change their roles and access scope and deacti
 ## Not available yet
 
 Importing risks or assets from Excel or JSON, updating existing risks or assets by import,
-importing business processes, deleting organization structure entries, shared saved views (views are personal), notifications, adding a
+importing business processes, deleting organization structure entries, shared saved views (views are personal), email and Teams notifications (built, not enabled), adding a
 treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
-reports. For evidence: removing a link, and a report of stored files no document uses. For policies: acknowledgements, review reminders, retiring a document, bulk approval and delegation. For exceptions: creating a risk from an exception, remediation plans,
-reminders and the overview dashboard. See
+reports. For evidence: removing a link, and a report of stored files no document uses. For policies: retiring a document and bulk approval. Delegation of risk and exception approvals. For exceptions: creating a risk from an exception, remediation plans
+and the overview dashboard. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

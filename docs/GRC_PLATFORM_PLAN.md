@@ -105,7 +105,7 @@ Mitigations are in section 13.
 ### 2.3 Authentication, roles and permissions
 
 - **Sign-in:** next-auth 4. `RequestContext` is rebuilt from the database on every request. Entra ID sign-in exists but has never been tested against a real tenant. Development sign-in is impossible in production.
-- **Roles and permissions:** 16 roles and 42 permission entries when this plan was written (**52 permissions** after G5) in a flat, exhaustively tested table (`permissions.ts`). `IMPLEMENTATION_STATUS.md` says 28, so the documentation has drifted. Scope is `any` or `party`, with a confidentiality clearance per role.
+- **Roles and permissions:** 16 roles and 42 permission entries when this plan was written (**53 permissions** after G6; G5 brought it to fifty-two) in a flat, exhaustively tested table (`permissions.ts`). `IMPLEMENTATION_STATUS.md` says 28, so the documentation has drifted. Scope is `any` or `party`, with a confidentiality clearance per role.
 - **Records you cannot see:** reported as not found.
 - **Not yet built:**
   - business-unit, legal entity and geographic scoping (exception plan D5, deferred)
@@ -623,6 +623,7 @@ These come from the repository rules:
   - integration: running the job twice creates nothing new; concurrent runs serialize; validity never depends on the job (exception expiry is still derived); delegation segregation of duties; the system actor cannot decide approvals
   - e2e: an approval appears in My Work with a notification
 - Criteria: 12.
+- **Delivered** (see ADR-027 in `DECISION_LOG.md` and `MY_WORK_AND_NOTIFICATIONS.md`). Differences from this text: a fourth migration, `20261210000300_approval_delegation_use` (who a decision was taken for, its CHECK, unique index and trigger change), kept separate so delegation rolls back on its own; delegation is used for policy approvals only, because risk and exception approvals keep their own routing (ADR-010, ADR-018); there is no `NotificationRule` table, the rules are code (`notification/rules.ts`) with a per-person preference per rule key; there is no `IntegrationConnection`, the email and Teams adapters read their settings from the environment, are off unless enabled and have not been run against Microsoft Graph; a run writes one `SYSTEM` audit event with its counts rather than one per notification; "review tasks" are reminders plus My Work lists, there is no task record; My Work has no findings, remediation actions, evidence requests, questions or tests due, because those modules do not exist yet; scheduled snapshot capture is not built (the ADR amends ADR-016 to say so); a new `job.view` permission (53 permissions) for an administrator Scheduled Jobs page, and an actor-type filter and a System badge in the audit viewer; and a fix to the engine, which now refuses a person excluded from a step even when they would decide under a delegation.
 
 **G7. Global search**
 - Scope:

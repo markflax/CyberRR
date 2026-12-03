@@ -48,7 +48,7 @@ export async function AuditHistory({
   return (
     <>
       <PageHeader title={title} description={description} />
-      <form method="get" action={basePath} className="panel mb-3 grid grid-cols-2 gap-2 p-3 md:grid-cols-4" aria-label="Filter audit history">
+      <form method="get" action={basePath} className="panel mb-3 grid grid-cols-2 gap-2 p-3 md:grid-cols-5" aria-label="Filter audit history">
         <div>
           <label className="label" htmlFor="q">Record or actor</label>
           <input id="q" name="q" type="search" className="input" defaultValue={params.q ?? ""} placeholder="CYB-2026-0001 or a name" />
@@ -62,6 +62,15 @@ export async function AuditHistory({
             </select>
           </div>
         )}
+        <div>
+          <label className="label" htmlFor="actorType">Actor</label>
+          <select id="actorType" name="actorType" className="input" defaultValue={params.actorType ?? ""}>
+            <option value="">People and services</option>
+            <option value="USER">People</option>
+            <option value="SYSTEM">System services</option>
+            <option value="INTEGRATION">Integrations</option>
+          </select>
+        </div>
         <div>
           <label className="label" htmlFor="action">Action starts with</label>
           <input id="action" name="action" className="input" defaultValue={params.action ?? ""} placeholder="risk. or assessment.approved" />
@@ -92,7 +101,14 @@ export async function AuditHistory({
                   {result.rows.map((e) => (
                     <tr key={e.id} className="align-top hover:bg-surface-2">
                       <td className="td whitespace-nowrap">{fmtDateTime(e.occurredAt)}</td>
-                      <td className="td">{e.actorLabel}</td>
+                      <td className="td">
+                        {e.actorLabel}
+                        {e.actorType !== "USER" && (
+                          <span className="ml-1 rounded border border-line bg-surface-2 px-1 text-[10px] font-semibold uppercase text-muted" title={`Service identity: ${e.serviceIdentity ?? "unknown"}. Not a person.`}>
+                            {e.actorType === "SYSTEM" ? "System" : "Integration"}
+                          </span>
+                        )}
+                      </td>
                       <td className="td font-mono text-xs">{e.action}</td>
                       <td className="td">
                         {e.recordType}

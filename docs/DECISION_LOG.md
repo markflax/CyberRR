@@ -1102,3 +1102,105 @@ scope (a policy applies across the organization even when its applicability is n
 move onto the engine in later phases. A rollback of the policy migration removes the policy
 tables, the exception link and policy evidence links; a rollback of the engine migration removes
 definitions and runs. Re-applying gives every organization the default definition again.
+
+## ADR-027: Scheduler, notifications, approval delegation and My Work (platform phase G6)
+
+**Status:** accepted. Amends ADR-016 and ADR-017; completes point 10 of ADR-026.
+
+**Context.** ADR-016 left scheduled processing out because the platform had no job runner and no
+identity other than a person to attribute its work to. Decision M6 of the platform plan settles
+how scheduled work runs, and M10 keeps every outbound channel off until it is approved. G6 adds
+the scheduler, in-app notifications, the first reminder rules, policy acknowledgement campaigns,
+the use of approval delegations, and widens My Workspace into My Work.
+
+**Decisions.**
+
+1. **An external scheduler runs an idempotent CLI.** `npm run jobs:run` (`scripts/run-jobs.ts`)
+   runs every enabled `Job` (only `reminders` exists) for every organization, or for the ones
+   named with `--org`. Cron, a systemd timer or a container job starts it; the application has no
+   in-process timer, so a web server restart or a second instance never runs or skips a job.
+   Each run holds a PostgreSQL session advisory lock per job, so concurrent runs wait for each
+   other. A run left `RUNNING` by a stopped process is closed as failed (audited) by the next run.
+2. **A named system actor, never a person.** `AuditEvent` gains `actorType` (`USER`, `SYSTEM`,
+   `INTEGRATION`) and `serviceIdentity`. A CHECK (`AuditEvent_actor_consistent`) requires a
+   person's event to name no service and a service's event to name no person and a short
+   identity. `recordSystemAudit` writes the scheduler's events as `System (scheduler)`. Each run
+   records one `JobRun` per organization and one audit event for it (`job.run_completed`,
+   `job.run_failed`, `job.run_abandoned`) with its counts, not one event per notification.
+3. **Jobs never decide and correctness never depends on them.** The job reads each person's work
+   through the owning services with a read-only context for that person (`readOnly: true`), so
+   it sees only what the person may see. `recordAudit`, and so every audited change, refuses a
+   read-only context, and the approval engine refuses it before deciding. Validity, expiry,
+   overdue and escalation are still derived from dates wherever they are shown; the job changes
+   no record's state. If the scheduler never runs, nobody is reminded, but nothing is wrong.
+4. **Notifications are reminders that carry identifiers only.** A rule turns a work item into a
+   notification with a dedupe key (rule, subject, due day, phase), unique per recipient, so a
+   repeated run creates nothing new and a changed due date or a move from due soon to overdue is
+   a new reminder. Titles and bodies hold the record identifier, the step label and the date,
+   never record content, because a notification outlives changes to the record and to the
+   person's access, and may leave the machine once a channel is enabled. Opening one goes to the
+   record page, which applies the person's access at that time. Notifications are insert-only
+   apart from being marked read once; the runtime role cannot delete them.
+5. **First rules.** Approvals waiting for a decision (risk assessments, exception steps, policy
+   steps) and approvals past their SLA target, including policy steps escalated to a role;
+   exceptions expiring within the exception policy's window, expired in the last 30 days, and
+   reviews due within 14 days or overdue; current evidence expiring within 30 days or expired in
+   the last 30; policy documents due for review within 30 days or overdue; and policy
+   acknowledgements requested. Each person can turn each rule off. Review tasks are not separate
+   records: the reminder and the My Work list are the task.
+6. **Email and Teams stay off (M10).** Adapters exist for Microsoft Graph `sendMail` and Teams
+   activity notifications with an application token, and send a copy of an in-app notification
+   only (title, the one-line text, a link). A channel is on only when its flag is exactly
+   `"true"` and every setting is present; the defaults are off and nothing in this phase turns them
+   on. A person can choose a channel only when it is on and only together with the in-app
+   notification. Deliveries are recorded per notification and channel, with at most three
+   attempts and the HTTP status of a failure, never a response body or a secret. They have not
+   been tested against a live tenant.
+7. **Approval delegation is used, for policy approvals only.** A person who holds
+   `policy.approve` can delegate their policy approvals to another active person who can approve
+   policies themselves, for whole UTC days, starting today or later and lasting at most 90 days.
+   One delegator has at most one delegation covering any day (checked under a per-delegator
+   lock). The delegator or the delegate can revoke it. A delegation lends the delegator's role,
+   never their exemption: it is used only when the delegate lacks the step's role, and neither
+   person may be an excluded party of the run or have decided another step of it, directly or
+   through someone else. The decision records both people (`onBehalfOfId`, `delegationId`). The
+   database enforces the same: a CHECK against the run's excluded parties
+   (`ApprovalDecision_delegation_segregation_of_duties`), a unique index on run and delegator, and
+   the decision trigger now requires the authority (the delegator when delegated) to hold an
+   eligible role, the delegation to be in force at the decision time and to name the decider, and
+   nobody's authority to decide two steps of a run. Risk assessment and exception approvals are not
+   delegated; they keep their own routing (ADR-010, ADR-018). This needed a fourth migration,
+   `…_approval_delegation_use`, not named in the plan.
+8. **Policy acknowledgement campaigns.** A person who manages a policy asks the people in an
+   audience (roles; none means everyone) who can see it to acknowledge the version in force, by a
+   due date after today and within a year. Recipients are fixed when the campaign is launched.
+   One campaign per version is open at a time; it can be closed with a reason, and publishing a
+   new version closes the old version's open campaigns. An acknowledgement is recorded once, and
+   only while the campaign is open; managers see who is outstanding, others only their own.
+   Triggers allow a campaign only on a published version and allow only the closing change.
+9. **My Work.** `/workspace` keeps its URL and becomes My Work for every signed-in person. It adds
+   the notification summary, exception and policy approval steps, policy acknowledgements,
+   exception deadlines, evidence expiry, policy reviews due and delegations to the existing risk
+   lists (still shown only with `risk.view`). Each list is read from its owning service. Findings,
+   remediation actions, evidence requests, questionnaires and tests due join when those modules
+   exist. One permission is added, `job.view` (CISO, cyber risk manager, system administrator),
+   for the Scheduled Jobs page: 53 permissions.
+10. **Amendment to ADR-016.** Scheduled processing now has a runner and an accountable service
+    identity. Scheduled snapshot capture is still not built: ADR-016 refuses capture when any risk
+    is hidden from the person capturing, and a service has no clearance of its own. It can be
+    added as a job once a snapshot records its classification or a capture identity with
+    Restricted clearance is approved.
+
+**Alternatives not taken.** An in-process timer or a queue library (runs would depend on which
+web instance is up; a new dependency without need). Running jobs as a named person (an
+unattended action would be attributed to someone who did not take it). Creating notifications in
+the same transaction as each mutation (every service would need to know every rule; the scheduler
+finds work from dates the same way for all of them). Per-notification audit events (the job's
+counts and the notification rows are the record; marking read is audited per person). Delegating
+risk and exception approvals in this phase (their routing is separate and their approval
+tables have their own segregation-of-duties constraints).
+
+**Consequence.** Until an operator schedules `npm run jobs:run`, nobody receives reminders; My
+Work shows the same work live regardless. Rolling back the delegation migration keeps decisions
+taken under a delegation but drops the record of whose authority was used; the audit events keep
+it.

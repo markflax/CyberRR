@@ -214,7 +214,7 @@ async function main() {
   console.log(`Risk states: ${Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(", ")}`);
   console.log(`Inventory (simulated): ${inventory.assets} assets, ${inventory.processes} business processes, ${inventory.riskLinks} risk links.`);
   console.log(`Evidence library (fictional): ${evidence.documents} control documents, ${evidence.reviews} reviews, ${evidence.reused} reused on an exception.`);
-  console.log(`Policy Library (fictional): ${policies.documents} documents, ${policies.published} in force, ${policies.inReview} in review, ${policies.drafts} in draft.`);
+  console.log(`Policy Library (fictional): ${policies.documents} documents, ${policies.published} in force, ${policies.inReview} in review, ${policies.drafts} in draft, ${policies.campaigns} acknowledgement campaign, ${policies.delegations} planned delegation.`);
   console.log(`Exception states: ${Object.entries(exceptionCounts).map(([k, v]) => `${k}=${v}`).join(", ")}`);
   console.log("Development sign-in personas (no passwords; development only):");
   for (const p of PEOPLE) console.log(`  ${emailOf(p).padEnd(48)} ${p.roles.join(", ")}`);

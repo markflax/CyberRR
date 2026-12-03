@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Saved views and My Workspace, through the browser. A person saves the register's filters under
- * a name, applies the view later, and is the only one who can see or delete it. The workspace
+ * Saved views and My Work (called My Workspace before G6), through the browser. A person saves the register's filters under
+ * a name, applies the view later, and is the only one who can see or delete it. My Work
  * lists the person's own work and shows honest empty states for someone with none.
  */
 
@@ -69,9 +69,9 @@ test("a person saves the register's filters as a view, applies it later, and is 
 
 test("a risk owner's workspace lists their own risks and leads to them", async ({ page }) => {
   await signInAs(page, "Carla Mendes");
-  await expect(page.getByRole("link", { name: "My Workspace" })).toBeVisible();
-  await page.getByRole("link", { name: "My Workspace" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "My Workspace" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "My Work", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "My Work", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "My Work" })).toBeVisible();
 
   for (const heading of ["My risks", "My assessments", "My approvals", "My treatments"]) {
     await expect(page.getByText(heading, { exact: true }).first()).toBeVisible();
@@ -90,7 +90,7 @@ test("a risk owner's workspace lists their own risks and leads to them", async (
 test("a person with nothing assigned sees honest empty states, not zeros or errors", async ({ page }) => {
   await signInAs(page, "Jamie Park");
   await page.goto("/workspace");
-  await expect(page.getByRole("heading", { level: 1, name: "My Workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "My Work" })).toBeVisible();
   await expect(page.getByText("You are not named on any open risk")).toBeVisible();
   await expect(page.getByText("You have no assessments in progress")).toBeVisible();
   await expect(page.getByText(/Nothing is waiting for your decision/)).toBeVisible();
