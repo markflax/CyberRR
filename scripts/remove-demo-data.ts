@@ -95,6 +95,20 @@ const STEPS: [label: string, sql: string][] = [
           removed_mappings AS (DELETE FROM "ControlRequirementMapping" WHERE "organizationId" = ANY($1) RETURNING "id")
      DELETE FROM "RecordVersion" WHERE "organizationId" = ANY($1)`,
   ],
+  [
+    "assessment template workflow",
+    `WITH runs AS (DELETE FROM "WorkflowInstance" WHERE "organizationId" = ANY($1) AND "subjectType" = 'ASSESSMENT_TEMPLATE' RETURNING "id", "recordVersionId")
+     DELETE FROM "RecordVersion" WHERE "organizationId" = ANY($1) AND "subjectType" = 'ASSESSMENT_TEMPLATE'`,
+  ],
+  ["template publications", `DELETE FROM "TemplatePublication" WHERE "organizationId" = ANY($1)`],
+  ["template control mappings", `DELETE FROM "TemplateQuestionControlMapping" WHERE "organizationId" = ANY($1)`],
+  ["template finding rules", `DELETE FROM "TemplateFindingRule" WHERE "organizationId" = ANY($1)`],
+  ["template scoring rules", `DELETE FROM "TemplateScoringRule" WHERE "organizationId" = ANY($1)`],
+  ["template question rules", `DELETE FROM "TemplateQuestionRule" WHERE "organizationId" = ANY($1)`],
+  ["template questions", `DELETE FROM "TemplateQuestion" WHERE "organizationId" = ANY($1)`],
+  ["template sections", `DELETE FROM "TemplateSection" WHERE "organizationId" = ANY($1)`],
+  ["question library items", `DELETE FROM "QuestionLibraryItem" WHERE "organizationId" = ANY($1)`],
+  ["assessment templates", `DELETE FROM "AssessmentTemplate" WHERE "organizationId" = ANY($1)`],
   ["statements of applicability", `DELETE FROM "StatementOfApplicability" WHERE "organizationId" = ANY($1)`],
   ["framework applicability", `DELETE FROM "FrameworkApplicability" WHERE "organizationId" = ANY($1)`],
   ["requirement succession", `DELETE FROM "RequirementSuccession" WHERE "organizationId" = ANY($1)`],

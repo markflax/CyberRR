@@ -109,9 +109,32 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
+    label: "Automated Risk Assessments",
+    items: [
+      {
+        label: "Automated Risk Assessments",
+        href: "/assessments/templates",
+        enabled: true,
+        permission: "template.view",
+        children: [
+          { label: "Overview", href: "/assessments", enabled: false },
+          { label: "All Assessments", href: "/assessments/all", enabled: false },
+          { label: "Templates", href: "/assessments/templates", enabled: true, permission: "template.view" },
+          { label: "Campaigns", href: "/assessments/campaigns", enabled: false },
+          { label: "Builder", href: "/assessments/builder", enabled: true, permission: "template.manage" },
+          { label: "Quantitative Analysis", href: "/assessments/quantitative", enabled: false },
+          { label: "Scheduled", href: "/assessments/scheduled", enabled: false },
+          { label: "Findings", href: "/assessments/findings", enabled: false },
+          { label: "History", href: "/assessments/history", enabled: false },
+          { label: "Configuration", href: "/assessments/configuration", enabled: false },
+        ],
+      },
+    ],
+  },
+  {
     label: "Governance",
     items: [
-      { label: "Approvals", href: "/approvals", enabled: true, permission: ["risk.view", "policy.approve", "framework.approveMapping", "soa.approve"] },
+      { label: "Approvals", href: "/approvals", enabled: true, permission: ["risk.view", "policy.approve", "framework.approveMapping", "soa.approve", "template.approve"] },
       { label: "Audit History", href: "/audit", enabled: true, permission: "audit.view" },
       { label: "Incident Materiality", href: "/materiality", enabled: false },
       { label: "Board Reporting", href: "/board", enabled: false },

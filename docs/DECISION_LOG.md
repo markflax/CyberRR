@@ -1776,3 +1776,27 @@ difference from the last one. Not built: carrying decisions forward to a new fra
 statements for other frameworks, review-date reminders, saved views for statements and test
 results per entry. No notifications leave the machine (`NOTIFY_EMAIL_ENABLED` and
 `NOTIFY_TEAMS_ENABLED` stay off) and the server action body limit stays at 2 MB.
+
+## ADR-035: Assessment templates and builder (platform phase G14)
+
+**Status:** accepted. Implements G14 of the platform plan (Blade 1). Details in
+[ASSESSMENT_TEMPLATES.md](ASSESSMENT_TEMPLATES.md).
+
+**Context.** G13 delivered governance artefacts through the workflow engine. Blade 1 needs reusable
+questionnaires before assessments (G15) can run.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261217000000_assessment_template_enums` and
+   `20261217000100_assessment_templates` add template tables, workflow subject arc, triggers,
+   revoked privileges and the default CISO approval definition (hash pinned in unit tests).
+2. **Working copy in relational tables; published content in `RecordVersion`.** Approval publishes
+   `TemplatePublication` bound to the record version and hash; the runtime role cannot update
+   publications.
+3. **Pure rules module** for conditions, cycle detection, scoring, submission issues and preview.
+4. **Eighteen starter templates** as original content, `isStarter = true`.
+5. **Four permissions (80).** `template.view`, `template.manage`, `template.approve`, `template.export`.
+6. **Navigation.** Blade 1 group *Automated Risk Assessments* with Templates and Builder enabled.
+
+**Consequence.** G15 can reference published template versions. Finding rules are stored; execution
+waits for G16.

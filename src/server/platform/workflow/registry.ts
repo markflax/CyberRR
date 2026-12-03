@@ -2,6 +2,7 @@ import type { WorkflowRecordType } from "@/generated/prisma/enums";
 import { DEFAULT_MAPPING_WORKFLOW, MAPPING_WORKFLOW } from "@/server/domains/framework/workflow";
 import { DEFAULT_POLICY_WORKFLOW, POLICY_WORKFLOW } from "@/server/domains/policy/workflow";
 import { DEFAULT_SOA_WORKFLOW, SOA_WORKFLOW } from "@/server/domains/soa/workflow";
+import { DEFAULT_TEMPLATE_WORKFLOW, TEMPLATE_WORKFLOW } from "@/server/domains/template/workflow";
 import type { RecordTypeDescriptor, WorkflowDefinition } from "./definition";
 
 /** Every record type the workflow engine routes, with what it exposes and the definition it starts with. */
@@ -23,5 +24,10 @@ export const WORKFLOW_RECORD_TYPES: Record<
     descriptor: SOA_WORKFLOW,
     defaultDefinition: DEFAULT_SOA_WORKFLOW,
     changeSummary: "Default Statement of Applicability approval: one approval by the CISO, who did not submit or edit it.",
+  },
+  ASSESSMENT_TEMPLATE: {
+    descriptor: TEMPLATE_WORKFLOW,
+    defaultDefinition: DEFAULT_TEMPLATE_WORKFLOW,
+    changeSummary: "Default assessment template approval: one approval by the CISO, who did not submit or edit it.",
   },
 };
