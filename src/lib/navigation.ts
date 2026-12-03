@@ -83,7 +83,7 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { label: "Controls Library", href: "/controls", enabled: true, permission: "risk.view" },
       { label: "Control Testing", href: "/control-tests", enabled: false },
-      { label: "Evidence Repository", href: "/evidence", enabled: false },
+      { label: "Evidence Library", href: "/evidence", enabled: true, permission: "evidence.view" },
       { label: "Framework Mapping", href: "/frameworks", enabled: false },
     ],
   },

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { Classification, type EvidenceSubjectType, type ExceptionDocumentKind } from "@/generated/prisma/enums";
+import { Classification, ExceptionDocumentKind, type EvidenceSubjectType } from "@/generated/prisma/enums";
 import { recordAudit } from "@/server/audit/audit";
 import {
   can,
@@ -22,7 +22,10 @@ import { sha256Hex } from "@/server/files/store";
 import { allocateIdentifier } from "@/server/domains/ids";
 import { evidenceCompleteness, requiredKindsOf } from "@/server/domains/exception/evidence-rules";
 import type { EvidenceExceptionRecord } from "@/server/domains/exception/service";
-import { EVIDENCE_SUBJECT_TYPES, evidenceAdapter, searchRecords } from "@/server/platform/records/registry";
+import { CONTROL_EVIDENCE_ROLES } from "@/server/domains/control/evidence-rules";
+import { listControlsForEvidence } from "@/server/domains/control/service";
+import { listExceptionsForEvidence } from "@/server/domains/exception/service";
+import { EVIDENCE_SUBJECT_TYPES, evidenceAdapter } from "@/server/platform/records/registry";
 import {
   classificationAtLeast,
   expiryBounds,
@@ -314,6 +317,15 @@ const scopeOf = (deps: EvidenceDeps): EvidenceScope | undefined =>
   parseScope(deps.scope) ?? (deps.subjectLabel === undefined ? undefined : { type: "EXCEPTION", label: deps.subjectLabel });
 
 // ───────────────────────────── Documents ─────────────────────────────
+
+const uploadSubjectSchema = z.object({ subjectType: subjectTypeSchema, subjectId: evidenceIdSchema });
+
+/** createEvidence for the generic upload route, which names the record in untrusted form fields. A malformed record is not found. */
+export async function createEvidenceForRecord(ctx: RequestContext, fields: Record<string, unknown>, file?: UploadedFile, deps: EvidenceDeps = {}) {
+  const subject = uploadSubjectSchema.safeParse(fields);
+  if (!subject.success) throw notFound("Record");
+  return createEvidence(ctx, { type: subject.data.subjectType, id: subject.data.subjectId }, fields, file, deps);
+}
 
 /**
  * Adds a document to a record with its first version and links it, and gives it the next EVD
@@ -1224,12 +1236,28 @@ export async function listEvidenceActivity(ctx: RequestContext, evidenceId: stri
   return db.auditEvent.findMany({ where: { organizationId: ctx.organizationId, recordType: "Evidence", recordId: evidenceId }, orderBy: [{ occurredAt: "desc" }, { id: "desc" }], take });
 }
 
-/** Records of a type the caller may link a library document to, for the link form. */
-export async function listLinkTargets(ctx: RequestContext, type: EvidenceSubjectType, q: string | undefined, limit = 50) {
-  if (!can(ctx, "evidence.view")) return [];
-  if (!q || q.trim().length < 2) return [];
-  const rows = await searchRecords(ctx, q, [type], limit);
-  return rows.map((r) => ({ id: r.id, label: r.label, title: r.title }));
+/**
+ * Records the caller may link a library document to from its page, by type: controls (for someone
+ * who maintains the controls library) and open exceptions they may attach to. Records the document
+ * is already linked to, and records classified above it, are left out. Assessed controls are linked
+ * from the assessment wizard instead.
+ */
+export async function listEvidenceLinkTargets(ctx: RequestContext, evidenceId: string) {
+  const db = getDb();
+  const { evidence, latest } = await loadLibraryEvidence(db, ctx, { id: evidenceId });
+  if (evidence.supersededAt) return [];
+  const linked = new Set(evidence.links.flatMap((l) => [l.controlId, l.exceptionId].filter((id): id is string => id !== null)));
+  const [controls, exceptions] = await Promise.all([listControlsForEvidence(ctx), listExceptionsForEvidence(ctx)]);
+  const targets: { type: EvidenceSubjectType; options: { value: string; label: string }[]; roles: readonly string[] }[] = [];
+  if (classificationAtLeast(latest.classification, "INTERNAL")) {
+    const options = controls.filter((c) => !linked.has(c.id)).map((c) => ({ value: c.id, label: `${c.controlCode} · ${c.name}` }));
+    if (options.length > 0) targets.push({ type: "CONTROL", options, roles: CONTROL_EVIDENCE_ROLES });
+  }
+  const openExceptions = exceptions
+    .filter((x) => !linked.has(x.id) && classificationAtLeast(latest.classification, x.classification))
+    .map((x) => ({ value: x.id, label: `${x.exceptionNumber} · ${x.title}` }));
+  if (openExceptions.length > 0) targets.push({ type: "EXCEPTION", options: openExceptions, roles: Object.values(ExceptionDocumentKind) });
+  return targets;
 }
 
 /**

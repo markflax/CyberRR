@@ -131,3 +131,9 @@ export async function searchControls(ctx: RequestContext, q: string, limit: numb
     take: limit,
   });
 }
+
+/** Controls the caller may link library evidence to: all of them, for someone who maintains the controls library. */
+export async function listControlsForEvidence(ctx: RequestContext, limit = 300) {
+  if (!can(ctx, "risk.view") || !can(ctx, "control.manage")) return [];
+  return getDb().control.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, controlCode: true, name: true }, orderBy: { controlCode: "asc" }, take: limit });
+}

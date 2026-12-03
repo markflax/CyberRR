@@ -5,6 +5,7 @@ import { diff, recordAudit } from "@/server/audit/audit";
 import {
   ASSET_ACCESS_SELECT,
   EXCEPTION_ACCESS_SELECT,
+  can,
   canOnException,
   canViewAsset,
   canViewException,
@@ -27,6 +28,7 @@ import { findVisibleRiskByNumber, loadRiskAccess } from "@/server/domains/risk/s
 import { ScoringError, aggregateImpact, scoreIfComplete } from "@/server/domains/scoring/engine";
 import { getActiveScoringDefinition, loadScoringDefinition } from "@/server/domains/scoring/repository";
 import { isoDay, parse, toDate, toDateOrNull, todayUtc } from "@/server/validation";
+import { EVIDENCE_FROZEN_STATUSES } from "./evidence-rules";
 import { exceptionFilterWhere, mineWhere } from "./filters";
 import {
   CLOSURE_REQUESTABLE,
@@ -2240,4 +2242,16 @@ export async function getExceptionFormOptions(ctx: RequestContext) {
     policy: policy.policy,
     policyVersion: policy.row.version,
   };
+}
+
+/** Exceptions open to new evidence that the caller may attach documents to, for linking from the evidence library. */
+export async function listExceptionsForEvidence(ctx: RequestContext, limit = 300) {
+  if (!can(ctx, "exception.view")) return [];
+  const rows = await getDb().exception.findMany({
+    where: { AND: [exceptionVisibilityWhere(ctx), { status: { notIn: [...EVIDENCE_FROZEN_STATUSES] } }] },
+    select: { ...EXCEPTION_ACCESS_SELECT, id: true, exceptionNumber: true, title: true },
+    orderBy: { exceptionNumber: "desc" },
+    take: limit,
+  });
+  return rows.filter((ex) => canOnException(ctx, "exception.edit", ex)).map((ex) => ({ id: ex.id, exceptionNumber: ex.exceptionNumber, title: ex.title, classification: ex.classification }));
 }
