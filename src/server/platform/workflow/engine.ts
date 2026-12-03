@@ -26,17 +26,26 @@ import { WORKFLOW_RECORD_TYPES } from "./registry";
  */
 
 /** The record a run is about. One column per record type, matching the database arc. */
-export type WorkflowSubject = { type: "POLICY_VERSION"; policyVersionId: string } | { type: "CONTROL_MAPPING"; mappingId: string };
+export type WorkflowSubject =
+  | { type: "POLICY_VERSION"; policyVersionId: string }
+  | { type: "CONTROL_MAPPING"; mappingId: string }
+  | { type: "STATEMENT_OF_APPLICABILITY"; soaId: string };
 
 function subjectWhere(subject: WorkflowSubject) {
-  return subject.type === "POLICY_VERSION"
-    ? ({ subjectType: subject.type, policyVersionId: subject.policyVersionId } as const)
-    : ({ subjectType: subject.type, mappingId: subject.mappingId } as const);
+  switch (subject.type) {
+    case "POLICY_VERSION":
+      return { subjectType: subject.type, policyVersionId: subject.policyVersionId } as const;
+    case "CONTROL_MAPPING":
+      return { subjectType: subject.type, mappingId: subject.mappingId } as const;
+    case "STATEMENT_OF_APPLICABILITY":
+      return { subjectType: subject.type, soaId: subject.soaId } as const;
+  }
 }
 
-function runSubject(run: { subjectType: WorkflowRecordType; policyVersionId: string | null; mappingId: string | null }): WorkflowSubject {
+function runSubject(run: { subjectType: WorkflowRecordType; policyVersionId: string | null; mappingId: string | null; soaId: string | null }): WorkflowSubject {
   if (run.subjectType === "POLICY_VERSION" && run.policyVersionId) return { type: "POLICY_VERSION", policyVersionId: run.policyVersionId };
   if (run.subjectType === "CONTROL_MAPPING" && run.mappingId) return { type: "CONTROL_MAPPING", mappingId: run.mappingId };
+  if (run.subjectType === "STATEMENT_OF_APPLICABILITY" && run.soaId) return { type: "STATEMENT_OF_APPLICABILITY", soaId: run.soaId };
   throw new Error("Workflow run without a subject.");
 }
 
@@ -208,6 +217,7 @@ export async function decideStep(tx: Tx, ctx: RequestContext, input: DecideStepI
           subjectType: true,
           policyVersionId: true,
           mappingId: true,
+          soaId: true,
           submittedById: true,
           excludedPartyIds: true,
           decisions: { select: { decidedById: true, onBehalfOfId: true } },

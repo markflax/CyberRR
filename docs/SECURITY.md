@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 72 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 76 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
@@ -76,6 +76,18 @@ performed. A dependency audit runs in CI (see the gaps table).
   see says only that one exists. The tester cannot finalize the classification of a deficiency they
   found (service and trigger), and a final classification cannot change. The deficiency keeps its
   kind, source and control link (service and triggers).
+- Statement of Applicability (G13, ADR-034): `soa.view` for the roles holding `framework.view`,
+  `soa.prepare` (CISO, Cyber Risk Manager, Compliance Manager), `soa.approve` (CISO, Compliance
+  Manager) and `soa.export` (the preparers and Internal Auditor); no external role. Approval goes
+  through the workflow engine and excludes the submitter and everyone with an audited edit since
+  the last publication (service, engine and the run's excluded parties). Nothing in a statement in
+  review can change (service and triggers on the statement, entries and links). Published versions
+  and their record versions cannot be updated or deleted by the runtime role, and statements,
+  entries and links cannot be deleted by it. Licensed titles and text enter published content and
+  exports only after an audited, immutable licence attestation (needs `soa.prepare` and
+  `framework.import`). Exports and printed pages apply the risk register's and the Evidence
+  Library's visibility to linked risks and evidence and count, without naming, what the reader
+  cannot see; each is audited. A statement link does not make a document visible to anyone.
 - Methodology and appetite: `methodology.edit` (CISO, Cyber Risk Manager) proposes; `methodology.approve`
   (CISO) decides. A proposer cannot decide their own change, in the service or in the database.
 - Each grant has a scope: any record, or only records where the user is a named party (owner,
@@ -337,6 +349,8 @@ performed. A dependency audit runs in CI (see the gaps table).
 | The emergency path concentrates approval in the CISO | limited to 72 hours, never renewed, audited, and followed by a retrospective review by a different person; a CISO who is also the requester cannot use it (segregation of duties) |
 | Policy audit events hold changed field values | audit viewers (`audit.view`) see a restricted policy's changed fields through event values, as with risk titles; the policy text itself is recorded only as its length |
 | Workflow definition hashes are not recomputed by the database | the service writes the SHA-256 of the canonical JSON; the database checks its format only, so the migration role could store a definition whose hash does not match |
+| Statement of Applicability audit events hold entry values | audit viewers (`audit.view`) see the justifications, descriptions and owner ids entered on entries and the ids of linked risks and evidence; requirement titles and text from a framework catalog are never written to audit values |
+| A statement export differs between readers | linked risks and evidence the reader cannot see are counted rather than named, so two readers may hold different files for the same version; each export is audited with the version and content hash |
 | Reminders depend on an external schedule | if `npm run jobs:run` is not scheduled or fails, nobody is reminded of approvals, expiries or reviews; My Work and the derived states stay correct, and the Scheduled Jobs page shows when it last ran |
 | Control test independence is checked against the current operator | a control whose operator changes after a test was recorded keeps that test; the reviewer check uses the operator at review time, and the result records tester and reviewer |
 | Test working papers are an unverified reference | the reviewer must write what they checked, but the platform cannot confirm the papers exist; evidence library items are not attached to tests yet |

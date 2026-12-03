@@ -33,13 +33,14 @@ test("the Policy and Control Mapping blade shows only the tabs that work", async
   await signInAs(page, "Marcus Oyelaran");
   const nav = page.getByRole("navigation", { name: "Primary" });
   await nav.getByRole("button", { name: "Policy and Control Mapping" }).click();
-  for (const tab of ["Policy Library", "Control Library", "Framework Library", "Framework Mapping", "Control Testing", "Evidence Library", "Control Deficiencies", "Policy Exceptions", "Compliance Obligations", "Change History"]) {
+  for (const tab of ["Policy Library", "Control Library", "Framework Library", "Framework Mapping", "Statement of Applicability", "Control Testing", "Evidence Library", "Control Deficiencies", "Policy Exceptions", "Compliance Obligations", "Change History"]) {
     await expect(nav.getByRole("link", { name: tab, exact: true })).toBeVisible();
   }
-  for (const later of ["Statement of Applicability", "Control Assessments"]) {
-    await expect(nav.getByRole("link", { name: later })).toHaveCount(0);
-  }
+  await expect(nav.getByRole("link", { name: "Control Assessments" })).toHaveCount(0);
   await expect(nav.getByText("Control Assurance")).toHaveCount(0);
+
+  await nav.getByRole("link", { name: "Statement of Applicability", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Statement of Applicability", exact: true })).toBeVisible();
 
   await nav.getByRole("link", { name: "Control Library", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Control Library" })).toBeVisible();

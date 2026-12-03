@@ -96,6 +96,19 @@ and SHA-256. Nothing is added to an organization automatically: an administrator
 catalog from the library page (audited), and it then needs activation by someone else, like any
 import. The demonstration data adds all five.
 
+### ISO/IEC 27001 identifiers (G13)
+
+`iso-iec-27001-2022.json` holds the ISO/IEC 27001:2022 Annex A **identifiers only**: the themes
+A.5 to A.8 and their 93 controls (37, 8, 14 and 34), with no titles, text, categories or source
+references. It is offered under the shipped catalogs so an organization can build a Statement of
+Applicability ([STATEMENT_OF_APPLICABILITY.md](STATEMENT_OF_APPLICABILITY.md)), but it is not one
+of the public catalogs: its licence and content scope are identifiers only, it is not built by the
+catalog script, and the loader refuses it if any row carries content or if it does not name the
+licensed publication it numbers. It is added and activated like any shipped catalog. An
+organization that holds a licence imports its own ISO catalog as customer licensed instead, which
+brings titles and text. The demonstration data adds and activates it, maps two controls to it and
+builds a statement on it.
+
 ## Import formats
 
 Files up to 900 KB and 5,000 requirements. The import page checks the file first and shows the

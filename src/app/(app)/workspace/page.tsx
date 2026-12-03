@@ -6,6 +6,7 @@ import { Alert, AppetiteBadge, Badge, EmptyState, PageHeader, Panel, RatingBadge
 import { RATING_CLASS, fmtDate, fmtDateTime, label } from "@/lib/format";
 import { REMEDIATION_STATUS_LABEL } from "@/lib/findings";
 import { MAPPING_DISCLAIMER } from "@/lib/frameworks";
+import { SOA_DISCLAIMER } from "@/lib/soa";
 import { getContext } from "@/server/auth/session";
 import { can } from "@/server/authz/authorize";
 import { getMyWork, type getWorkspace } from "@/server/domains/workspace/service";
@@ -21,7 +22,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   const work = await getMyWork(ctx);
   const ws = work.risk;
   const today = isoDay(todayUtc(work.generatedAt));
-  const toDecideCount = (ws?.approvals.toDecide.total ?? 0) + work.approvals.exceptions.length + work.approvals.policies.filter((p) => !p.escalated).length + work.approvals.mappings.filter((m) => !m.escalated).length;
+  const toDecideCount = (ws?.approvals.toDecide.total ?? 0) + work.approvals.exceptions.length + work.approvals.policies.filter((p) => !p.escalated).length + work.approvals.mappings.filter((m) => !m.escalated).length + work.approvals.soas.filter((m) => !m.escalated).length;
 
   return (
     <>
@@ -172,6 +173,34 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
                     <tr key={m.stepId} data-mapping-approval={m.mappingId} className="hover:bg-surface-2">
                       <td className="td min-w-64">
                         <Link className="link" href={`/frameworks/mapping/${m.mappingId}`}>{m.title}</Link> <span className="text-muted">{m.controlName}</span>
+                      </td>
+                      <td className="td">
+                        {m.step} <span className="text-muted">({m.stage})</span>
+                      </td>
+                      <td className="td">{m.submittedBy}</td>
+                      <td className="td whitespace-nowrap">
+                        {m.slaDueAt ? fmtDate(m.slaDueAt) : <span className="text-muted">No target</span>}
+                        {m.overdue && <Badge className={`ml-1 ${RATING_CLASS.CRITICAL}`}>Overdue</Badge>}
+                      </td>
+                      <td className="td">
+                        {m.escalated ? <span className="text-muted">Escalated to you for follow-up{m.blocker ? `: ${m.blocker}` : ""}</span> : <span>For your decision</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </Table>
+              </section>
+            )}
+            {work.approvals.soas.length > 0 && (
+              <section data-testid="soa-approvals" aria-labelledby="soa-approvals-h">
+                <h3 id="soa-approvals-h" className="px-3 pb-1 text-xs font-semibold uppercase text-muted">
+                  Statement of Applicability steps waiting for my decision or escalated to me
+                </h3>
+                <p className="px-3 pb-1 text-muted">{SOA_DISCLAIMER}</p>
+                <Table headers={["Statement", "Step", "Submitted by", "Target", "Status"]}>
+                  {work.approvals.soas.map((m) => (
+                    <tr key={m.stepId} data-soa-approval={m.soaId} className="hover:bg-surface-2">
+                      <td className="td min-w-64">
+                        <Link className="link" href={`/soa/${m.soaId}?tab=approval`}>{m.title}</Link> <span className="text-muted">{m.framework}</span>
                       </td>
                       <td className="td">
                         {m.step} <span className="text-muted">({m.stage})</span>

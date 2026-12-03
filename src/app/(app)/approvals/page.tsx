@@ -10,17 +10,20 @@ import { countMyExceptionApprovals } from "@/server/domains/exception/service";
 import { MAPPING_DISCLAIMER } from "@/lib/frameworks";
 import { listMyMappingApprovals } from "@/server/domains/framework/mapping";
 import { listMyPolicyApprovals } from "@/server/domains/policy/service";
+import { SOA_DISCLAIMER } from "@/lib/soa";
+import { listMySoaApprovals } from "@/server/domains/soa/service";
 
 export const metadata: Metadata = { title: "Approvals" };
 
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const ctx = await getContext();
   const view = (await searchParams).view === "decided" ? "DECIDED" : "PENDING";
-  const [rows, exceptionSteps, policySteps, mappingSteps] = await Promise.all([
+  const [rows, exceptionSteps, policySteps, mappingSteps, soaSteps] = await Promise.all([
     can(ctx, "risk.view") ? listApprovals(ctx, view) : Promise.resolve([]),
     countMyExceptionApprovals(ctx),
     view === "PENDING" ? listMyPolicyApprovals(ctx) : Promise.resolve([]),
     view === "PENDING" ? listMyMappingApprovals(ctx) : Promise.resolve([]),
+    view === "PENDING" ? listMySoaApprovals(ctx) : Promise.resolve([]),
   ]);
 
   return (
@@ -75,6 +78,32 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                 <tr key={s.stepId}>
                   <td className="td">
                     <Link className="link" href={`/frameworks/mapping/${s.mappingId}`}>{s.title}</Link> <span className="text-muted">{s.controlName}</span>
+                  </td>
+                  <td className="td">{s.stage}: {s.step}</td>
+                  <td className="td whitespace-nowrap">{s.submittedBy}, {fmtDate(s.submittedAt)}</td>
+                  <td className="td whitespace-nowrap">
+                    {s.slaDueAt ? fmtDate(s.slaDueAt) : "No target"}
+                    {s.overdue && <span className="ml-1 font-semibold text-high">Overdue</span>}
+                  </td>
+                  <td className="td text-muted">{s.escalated ? `Escalated to you for follow-up${s.blocker ? `. ${s.blocker}` : ""}` : "Waiting for your decision"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+      )}
+      {soaSteps.length > 0 && (
+        <Panel title="Statement of Applicability approvals" actions="Decide each step on the statement's Approval tab" className="mb-3">
+          <p className="px-3 pt-2 text-muted">{SOA_DISCLAIMER}</p>
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>{["Statement", "Step", "Submitted", "Due", ""].map((h, i) => <th key={h || i} scope="col" className="th">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {soaSteps.map((s) => (
+                <tr key={s.stepId}>
+                  <td className="td">
+                    <Link className="link" href={`/soa/${s.soaId}?tab=approval`}>{s.title}</Link> <span className="text-muted">{s.framework}</span>
                   </td>
                   <td className="td">{s.stage}: {s.step}</td>
                   <td className="td whitespace-nowrap">{s.submittedBy}, {fmtDate(s.submittedAt)}</td>

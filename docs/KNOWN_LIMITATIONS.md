@@ -294,8 +294,8 @@ Stated plainly so that nobody relies on something that is not there.
 - Change History lists audit events of the blade's record types. Evidence uploaded to exceptions
   or assessed controls also has record type `Evidence`, so it appears here too; events recorded
   on a risk or an exception about a control (for example an assessment naming it) do not.
-- The blade's Overview, Statement of Applicability, Control Assessments, Control Testing and
-  Control Deficiencies tabs are disabled until their phases.
+- The blade's Control Assessments tab is disabled until its phase (G15). Overview, Control Testing
+  and Control Deficiencies were enabled in G12 and Statement of Applicability in G13.
 
 ## Framework library, mapping and obligations (G10)
 
@@ -335,8 +335,8 @@ Stated plainly so that nobody relies on something that is not there.
   delegations can still be created for policy approvals only, so in practice mapping steps are
   decided in person.
 - Applicability is one decision per framework for the whole organization; there is no
-  applicability per business unit, legal entity or requirement (the Statement of Applicability is
-  G13).
+  applicability per business unit or legal entity. Per-requirement applicability is recorded only
+  in a Statement of Applicability, for ISO/IEC 27001 (G13).
 - The framework page lists the first 400 requirements of a version matching the search and says
   how many there are. The mapping register and the obligations page show the first 500 rows and
   say "first 500" without a total; filter to narrow them. The mapping export takes up to 10,000
@@ -554,3 +554,32 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 - Control tests and deficiencies are not record registry types yet: they are not in global search,
   have no comments and are not in the shared related-records panels.
 - The demo test data appears only after the demo organization is removed and re-seeded.
+
+## Statement of Applicability (G13)
+
+- **A Statement of Applicability is not evidence of certification.** It records the organization's
+  decisions; nothing in it is checked against the standard.
+- Statements are built only from ISO/IEC 27001 framework versions (recognized by key or name), one
+  statement per version. Other frameworks and several statements for different scopes of one
+  version are not supported.
+- The platform ships the 2022 Annex A identifiers only. Titles and text are available only from a
+  customer-licensed import; the licence attestation is the organization's statement and is not
+  verified.
+- Decisions are not carried forward when a new framework version is activated: a statement for the
+  new version starts with every entry undecided. Entries for requirements that a later version
+  supersedes are not flagged.
+- No reminders are sent for entry review dates; approval steps are reminded in the application
+  only. `NOTIFY_EMAIL_ENABLED` and `NOTIFY_TEAMS_ENABLED` stay off.
+- Exports are per reader: risks and evidence the reader cannot see are counted, not named, so two
+  readers may hold different files for the same version. Each file is reproducible for its reader.
+- The printable page relies on the browser's print or "save as PDF"; no PDF is generated on the
+  server.
+- Authors excluded from approval are read from the audit history since the last publication. A
+  change made outside the application, by the migration role, would not be counted.
+- An entry shows the controls mapped to its requirement but not their test results; those are on
+  the control. The evidence document page does not list the statements that link it.
+- Statements have no saved views, register filters, register export, identifier prefix, comments
+  or global search, and are not in the shared related-records panels.
+- A statement cannot be deleted or archived. An organization control can be removed from the
+  working copy with a reason; Annex A entries cannot.
+- The demo statement appears only after the demo organization is removed and re-seeded.

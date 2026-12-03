@@ -412,6 +412,11 @@ model Organization {
   controlTests             ControlTest[]
   controlTestResults       ControlTestResult[]
   controlDeficiencies      ControlDeficiencyDetail[]
+  soas                     StatementOfApplicability[]
+  soaEntries               SoaEntry[]
+  soaEntryRisks            SoaEntryRisk[]
+  soaEntryEvidence         SoaEntryEvidence[]
+  soaPublications          SoaPublication[]
 }
 
 model LegalEntity {
@@ -615,6 +620,17 @@ model User {
   testResultsReviewed         ControlTestResult[]             @relation("ControlTestResultReviewer")
   deficienciesProposed        ControlDeficiencyDetail[]       @relation("DeficiencyProposedBy")
   deficienciesFinalized       ControlDeficiencyDetail[]       @relation("DeficiencyFinalizedBy")
+  soasCreated                 StatementOfApplicability[]      @relation("SoaCreatedBy")
+  soaLicenceAttestations      StatementOfApplicability[]      @relation("SoaLicenceAttestedBy")
+  soaEntriesOwned             SoaEntry[]                      @relation("SoaEntryOwner")
+  soaEntriesCreated           SoaEntry[]                      @relation("SoaEntryCreatedBy")
+  soaEntriesUpdated           SoaEntry[]                      @relation("SoaEntryUpdatedBy")
+  soaEntriesRemoved           SoaEntry[]                      @relation("SoaEntryRemovedBy")
+  soaRiskLinksCreated         SoaEntryRisk[]                  @relation("SoaRiskLinkedBy")
+  soaRiskLinksRemoved         SoaEntryRisk[]                  @relation("SoaRiskUnlinkedBy")
+  soaEvidenceLinksCreated     SoaEntryEvidence[]              @relation("SoaEvidenceLinkedBy")
+  soaEvidenceLinksRemoved     SoaEntryEvidence[]              @relation("SoaEvidenceUnlinkedBy")
+  soaPublished                SoaPublication[]                @relation("SoaPublishedBy")
 
   @@index([organizationId, isActive])
 }
@@ -1079,6 +1095,7 @@ model Risk {
   comments       Comment[]
   assetLinks     RiskAsset[]
   processLinks   RiskProcess[]
+  soaEntries     SoaEntryRisk[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -1263,6 +1280,7 @@ model Control {
   tests               ControlTest[]
   testResults         ControlTestResult[]
   deficiencies        ControlDeficiencyDetail[]
+  soaEntries          SoaEntry[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -2167,6 +2185,7 @@ model Evidence {
   links              EvidenceLink[]
   reviews            EvidenceReview[]
   assessmentControls AssessmentControl[]
+  soaEntries         SoaEntryEvidence[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -2578,6 +2597,7 @@ model AuditEvent {
 enum WorkflowRecordType {
   POLICY_VERSION
   CONTROL_MAPPING
+  STATEMENT_OF_APPLICABILITY
 }
 
 enum WorkflowInstanceStatus {
@@ -2644,6 +2664,8 @@ model RecordVersion {
   policyVersion   PolicyVersion?             @relation("PolicyRecordVersions", fields: [policyVersionId], references: [id], onDelete: Restrict)
   mappingId       String?
   mapping         ControlRequirementMapping? @relation("MappingRecordVersions", fields: [mappingId], references: [id], onDelete: Restrict)
+  soaId           String?
+  soa             StatementOfApplicability?  @relation("SoaRecordVersions", fields: [soaId], references: [id], onDelete: Restrict)
   version         Int
   /// SUBMISSION or RESUBMISSION.
   reason          String
@@ -2655,12 +2677,14 @@ model RecordVersion {
 
   approvedFor        PolicyVersion?             @relation("PolicyApprovedRecordVersion")
   approvedForMapping ControlRequirementMapping? @relation("MappingApprovedRecordVersion")
+  soaPublication     SoaPublication?
   instances          WorkflowInstance[]
   steps              ApprovalStep[]
   decisions          ApprovalDecision[]
 
   @@unique([policyVersionId, version])
   @@unique([mappingId, version])
+  @@unique([soaId, version])
   @@index([organizationId])
 }
 
@@ -2674,6 +2698,8 @@ model WorkflowInstance {
   policyVersion       PolicyVersion?             @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
   mappingId           String?
   mapping             ControlRequirementMapping? @relation(fields: [mappingId], references: [id], onDelete: Restrict)
+  soaId               String?
+  soa                 StatementOfApplicability?  @relation(fields: [soaId], references: [id], onDelete: Restrict)
   definitionVersionId String
   definitionVersion   WorkflowDefinitionVersion  @relation(fields: [definitionVersionId], references: [id])
   recordVersionId     String
@@ -2696,6 +2722,7 @@ model WorkflowInstance {
   @@index([organizationId, status])
   @@index([policyVersionId])
   @@index([mappingId])
+  @@index([soaId])
 }
 
 /// One approval required by one run. Steps of the same stage run in parallel; a stage starts when the previous one is approved.
@@ -3217,6 +3244,7 @@ model FrameworkVersion {
   supersededAt       DateTime?             @db.Timestamptz(6)
 
   requirements FrameworkRequirement[]
+  soas         StatementOfApplicability[]
 
   @@unique([frameworkId, label])
   @@index([organizationId, status])
@@ -3243,6 +3271,7 @@ model FrameworkRequirement {
   successors   RequirementSuccession[]     @relation("SuccessionFrom")
   predecessors RequirementSuccession[]     @relation("SuccessionTo")
   obligation   ObligationDetail?
+  soaEntries   SoaEntry[]
 
   @@unique([frameworkVersionId, identifier])
   @@index([frameworkVersionId, sortOrder])
@@ -3777,4 +3806,171 @@ model ControlDeficiencyDetail {
 
   @@index([organizationId, finalClassification])
   @@index([controlId])
+}
+
+// ───────────────────────────── Statement of Applicability (G13, ADR-034) ─────────────────────────────
+
+/// DRAFT is the working copy; IN_REVIEW while an approval run is in progress. Published versions
+/// are separate, immutable records (SoaPublication).
+enum SoaStatus {
+  DRAFT
+  IN_REVIEW
+}
+
+/// Null on an entry means not yet decided, never "not applicable".
+enum SoaApplicability {
+  APPLICABLE
+  NOT_APPLICABLE
+}
+
+/// Null on an entry means not recorded, never "not implemented".
+enum SoaImplementationStatus {
+  NOT_IMPLEMENTED
+  PLANNED
+  PARTIALLY_IMPLEMENTED
+  IMPLEMENTED
+}
+
+/// A Statement of Applicability of one organization, built from one framework version (the
+/// ISO/IEC 27001:2022 Annex A identifiers by default). Its entries are the working copy; each
+/// approval publishes an immutable version.
+model StatementOfApplicability {
+  id                  String           @id @default(cuid())
+  organizationId      String
+  organization        Organization     @relation(fields: [organizationId], references: [id])
+  frameworkVersionId  String
+  frameworkVersion    FrameworkVersion @relation(fields: [frameworkVersionId], references: [id])
+  title               String
+  scopeStatement      String
+  status              SoaStatus        @default(DRAFT)
+  /// The organization's statement that it holds a licence for the standard's text it records on
+  /// entries. Without it (and without an attested customer-licensed version) licensed text is left
+  /// out of published versions and exports. Never removed once given.
+  licenceAttestation  String?
+  licenceAttestedById String?
+  licenceAttestedBy   User?            @relation("SoaLicenceAttestedBy", fields: [licenceAttestedById], references: [id])
+  licenceAttestedAt   DateTime?        @db.Timestamptz(6)
+  createdById         String
+  createdBy           User             @relation("SoaCreatedBy", fields: [createdById], references: [id])
+  createdAt           DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime         @updatedAt @db.Timestamptz(6)
+  rowVersion          Int              @default(1)
+
+  entries        SoaEntry[]
+  publications   SoaPublication[]
+  recordVersions RecordVersion[]    @relation("SoaRecordVersions")
+  instances      WorkflowInstance[]
+
+  @@unique([organizationId, frameworkVersionId])
+  @@index([organizationId])
+}
+
+/// One line of a Statement of Applicability: a requirement of its framework version, or an
+/// organization control beyond it (exactly one of the two).
+model SoaEntry {
+  id                     String                   @id @default(cuid())
+  organizationId         String
+  organization           Organization             @relation(fields: [organizationId], references: [id])
+  soaId                  String
+  soa                    StatementOfApplicability @relation(fields: [soaId], references: [id])
+  requirementId          String?
+  requirement            FrameworkRequirement?    @relation(fields: [requirementId], references: [id])
+  controlId              String?
+  control                Control?                 @relation(fields: [controlId], references: [id])
+  /// The requirement identifier or control code, kept with the entry.
+  reference              String
+  sortOrder              Int
+  /// The organization's own description of the control. For a licensed standard this may be the
+  /// standard's text, which is why published versions and exports need a licence attestation to include it.
+  description            String?
+  applicability          SoaApplicability?
+  inclusionJustification String?
+  exclusionJustification String?
+  implementationStatus   SoaImplementationStatus?
+  ownerId                String?
+  owner                  User?                    @relation("SoaEntryOwner", fields: [ownerId], references: [id])
+  reviewDueOn            DateTime?                @db.Date
+  /// Only an organization entry can be removed; a requirement is answered as not applicable instead.
+  removedAt              DateTime?                @db.Timestamptz(6)
+  removedById            String?
+  removedBy              User?                    @relation("SoaEntryRemovedBy", fields: [removedById], references: [id])
+  removalReason          String?
+  createdById            String
+  createdBy              User                     @relation("SoaEntryCreatedBy", fields: [createdById], references: [id])
+  createdAt              DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedById            String?
+  updatedBy              User?                    @relation("SoaEntryUpdatedBy", fields: [updatedById], references: [id])
+  updatedAt              DateTime                 @updatedAt @db.Timestamptz(6)
+  rowVersion             Int                      @default(1)
+
+  risks    SoaEntryRisk[]
+  evidence SoaEntryEvidence[]
+
+  @@unique([soaId, requirementId])
+  @@index([controlId])
+  @@index([organizationId])
+  @@index([soaId, sortOrder])
+}
+
+/// A risk associated with an entry. Removed links are kept with who removed them.
+model SoaEntryRisk {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  entryId        String
+  entry          SoaEntry     @relation(fields: [entryId], references: [id])
+  riskId         String
+  risk           Risk         @relation(fields: [riskId], references: [id])
+  createdById    String
+  createdBy      User         @relation("SoaRiskLinkedBy", fields: [createdById], references: [id])
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  removedAt      DateTime?    @db.Timestamptz(6)
+  removedById    String?
+  removedBy      User?        @relation("SoaRiskUnlinkedBy", fields: [removedById], references: [id])
+
+  @@index([entryId])
+  @@index([riskId])
+  @@index([organizationId])
+}
+
+/// A library evidence item relied on as implementation evidence for an entry. Removed links are kept.
+model SoaEntryEvidence {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  entryId        String
+  entry          SoaEntry     @relation(fields: [entryId], references: [id])
+  evidenceId     String
+  evidence       Evidence     @relation(fields: [evidenceId], references: [id])
+  createdById    String
+  createdBy      User         @relation("SoaEvidenceLinkedBy", fields: [createdById], references: [id])
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  removedAt      DateTime?    @db.Timestamptz(6)
+  removedById    String?
+  removedBy      User?        @relation("SoaEvidenceUnlinkedBy", fields: [removedById], references: [id])
+
+  @@index([entryId])
+  @@index([evidenceId])
+  @@index([organizationId])
+}
+
+/// A published version of a Statement of Applicability: the record version an approved run
+/// approved. Append-only for the runtime role; its content never changes and exports are rendered from it.
+model SoaPublication {
+  id              String                   @id @default(cuid())
+  organizationId  String
+  organization    Organization             @relation(fields: [organizationId], references: [id])
+  soaId           String
+  soa             StatementOfApplicability @relation(fields: [soaId], references: [id])
+  version         Int
+  recordVersionId String                   @unique
+  recordVersion   RecordVersion            @relation(fields: [recordVersionId], references: [id])
+  contentSha256   String                   @db.Char(64)
+  /// The person whose decision completed the approval.
+  publishedById   String
+  publishedBy     User                     @relation("SoaPublishedBy", fields: [publishedById], references: [id])
+  publishedAt     DateTime                 @db.Timestamptz(6)
+
+  @@unique([soaId, version])
+  @@index([organizationId])
 }

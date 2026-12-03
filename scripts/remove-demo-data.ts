@@ -48,6 +48,10 @@ const STEPS: [label: string, sql: string][] = [
   ["position snapshot rows", `DELETE FROM "PositionSnapshotRisk" WHERE "organizationId" = ANY($1)`],
   ["position snapshots", `DELETE FROM "PositionSnapshot" WHERE "organizationId" = ANY($1)`],
   ["comments", `DELETE FROM "Comment" WHERE "organizationId" = ANY($1)`],
+  ["statement publications", `DELETE FROM "SoaPublication" WHERE "organizationId" = ANY($1)`],
+  ["statement evidence links", `DELETE FROM "SoaEntryEvidence" WHERE "organizationId" = ANY($1)`],
+  ["statement risk links", `DELETE FROM "SoaEntryRisk" WHERE "organizationId" = ANY($1)`],
+  ["statement entries", `DELETE FROM "SoaEntry" WHERE "organizationId" = ANY($1)`],
   ["evidence links", `DELETE FROM "EvidenceLink" WHERE "organizationId" = ANY($1)`],
   ["evidence reviews", `DELETE FROM "EvidenceReview" WHERE "organizationId" = ANY($1)`],
   ["assessed control evidence", `UPDATE "AssessmentControl" SET "evidenceId" = NULL WHERE "evidenceId" IN (SELECT "id" FROM "Evidence" WHERE "organizationId" = ANY($1))`],
@@ -91,6 +95,7 @@ const STEPS: [label: string, sql: string][] = [
           removed_mappings AS (DELETE FROM "ControlRequirementMapping" WHERE "organizationId" = ANY($1) RETURNING "id")
      DELETE FROM "RecordVersion" WHERE "organizationId" = ANY($1)`,
   ],
+  ["statements of applicability", `DELETE FROM "StatementOfApplicability" WHERE "organizationId" = ANY($1)`],
   ["framework applicability", `DELETE FROM "FrameworkApplicability" WHERE "organizationId" = ANY($1)`],
   ["requirement succession", `DELETE FROM "RequirementSuccession" WHERE "organizationId" = ANY($1)`],
   ["framework requirements", `DELETE FROM "FrameworkRequirement" WHERE "organizationId" = ANY($1)`],

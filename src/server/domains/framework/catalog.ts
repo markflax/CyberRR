@@ -140,7 +140,8 @@ export function structureProblems(requirements: readonly CatalogRequirement[], l
 
 /**
  * Content whose publisher licenses it. These may only be imported as customer licensed (with an
- * attestation) or as identifiers only, and are never shipped with the product.
+ * attestation) or as identifiers only. The product ships no titles or text of them; it ships only
+ * the ISO/IEC 27001:2022 Annex A identifiers (IDENTIFIER_CATALOG_FILES, ADR-034).
  */
 export const LICENSED_CONTENT_PATTERNS: readonly { name: string; pattern: RegExp }[] = [
   { name: "ISO/IEC standards", pattern: /\biso\s*\/?\s*(iec)?\s*\d{4,5}|\biso[-\s]?27\d{3}|\biso[-\s]?31000/i },

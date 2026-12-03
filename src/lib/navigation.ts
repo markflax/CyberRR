@@ -89,14 +89,14 @@ export const NAVIGATION: NavGroup[] = [
         label: "Policy and Control Mapping",
         href: "/controls",
         enabled: true,
-        permission: ["control.view", "policy.view", "evidence.view", "framework.view"],
+        permission: ["control.view", "policy.view", "evidence.view", "framework.view", "soa.view"],
         children: [
           { label: "Overview", href: "/controls/overview", enabled: true, permission: "control.view" },
           { label: "Policy Library", href: "/policies", enabled: true, permission: "policy.view" },
           { label: "Control Library", href: "/controls", enabled: true, permission: "control.view" },
           { label: "Framework Library", href: "/frameworks", enabled: true, permission: "framework.view" },
           { label: "Framework Mapping", href: "/frameworks/mapping", enabled: true, permission: "framework.view" },
-          { label: "Statement of Applicability", href: "/soa", enabled: false },
+          { label: "Statement of Applicability", href: "/soa", enabled: true, permission: "soa.view" },
           { label: "Control Assessments", href: "/controls/assessments", enabled: false },
           { label: "Control Testing", href: "/controls/tests", enabled: true, permission: "control.view" },
           { label: "Evidence Library", href: "/evidence", enabled: true, permission: "evidence.view" },
@@ -111,7 +111,7 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "Governance",
     items: [
-      { label: "Approvals", href: "/approvals", enabled: true, permission: ["risk.view", "policy.approve", "framework.approveMapping"] },
+      { label: "Approvals", href: "/approvals", enabled: true, permission: ["risk.view", "policy.approve", "framework.approveMapping", "soa.approve"] },
       { label: "Audit History", href: "/audit", enabled: true, permission: "audit.view" },
       { label: "Incident Materiality", href: "/materiality", enabled: false },
       { label: "Board Reporting", href: "/board", enabled: false },

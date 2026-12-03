@@ -255,6 +255,30 @@ See [CONTROL_TESTING.md](CONTROL_TESTING.md).
 Tests, plans, reviews and classifications are made through the application's pages and server
 actions only.
 
+## Statement of Applicability
+
+See [STATEMENT_OF_APPLICABILITY.md](STATEMENT_OF_APPLICABILITY.md).
+
+- `GET /api/v1/soa/{id}/export?version={n}`: CSV of published version `n`, named
+  `statement-of-applicability-{framework key}-v{n}.csv`, read from the approved record version
+  (never rebuilt from the live entries; refused if its hash does not match). Without `version`,
+  the working copy, named `...-draft.csv` and labelled "Draft, not approved" in every row.
+  Columns: reference, source (Annex A or organization control), title, description,
+  applicability, both justifications, implementation status, evidence, controls, responsible
+  owner, associated risks, review date, approval status ("Approved by ... on YYYY-MM-DD") and
+  version. Titles, requirement text and entry descriptions are left out unless a licence has been
+  attested. Risks and evidence the caller may not see are counted ("N not visible to you"), not
+  named. The response starts with a UTF-8 byte order mark and is sent with `Cache-Control:
+  no-store`. For the same caller and version the bytes are identical on every request. Requires
+  `soa.view` and `soa.export`; a statement the caller may not see, or a version that does not
+  exist, is reported as not found (404). An invalid `version` is a 400. Audited as
+  `soa.exported` with the version, row count, content hash and whether licensed text was
+  included.
+
+Statements, entries, links, submissions and decisions are made through the application's pages and
+server actions only. The printable page `/soa/{id}/print?version={n}` is a page, not an API
+route, with the same permission check; it is audited as `soa.printed`.
+
 Findings, links, proposed risks and remediation changes are made through the application's pages
 and server actions only; there is no API for them.
 
