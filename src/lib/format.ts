@@ -27,6 +27,16 @@ export function fmtBytes(bytes: number | null | undefined): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** A recovery objective in minutes, for example "4 h" or "1 d 2 h". Null is "Not recorded", never zero. */
+export function fmtMinutes(minutes: number | null | undefined): string {
+  if (minutes == null) return "Not recorded";
+  if (minutes === 0) return "0 min";
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const mins = minutes % 60;
+  return [days && `${days} d`, hours && `${hours} h`, mins && `${mins} min`].filter(Boolean).join(" ");
+}
+
 export function fmtDateTime(d: Date | string | null | undefined): string {
   if (!d) return "—";
   const date = typeof d === "string" ? new Date(d) : d;

@@ -1,6 +1,16 @@
 import { ExceptionDocumentKind } from "@/generated/prisma/enums";
 import { label as words } from "@/lib/format";
-import { can, canOnException, canViewRisk, exceptionVisibilityWhere, requireOnException, RISK_ACCESS_SELECT, type RequestContext } from "@/server/authz/authorize";
+import {
+  ASSET_ACCESS_SELECT,
+  can,
+  canOnException,
+  canViewAsset,
+  canViewRisk,
+  exceptionVisibilityWhere,
+  requireOnException,
+  RISK_ACCESS_SELECT,
+  type RequestContext,
+} from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
 import { AppError } from "@/server/errors";
 import type { EvidenceSubject, EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects";
@@ -90,17 +100,40 @@ export const exceptionRecords: RecordAdapter<"EXCEPTION"> & { evidence: Evidence
       orderBy: { createdAt: "asc" },
     });
     const visible = links.filter((l) => canViewRisk(ctx, l.risk));
+    const items = await db.exceptionScopeItem.findMany({
+      where: { exceptionId: ex.id, assetId: { not: null } },
+      select: { excluded: true, asset: { select: { ...ASSET_ACCESS_SELECT, id: true, assetNumber: true, name: true } } },
+      orderBy: { identifier: "asc" },
+    });
+    const assets = new Map<string, { asset: NonNullable<(typeof items)[number]["asset"]>; excluded: boolean }>();
+    for (const item of items) {
+      if (!item.asset) continue;
+      const seen = assets.get(item.asset.id);
+      assets.set(item.asset.id, { asset: item.asset, excluded: (seen?.excluded ?? true) && item.excluded });
+    }
+    const visibleAssets = [...assets.values()].filter((a) => canViewAsset(ctx, a.asset));
     return {
-      rows: visible.map((l) => ({
-        type: "RISK",
-        id: l.risk.id,
-        label: l.risk.riskNumber,
-        title: l.risk.title,
-        href: `/risks/${l.risk.riskNumber}`,
-        classification: l.risk.classification,
-        relationship: words(l.relationship),
-      })),
-      hidden: links.length - visible.length,
+      rows: [
+        ...visible.map((l) => ({
+          type: "RISK" as const,
+          id: l.risk.id,
+          label: l.risk.riskNumber,
+          title: l.risk.title,
+          href: `/risks/${l.risk.riskNumber}`,
+          classification: l.risk.classification,
+          relationship: words(l.relationship),
+        })),
+        ...visibleAssets.map(({ asset, excluded }) => ({
+          type: "ASSET" as const,
+          id: asset.id,
+          label: asset.assetNumber,
+          title: asset.name,
+          href: `/inventory/assets/${asset.assetNumber}`,
+          classification: asset.classification,
+          relationship: excluded ? "Excluded from scope" : "In scope",
+        })),
+      ],
+      hidden: links.length - visible.length + assets.size - visibleAssets.length,
     };
   },
   activity: listExceptionActivity,

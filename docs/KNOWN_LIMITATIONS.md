@@ -68,7 +68,7 @@ Stated plainly so that nobody relies on something that is not there.
 
 - Saved views are personal. There are no shared or team views, no default view, no renaming
   (delete and save again), and at most 25 per person per register. They exist for the risk
-  register and the full exception register only, not the exception preset lists, the dashboard,
+  register, the full exception register and the asset and business process registers only, not the exception preset lists, the dashboard,
   approvals or audit pages, and there is no API for them.
 - A view stores filters and columns, not a result, so it shows the register as it is when
   opened. If a filter or column the view uses is later retired, the view is listed as not usable
@@ -78,7 +78,7 @@ Stated plainly so that nobody relies on something that is not there.
 
 ## Shared record kit (G2)
 
-- The record registry covers risks and exceptions. Controls, treatments, assessments and the
+- The record registry covers risks, exceptions, assets and business processes (G3). Controls, treatments, assessments and the
   later modules are not registered yet, so they have no shared comments or related-record panels.
 - Registry search and related-record listing have no screen of their own until global search
   (G7) and My Work (G6); the detail pages use the related records of their own domain.
@@ -101,8 +101,31 @@ Stated plainly so that nobody relies on something that is not there.
 - A person cannot see, in the workspace, work on a risk above their clearance, even if the work
   is theirs (for example a treatment they own). This matches what they can open.
 - The workspace is not a notification system: nothing tells a person that work has arrived.
-- Demo data removal (`db:remove-demo`) deletes saved views, position snapshots and exception
-  records of the demo organization.
+- Demo data removal (`db:remove-demo`) deletes saved views, position snapshots, exception records,
+  inventory records and access scope assignments of the demo organization.
+
+## Organization context and inventory (G3)
+
+- The inventory is what people enter or import. Nothing discovers assets or checks them against a
+  source system; CMDB sync is G40. Imported assets are marked unverified and stay so: there is no
+  verification step yet.
+- Crown-jewel flags, data classification, criticality and recovery objectives are stated by an
+  editor, not derived or tested. They do not feed risk scoring or appetite.
+- Only assets can be imported; business processes are entered one by one. An import only adds
+  assets: a file cannot update existing ones, and a `source_record_id` already imported is refused.
+- A link made from a risk is audited on the risk, and a process to asset link on the process. The
+  asset's History does not show them; its Relationships tab shows the current links.
+- An exception scope item may point at an asset, but nothing requires it, and the demo exceptions
+  do not. A scope item pointing at an asset that later becomes hidden or retired keeps it.
+- The free-text "affected asset or process" on a risk is separate from its links and is not
+  checked against them.
+- Assets and processes cannot be deleted (retire instead), merged or transferred to another
+  organization. There is no API for them beyond the CSV exports.
+- The demo inventory (10 assets, 4 processes) is simulated and labelled so; the demo business
+  units have no legal entity or region set.
+- Organization structure entries cannot be deleted, retired or merged, and the screen needs
+  organization-wide access. A change to where a business unit sits applies to scoped users from
+  their next request; open pages are not refreshed.
 
 ## Exception management
 
@@ -185,9 +208,9 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 - Users and roles can be managed in the application, but a user's name, title and email address
   cannot be edited, and role grants do not need a second person's approval.
 - Deactivating a user does not reassign the risks they own.
-- No screens for organization structure or the risk category list.
+- No screen for the risk category list. Organization structure has a screen (G3) without delete.
 - One organization per user. No cross-organization administration.
-- **Access scope (G1)** covers risks and exceptions only. The controls library, evidence documents
+- **Access scope (G1)** covers risks, exceptions, assets and business processes (G3). The controls library, evidence documents
   (which follow their exception) and the methodology are not scoped.
 - A person with no scope assignment is organization-wide, so a new user reaches everything their roles
   allow until an administrator limits them. Scope is opt-in per person; there is no "scoped by default" mode.
@@ -199,7 +222,6 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 - The dashboard still tells a limited person how many risks it excludes, and the risk's Exceptions tab
   shows how many linked exceptions are hidden, so counts (not content) reveal that records exist.
 - A scoped CSV import fails as a whole if a row places a risk outside the importer's scope.
-- Business units, legal entities and regions have no maintenance screens (platform phase G3).
 - The six new roles (control tester, vendor manager, procurement, privacy officer, external auditor,
   vendor respondent) are view-only or empty until their modules arrive. The demonstration data has no
   persona for them.

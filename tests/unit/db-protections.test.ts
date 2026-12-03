@@ -83,11 +83,22 @@ describe("database protection check", () => {
 
   it("covers the evidence workspace: append-only files, versions and comments, and evidence that is never deleted", () => {
     expect(APPEND_ONLY_TABLES).toEqual(expect.arrayContaining(["StoredFile", "FileBlob", "FileScanResult", "EvidenceVersion", "Comment"]));
-    expect(NO_DELETE_TABLES).toEqual(["Evidence", "EvidenceLink"]);
+    expect(NO_DELETE_TABLES).toEqual(expect.arrayContaining(["Evidence", "EvidenceLink"]));
     expect(REQUIRED_TRIGGERS).toEqual(expect.arrayContaining(["evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject"]));
     expect(REQUIRED_CHECK_CONSTRAINTS).toEqual(
       expect.arrayContaining(["StoredFile_size_and_hash", "Evidence_supersession_recorded", "EvidenceVersion_exactly_one_content", "EvidenceLink_subject_matches_type", "Comment_exactly_one_subject"]),
     );
+  });
+
+  it("covers the inventory: retire-only assets and processes, provenance, and same-organization links", () => {
+    expect(NO_DELETE_TABLES).toEqual(expect.arrayContaining(["Asset", "BusinessProcess"]));
+    expect(REQUIRED_TRIGGERS).toEqual(
+      expect.arrayContaining(["asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization"]),
+    );
+    expect(REQUIRED_CHECK_CONSTRAINTS).toEqual(
+      expect.arrayContaining(["Asset_provenance_complete", "Asset_retirement_recorded", "BusinessProcess_recovery_objectives_valid", "ImportBatch_module_format"]),
+    );
+    expect(REQUIRED_UNIQUE_INDEXES).toEqual(expect.arrayContaining(["Asset_organizationId_assetNumber_key", "RiskAsset_riskId_assetId_key", "ProcessAsset_processId_assetId_key"]));
   });
 
   it("reports a runtime role that can delete or truncate evidence documents", () => {

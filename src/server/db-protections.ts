@@ -11,7 +11,7 @@ import { getDb } from "@/server/db";
  *
  * When a migration adds a protection, add its name here and to the tests.
  */
-export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization"] as const;
+export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization"] as const;
 
 export const REQUIRED_CHECK_CONSTRAINTS = [
   "Risk_active_requires_owner",
@@ -74,6 +74,16 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "EvidenceVersion_change_note_required",
   "Comment_exactly_one_subject",
   "Comment_body_length",
+  "ImportBatch_module_format",
+  "Asset_name_not_blank",
+  "Asset_number_format",
+  "Asset_retirement_recorded",
+  "Asset_provenance_complete",
+  "BusinessProcess_name_not_blank",
+  "BusinessProcess_number_format",
+  "BusinessProcess_retirement_recorded",
+  "BusinessProcess_recovery_objectives_valid",
+  "BusinessProcess_provenance_complete",
 ] as const;
 
 export const REQUIRED_UNIQUE_INDEXES = [
@@ -95,6 +105,11 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "ExceptionRenewal_one_open_per_exception",
   "ExceptionRenewal_exceptionId_sequence_key",
   "ExceptionPeriodTermination_periodId_key",
+  "Asset_organizationId_assetNumber_key",
+  "BusinessProcess_organizationId_processNumber_key",
+  "RiskAsset_riskId_assetId_key",
+  "RiskProcess_riskId_processId_key",
+  "ProcessAsset_processId_assetId_key",
 ] as const;
 
 export const FORBIDDEN_AUDIT_PRIVILEGES = ["UPDATE", "DELETE", "TRUNCATE"] as const;
@@ -118,7 +133,7 @@ export const APPEND_ONLY_TABLES = [
 ] as const;
 
 /** Tables the runtime role may update but never delete from or truncate. */
-export const NO_DELETE_TABLES = ["Evidence", "EvidenceLink"] as const;
+export const NO_DELETE_TABLES = ["Evidence", "EvidenceLink", "Asset", "BusinessProcess"] as const;
 
 export interface ProtectionState {
   /** Enabled, user-defined triggers in the schema. */

@@ -114,7 +114,7 @@ describe("creating a view", () => {
   });
 
   it("refuses a register that does not exist", () => {
-    expect(createViewSchema.safeParse({ module: "assets", name: "Mine", query: {} }).success).toBe(false);
+    expect(createViewSchema.safeParse({ module: "vendors", name: "Mine", query: {} }).success).toBe(false);
     expect(createViewSchema.safeParse({ module: "RISKS", name: "Mine", query: {} }).success).toBe(false);
   });
 
@@ -127,12 +127,22 @@ describe("creating a view", () => {
 });
 
 describe("registers that keep views", () => {
-  it("knows the risk and exception registers and where they are", () => {
-    expect(VIEW_MODULES).toEqual(["risks", "exceptions"]);
+  it("knows the risk, exception and inventory registers and where they are", () => {
+    expect(VIEW_MODULES).toEqual(["risks", "exceptions", "assets", "processes"]);
     expect(viewPath("risks")).toBe("/risks");
     expect(viewPath("exceptions")).toBe("/exceptions/register");
+    expect(viewPath("assets")).toBe("/inventory/assets");
+    expect(viewPath("processes")).toBe("/inventory/processes");
     expect(isViewModule("exceptions")).toBe(true);
     expect(isViewModule("controls")).toBe(false);
+  });
+
+  it("validates inventory views with the inventory filters", () => {
+    expect(viewQuerySchemaFor("assets").parse({ sort: "assetNumber", dir: "asc", crownJewel: "1", dataClassification: "NOT_RECORDED" })).toEqual({ crownJewel: "1", dataClassification: "NOT_RECORDED" });
+    expect(viewQuerySchemaFor("assets").safeParse({ kind: "SPACESHIP" }).success).toBe(false);
+    expect(viewQuerySchemaFor("assets").safeParse({ sort: "riskNumber" }).success).toBe(false);
+    expect(viewQuerySchemaFor("processes").parse({ criticality: "NOT_RECORDED", sort: "rtoMinutes" })).toEqual({ criticality: "NOT_RECORDED", sort: "rtoMinutes" });
+    expect(viewColumnsSchemaFor("processes").safeParse(["inherent"]).success).toBe(false);
   });
 
   it("leaves out each register's own default sort", () => {

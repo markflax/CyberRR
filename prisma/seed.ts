@@ -18,6 +18,7 @@ import { decideApproval, saveAssessmentDraft, startAssessment, submitAssessment 
 import { createControl } from "@/server/domains/control/service";
 import { assignOwner, createRisk, identifyRisk } from "@/server/domains/risk/service";
 import { seedDemoExceptions } from "./demo-exceptions";
+import { seedDemoInventory } from "./demo-inventory";
 import { BUSINESS_UNITS, CONTROLS, DEMO_ORG, LEGAL_ENTITIES, PEOPLE, REGIONS, RISKS, emailOf, type DemoRisk } from "./demo-data";
 
 const EFFECTIVENESS = { E: "EFFECTIVE", P: "PARTIALLY_EFFECTIVE", I: "INEFFECTIVE", N: "NOT_TESTED", X: "INSUFFICIENT_EVIDENCE" } as const;
@@ -102,6 +103,7 @@ async function main() {
 
   const category = (name: string) => must(boot.categories.find((c) => c.name === name), `unknown category "${name}"`).id;
   const counts: Record<string, number> = {};
+  const riskIds = new Map<string, string>();
 
   for (const r of RISKS) {
     counts[r.state] = (counts[r.state] ?? 0) + 1;
@@ -123,6 +125,7 @@ async function main() {
       // An analyst may not assign another person as owner; the risk manager does so below.
       ownerId: r.byAnalyst ? undefined : ownerId,
     });
+    riskIds.set(r.title, risk.id);
     if (r.state === "noowner") continue;
     if (r.byAnalyst && ownerId) await assignOwner(marcus, risk.id, { ownerId, rationale: "Accountable for the affected business area." });
     await identifyRisk(marcus, risk.id);
@@ -199,11 +202,13 @@ async function main() {
   }
 
   const exceptionCounts = await seedDemoExceptions(db, organizationId, as, { controls, units, regions });
+  const inventory = await seedDemoInventory(as, { units, riskIds });
 
   const total = await db.risk.count({ where: { organizationId } });
   const exceptions = await db.exception.count({ where: { organizationId } });
   console.log(`Seeded "${DEMO_ORG.name}" (fictional): ${PEOPLE.length} personas, ${CONTROLS.length} controls, ${total} risks, ${exceptions} exceptions.`);
   console.log(`Risk states: ${Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(", ")}`);
+  console.log(`Inventory (simulated): ${inventory.assets} assets, ${inventory.processes} business processes, ${inventory.riskLinks} risk links.`);
   console.log(`Exception states: ${Object.entries(exceptionCounts).map(([k, v]) => `${k}=${v}`).join(", ")}`);
   console.log("Development sign-in personas (no passwords; development only):");
   for (const p of PEOPLE) console.log(`  ${emailOf(p).padEnd(48)} ${p.roles.join(", ")}`);

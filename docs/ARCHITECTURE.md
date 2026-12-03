@@ -32,11 +32,11 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 |---|---|
 | `src/proxy.ts` | per-request correlation id, Content Security Policy, redirect to sign-in |
 | `src/app/login`, `src/app/api/auth` | sign-in page and next-auth handler |
-| `src/app/(app)` | authenticated pages: dashboard, workspace, risks, exceptions, controls, approvals, snapshots, audit, admin (methodology, users) |
+| `src/app/(app)` | authenticated pages: dashboard, workspace, risks, exceptions, inventory (assets, business processes), controls, approvals, snapshots, audit, admin (methodology, users, organization structure) |
 | `src/app/(app)/actions.ts` | server actions; thin wrappers over domain services |
-| `src/app/api/v1` | `health`, `risks`, `risks/export`, `exceptions`, `exceptions/export`, and the exception evidence routes (list, add, new version, download) |
+| `src/app/api/v1` | `health`, `risks`, `risks/export`, `exceptions`, `exceptions/export`, `assets/export`, `processes/export`, and the exception evidence routes (list, add, new version, download) |
 | `src/components` | UI components; `shell/` for the application frame; `record/` for the shared record detail kit (header, tabs, related records, activity with comments) and `register/` for the shared register kit (filter panel, results table, column chooser, export, saved views) |
-| `src/lib` | navigation definition, formatting helpers, register column helpers (`register.ts`) and the standard record tabs (`record-tabs.ts`); pure, usable on client and server |
+| `src/lib` | navigation definition, formatting helpers, inventory option lists (`inventory.ts`), register column helpers (`register.ts`) and the standard record tabs (`record-tabs.ts`); pure, usable on client and server |
 | `src/server/auth` | next-auth options, configuration checks, session to context |
 | `src/server/authz` | permission table (composed from `grants/`, one file per domain), record-level authorization, and `scope.ts` (business unit, legal entity and region scope; pure) |
 | `src/server/domains/user` | user, role and scope administration; `loadUserScope` builds the scope for each request context |
@@ -51,7 +51,9 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/server/domains/dashboard` | metric definitions and dashboard queries |
 | `src/server/platform/records` | record registry and access dispatcher (ADR-023): one adapter per record type, supplied by the owning domain (`domains/<domain>/record.ts`); activity merging (pure) |
 | `src/server/platform/comments` | shared append-only comments on any registered record, and a record's merged timeline |
-| `src/server/domains/savedview` | personal saved register views per register (`risks`, `exceptions`): query and column canonicalization per register (pure) and service |
+| `src/server/domains/organization` | legal entity, region and business unit administration (ADR-024) |
+| `src/server/domains/inventory` | assets and business processes: rules (pure), input schemas and register filters, service (records, retirement, links to risks and between processes and assets, exports), asset CSV import, record adapters. See [INVENTORY.md](INVENTORY.md) |
+| `src/server/domains/savedview` | personal saved register views per register (`risks`, `exceptions`, `assets`, `processes`): query and column canonicalization per register (pure) and service |
 | `src/server/domains/exception` | exception management: lifecycle and validity, submission rules, approval routing, policy document, register filters and default taxonomy (pure); service. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md) |
 | `src/server/domains/workspace` | My Workspace: due state, party roles and assessment grouping (pure); composes the `listMy*` functions of the risk, assessment and treatment services |
 | `src/server/files` | subject-agnostic file layer: store (PostgreSQL), malware scanner, content sniffing, size policy, upload (ADR-020) |
@@ -113,6 +115,11 @@ API handlers map them to 401, 403, 404, 409 and 422.
   the standard tabs by `defineRecordTabs`), related-records panel and activity panel; registers use
   the shared filter panel, results table, column chooser and saved views. Filters, sort, page and
   column selection all live in the address.
+- **Links belong to the record that gains them.** The inventory domain owns `RiskAsset`,
+  `RiskProcess` and `ProcessAsset`; it reads risks only through `loadRiskAccess` from the risk
+  service and applies the risk's edit rule. The exception domain checks a scope item's asset with
+  `findVisibleAsset` from the inventory service, and reads the asset joined to its own scope items
+  only to show it, filtered with `canViewAsset` (ADR-024).
 - **One API wrapper.** Every route handler uses `apiHandler(request, fn)`, which refuses
   cross-site mutating requests before resolving the session.
 - **Approval bound to content.** An exception's approval steps and decisions reference an

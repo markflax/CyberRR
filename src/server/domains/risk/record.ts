@@ -4,6 +4,7 @@ import { can, canOnRisk, canViewRisk, requireOnRisk, RISK_ACCESS_SELECT, riskVis
 import { getDb, type Db, type Tx } from "@/server/db";
 import { notFound } from "@/server/errors";
 import { listExceptionsForRisk } from "@/server/domains/exception/service";
+import { listRiskInventory } from "@/server/domains/inventory/service";
 import type { RecordAdapter } from "@/server/platform/records/types";
 import { listRisks } from "./service";
 
@@ -49,18 +50,38 @@ export const riskRecords: RecordAdapter<"RISK"> = {
     return rows.map((r) => ({ type: "RISK", id: r.id, label: r.riskNumber, title: r.title, href: href(r.riskNumber), classification: r.classification }));
   },
   async listRelated(ctx, id) {
-    const { rows, hidden } = await listExceptionsForRisk(ctx, id);
+    const [{ rows, hidden }, inventory] = await Promise.all([listExceptionsForRisk(ctx, id), listRiskInventory(ctx, id)]);
     return {
-      rows: rows.map(({ exception: e, relationship }) => ({
-        type: "EXCEPTION",
-        id: e.id,
-        label: e.exceptionNumber,
-        title: e.title,
-        href: `/exceptions/${e.exceptionNumber}`,
-        classification: e.classification,
-        relationship: words(relationship),
-      })),
-      hidden,
+      rows: [
+        ...rows.map(({ exception: e, relationship }) => ({
+          type: "EXCEPTION" as const,
+          id: e.id,
+          label: e.exceptionNumber,
+          title: e.title,
+          href: `/exceptions/${e.exceptionNumber}`,
+          classification: e.classification,
+          relationship: words(relationship),
+        })),
+        ...inventory.assets.rows.map((a) => ({
+          type: "ASSET" as const,
+          id: a.id,
+          label: a.assetNumber,
+          title: a.name,
+          href: `/inventory/assets/${a.assetNumber}`,
+          classification: a.classification,
+          relationship: "Affected asset",
+        })),
+        ...inventory.processes.rows.map((p) => ({
+          type: "BUSINESS_PROCESS" as const,
+          id: p.id,
+          label: p.processNumber,
+          title: p.name,
+          href: `/inventory/processes/${p.processNumber}`,
+          classification: p.classification,
+          relationship: "Affected business process",
+        })),
+      ],
+      hidden: hidden + inventory.assets.hidden + inventory.processes.hidden,
     };
   },
   activity: listRiskActivity,

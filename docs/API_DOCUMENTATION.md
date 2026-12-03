@@ -112,6 +112,23 @@ appetite status, all requested, approved, original and current dates, renewals a
 linked risks. Each export writes an `exception.exported` audit event with the filters and row
 count.
 
+## GET /api/v1/assets/export
+
+Requires `inventory.export`. The asset register's filters (`q`, `kind`, `dataClassification`,
+`status`, `ownerId`, `businessUnitId`, `regionId`, `crownJewel`), applied under the caller's
+visibility (party, clearance and scope). CSV as a download, UTF-8 with a byte order mark, up to
+10,000 rows, formula-safe, named `asset-inventory-YYYY-MM-DD.csv`. Columns: identifier, name,
+kind, status, crown jewel, data classification (`NOT_RECORDED` when not recorded), record
+confidentiality, description, owners, business unit, legal entity, region and the provenance
+fields. Each export writes an `asset.exported` audit event with the filters and row count.
+
+## GET /api/v1/processes/export
+
+Requires `inventory.export`. The business process register's filters (`q`, `criticality`,
+`status`, `ownerId`, `businessUnitId`, `regionId`, `crownJewel`), applied the same way. Named
+`business-processes-YYYY-MM-DD.csv`; includes stated criticality and recovery objectives and the
+number of linked assets. Audited as `business_process.exported`.
+
 ## Exception evidence
 
 All four require a session. Mutating requests (`POST`) are refused with 403 when the browser

@@ -218,6 +218,52 @@ renewal, and is revoked when the cyber risk manager rejects its retrospective re
   exception register only. The existing register and detail specs run unchanged against the
   refactored pages.
 
+## Organization context and inventory (platform phase G3)
+
+- `tests/unit/inventory.test.ts`: the inventory rules (links to retired records and to closed or
+  archived risks refused, edits and retirement by status, `SIMULATED` only in demonstration
+  organizations, `AI_DRAFT` never stored, provenance wording), the asset and process input schemas
+  (unrecorded values stay unrecorded, checkboxes, recovery objectives in whole minutes up to a year,
+  unknown kinds and filter values refused), asset CSV validation (template, unknown and missing
+  columns, references to owners and units, line and column of each error, repeated source record
+  ids, the importer's scope, the row cap), the `inventory.*` grants (who maintains, who reads, no
+  external role), `fmtMinutes`, and the inventory detail tabs.
+- `tests/unit/saved-view.test.ts`: the asset and process registers' views (filters, default sort,
+  columns and paths).
+- `tests/unit/authz.test.ts` and `tests/unit/db-protections.test.ts`: the new permissions in the
+  view-only lists, and the new triggers, checks, unique indexes and no-delete tables.
+- `tests/integration/inventory.test.ts`: asset and process creation with audit; wrong role,
+  foreign references, another organization (not found); party editing by an owner, a stranger
+  refused, a stale `rowVersion` refused; retire and reactivate with no delete for the runtime role;
+  clearance and business unit scope on read, create and move; export permission; process to asset
+  links; risk links needing edit rights on the risk and view access to the inventory record, with
+  hidden ones counted, retired records and closed risks refused; exception scope items pointing at
+  visible, hidden and retired assets; comments and the merged timeline; asset import
+  (all-or-nothing, changed file refused, repeated file refused, source record id already imported
+  refused, permissions, rows outside the importer's scope); database rules (`SIMULATED` outside a
+  demonstration organization, check constraints, cross-organization triggers); and the migration's
+  rollback and re-apply inside a rolled-back transaction, keeping risks, exceptions and their
+  scope item text.
+- `tests/integration/organization.test.ts`: creating and renaming legal entities, regions and
+  business units with audit; names unique ignoring case; wrong role and a scoped administrator
+  refused; authority re-read in the transaction; reason required, an unchanged entry refused,
+  previous values audited, a region cleared; another organization's rows not found or refused; a
+  region-scoped user reaching a business unit moved into that region.
+- `tests/integration/migrations.ts`: shared helpers that roll back every migration from a given
+  one, newest first, and re-apply them. The G2 rollback test in `record-kit.test.ts` now rolls back
+  G3 first, because the G2 rollback restores a two-arc comment check that inventory comments would
+  violate.
+- `tests/e2e/inventory.spec.ts`: a risk manager creates an asset (an empty form shows field
+  errors), links it to a risk from the risk's Assets and Processes tab, sees the audit entry and
+  the risk on the asset's Relationships tab; a read-only user sees the links without edit, retire
+  or link controls; the crown-jewel filter; retiring an asset with a reason and the history entry;
+  an administrator adds a region (a duplicate differing in case is refused) and a risk manager has
+  no Organization Structure item and is refused on the page.
+
+The record-kit and saved-view tests used `ASSET` and `assets` as examples of an unregistered record
+type and register. G3 registers both, so those tests now use `VENDOR` and `vendors` (vendors arrive
+in G21); what they check is unchanged.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
@@ -247,12 +293,12 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 448 passed, 0 failed, 23 files |
-| Vitest, integration | 265 passed, 0 failed, 13 files |
-| Playwright with installed Chrome | 23 passed, 0 failed |
+| Vitest, unit | 490 passed, 0 failed, 24 files |
+| Vitest, integration | 293 passed, 0 failed, 15 files |
+| Playwright with installed Chrome | 26 passed, 0 failed |
 | `next build` | succeeded |
 
-Counts are from platform phase G2 (shared record kit, ADR-023), which added `tests/unit/record-kit.test.ts`, `tests/integration/record-kit.test.ts` and `tests/e2e/record-kit.spec.ts` and extended `saved-view.test.ts`. Platform phase G0 added `docs-consistency.test.ts` with 6 tests and no application code. The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
+Counts are from platform phase G3 (organization context and inventory, ADR-024), which added `tests/unit/inventory.test.ts`, `tests/integration/inventory.test.ts`, `tests/integration/organization.test.ts` and `tests/e2e/inventory.spec.ts`. Platform phase G2 (shared record kit, ADR-023) added `tests/unit/record-kit.test.ts`, `tests/integration/record-kit.test.ts` and `tests/e2e/record-kit.spec.ts` and extended `saved-view.test.ts`. Platform phase G0 added `docs-consistency.test.ts` with 6 tests and no application code. The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
 unit tests for the file policy, scanner protocol, Markdown renderer, cross-site check and
 evidence rules (and evidence cases in `exception-authz.test.ts` and `db-protections.test.ts`),
 the integration file `evidence.test.ts` (files, refused files, scanner stubs, hash tamper

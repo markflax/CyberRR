@@ -9,7 +9,7 @@ import type { EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects"
  * later approvals, notifications, search and My Work) can point at is a `RecordType`, and each type
  * has exactly one adapter supplied by the domain that owns the table.
  */
-export const RECORD_TYPES = ["RISK", "EXCEPTION"] as const;
+export const RECORD_TYPES = ["RISK", "EXCEPTION", "ASSET", "BUSINESS_PROCESS"] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];
 
 export interface RecordRef {
@@ -50,12 +50,14 @@ export interface RecordHandle extends RecordSummary {
 }
 
 /** The comment arc column for a record type: exactly one is set on each comment. */
-export type CommentArc = Pick<Prisma.CommentUncheckedCreateInput, "exceptionId" | "riskId">;
+export type CommentArc = Pick<Prisma.CommentUncheckedCreateInput, "exceptionId" | "riskId" | "assetId" | "businessProcessId">;
 
 /** The Prisma filter type of each record type's own table. A record type without one is a type error. */
 export interface RecordWhere {
   RISK: Prisma.RiskWhereInput;
   EXCEPTION: Prisma.ExceptionWhereInput;
+  ASSET: Prisma.AssetWhereInput;
+  BUSINESS_PROCESS: Prisma.BusinessProcessWhereInput;
 }
 
 /**

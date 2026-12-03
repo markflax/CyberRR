@@ -60,7 +60,7 @@ describe("role matrix", () => {
   });
 
   it("gives the four new internal roles view access only, at a clearance below Restricted", () => {
-    const viewOnly = ["dashboard.view", "risk.view", "exception.view"];
+    const viewOnly = ["dashboard.view", "risk.view", "exception.view", "inventory.view"];
     for (const role of ["CONTROL_TESTER", "VENDOR_MANAGER", "PROCUREMENT", "PRIVACY_OFFICER"] as RoleKey[]) {
       expect(Object.keys(ROLE_GRANTS[role]).sort(), role).toEqual(viewOnly.sort());
       expect(visibleClassifications([role]), role).not.toContain("RESTRICTED");
@@ -84,7 +84,7 @@ describe("role matrix", () => {
   });
 
   it("gives read-only roles no change permissions", () => {
-    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export"];
+    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export"];
     const changes = PERMISSIONS.filter((p) => !reads.includes(p));
     for (const role of ["READ_ONLY_USER", "BOARD_VIEWER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {
       for (const p of changes) expect(can(ctx([role]), p), `${role} ${p}`).toBe(false);

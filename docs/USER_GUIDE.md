@@ -128,7 +128,13 @@ history, and a treatment record is created unless the strategy is Accept.
 
 ## Risk detail
 
-Tabs: Overview, Assessment, Controls, Treatment, Approvals, Exceptions and Activity. Activity is
+Tabs: Overview, Assessment, Controls, Treatment, Approvals, Assets and Processes, Exceptions and
+Activity. **Assets and Processes** lists the inventory records the risk affects that you can see,
+and how many more are linked but not visible to you. If you may edit the risk and it is not closed
+or archived, choose an asset or process under **Link an asset** or **Link a business process**
+and **Link**, or remove a link with the cross beside it. You can link only records you can see,
+and not retired ones. The free-text "affected asset or process" in the risk statement is kept as
+written. Activity is
 the audit history for that risk, with comments in the same timeline. If your role allows (the
 CISO, Cyber Risk Managers and Risk Approvers on any risk you can see; risk analysts, business
 risk owners and risk assessors on risks they are named on), **Comments** lets you add a note.
@@ -243,6 +249,61 @@ exactly; the page lists them. The same file cannot be imported twice, so correct
 than re-importing it. Imports are recorded in Audit History with the file name and the risk
 numbers created.
 
+## Asset Inventory and Business Processes
+
+Under **Organization Context**. Every internal role can open them; you see the records within
+your clearance and access scope, plus those you are named on.
+
+**Asset Inventory** lists applications, systems, infrastructure, cloud resources, data stores and
+endpoint groups. Filter by kind, data classification, status, owner, business unit or region, or
+choose **Show crown jewels only**. Saved views, the column chooser and **Export CSV** work as on
+the risk register. **New asset** (CISO, Cyber Risk Managers and Platform Administrators; risk
+analysts and business risk owners can edit records they own or created) asks for a name and a
+kind; everything else is optional:
+
+- **Crown jewel**: the asset is among the organization's most important.
+- **Data it holds or processes**: the classification of the data. Leave it blank if nobody has
+  established it; it is then shown as "Not recorded", never as low.
+- **Record confidentiality**: who may see this inventory record (Internal by default).
+- **Business owner**, **Technical owner**, **Business unit**, **Legal entity**, **Region**.
+
+An asset's page shows its summary and, under **Relationships**, the risks it is linked to, the
+business processes that depend on it and the exceptions whose scope names it, each with a count of
+linked records you cannot see. **History** shows changes and comments. To take an asset out of use
+choose **Retire asset** and say why; a retired asset keeps its links but cannot be edited or newly
+linked until it is reactivated. Assets are never deleted.
+
+**Business Processes** works the same way and adds a stated **Business criticality** and stated
+**Recovery time objective** and **Recovery point objective** in minutes. They are what the
+business has stated, not measured or tested values. On a process's **Relationships** tab, link the
+assets it depends on.
+
+### Importing assets from CSV
+
+Cyber Risk Managers, the CISO and Platform Administrators can import assets from the asset
+register with **Import CSV**, in the same way as risks: download the template, choose a `.csv` file
+of at most 500 assets, fix every problem listed with its line and column, then **Import** creates
+every asset or none. Columns: `name` and `kind` (required), `description`, `crown_jewel` (yes or
+no), `data_classification`, `classification`, `business_owner_email`, `technical_owner_email`,
+`business_unit`, `legal_entity`, `region`, `source_record_id`, `observed_at` (YYYY-MM-DD) and
+`confidence`. Imported assets are marked as coming from a CSV import and as unverified. The same
+file cannot be imported twice, and a `source_record_id` already imported is refused, so an import
+adds assets and never changes existing ones. If your access is limited to some business units,
+every row must name one of them.
+
+### Exceptions
+
+An exception's scope item may name an inventory asset you can see, next to its text identifier.
+
+## Organization Structure
+
+Under **Administration**, for Platform Administrators with access to the whole organization. Add
+and rename legal entities, regions and business units, and place a business unit in a legal entity
+and a region. Every change needs a reason and appears in Audit History. Names must be unique,
+ignoring capitals. Entries cannot be deleted, because risks, exceptions, assets and access
+assignments refer to them. Placing a business unit in a region changes what people limited to that
+region can see, from their next page load.
+
 ## Controls Library
 
 Lists controls that can be linked in assessments. Roles that manage controls can add one.
@@ -285,7 +346,8 @@ System Administrators add people, change their roles and access scope and deacti
 
 ## Not available yet
 
-Importing risks from Excel or JSON, updating existing risks by import, shared saved views (views are personal), notifications, adding a
+Importing risks or assets from Excel or JSON, updating existing risks or assets by import,
+importing business processes, deleting organization structure entries, shared saved views (views are personal), notifications, adding a
 treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
 reports. For exceptions: creating a risk from an exception, remediation plans,
 reminders and the overview dashboard. See

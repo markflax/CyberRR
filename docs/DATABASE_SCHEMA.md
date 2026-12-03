@@ -22,13 +22,15 @@ document explains the model; it does not repeat every column.
 | `20261205000000_platform_role_enums` | six `RoleKey` values for the platform roles (G1). Enum only, separate for the same reason as above |
 | `20261205000100_user_scope` | `UserScopeAssignment`, its exactly-one-unit and no-self-change checks and same-organization trigger (G1) |
 | `20261206000000_record_kit` | shared record kit (G2, ADR-023): `SavedView.module` (default `risks`, so existing views become risk register views) and `SavedView.columns` (default empty, meaning the register's default columns); `Comment.riskId` as a second arc of the comment subject; the checks, trigger and unique index listed below; the comment subject check widened to two arcs and the correction trigger extended to risks. DDL generated from the schema diff; rules written by hand. Rollback SQL: `prisma/rollback/20261206000000_record_kit.sql` (it deletes risk comments and non-risk views) |
+| `20261207000000_inventory_enums` | `AssetKind`, `InventoryStatus`, `ProcessCriticality` and `VerificationStatus` types and the `CounterKind` values `ASSET` and `BUSINESS_PROCESS` (G3). Enum only, separate for the same reason as above; not rolled back |
+| `20261207000100_inventory` | organization context and inventory (G3, ADR-024): `Asset`, `BusinessProcess`, `ProcessAsset`, `RiskAsset`, `RiskProcess`; `ExceptionScopeItem.assetId` (nullable, next to the text identifier); `Comment.assetId` and `Comment.businessProcessId` as third and fourth arcs of the comment subject; `ImportBatch.module` (default `risks`, so existing batches become risk imports); the checks, triggers and unique indexes listed below; DELETE and TRUNCATE on `Asset` and `BusinessProcess` revoked from the runtime role. DDL generated from the schema diff; rules written by hand. Rollback SQL: `prisma/rollback/20261207000100_inventory.sql` (it deletes every asset, process, inventory link, inventory comment and asset import batch; exception scope items keep their text) |
 
 ## Entities
 
 ```
 Organization ─┬─ LegalEntity
               ├─ Region
-              ├─ BusinessUnit
+              ├─ BusinessUnit ── LegalEntity?, Region?
               ├─ User ─┬─ RoleAssignment
               │        └─ UserScopeAssignment ── BusinessUnit | LegalEntity | Region (exactly one)
               ├─ RiskCategory
@@ -42,10 +44,12 @@ Organization ─┬─ LegalEntity
               │              └─ FileScanResult
               ├─ Evidence ─┬─ EvidenceVersion ── StoredFile
               │            └─ EvidenceLink ── Exception
-              ├─ Comment (exclusive-arc subject: Risk or Exception)
+              ├─ Comment (exclusive-arc subject: Risk, Exception, Asset or BusinessProcess)
+              ├─ Asset (owners, business unit, legal entity, region, provenance)
+              ├─ BusinessProcess ── ProcessAsset ── Asset
               ├─ ExceptionCategory (tree) · ExceptionPolicyVersion
               ├─ Exception ─┬─ ExceptionRiskAssessment ── ExceptionImpactRating
-              │             ├─ ExceptionScopeItem · ExceptionControl ── Control · ExceptionDocument
+              │             ├─ ExceptionScopeItem (── Asset?) · ExceptionControl ── Control · ExceptionDocument
               │             ├─ ExceptionRiskLink ── Risk
               │             ├─ ExceptionVersion ─┬─ ExceptionApprovalStep ── ExceptionApprovalDecision
               │             │                    └─ ExceptionAuthorizationPeriod ── ExceptionPeriodTermination
@@ -55,6 +59,7 @@ Organization ─┬─ LegalEntity
               │        │                  ├─ AssessmentControl ── Control
               │        │                  └─ ApprovalRequest
               │        ├─ RiskControl ── Control
+              │        ├─ RiskAsset ── Asset · RiskProcess ── BusinessProcess
               │        └─ RiskTreatment ── TreatmentDueDateChange
               └─ AuditEvent
 ```
@@ -62,7 +67,11 @@ Organization ─┬─ LegalEntity
 | Table | Purpose |
 |---|---|
 | `Organization` | tenant; `isDemo` marks removable demo data |
-| `LegalEntity`, `Region`, `BusinessUnit` | organizational hierarchy used to classify risks |
+| `LegalEntity`, `Region`, `BusinessUnit` | organizational hierarchy used to classify and scope risks, exceptions and inventory records; a business unit may name its legal entity and region. Administered through `domains/organization/service.ts`; never deleted |
+| `Asset` | an inventory record: number (`AST-YYYY-NNNN`), name, description, `kind`, `status` (active or retired, with who, when and why), crown-jewel flag, `dataClassification` (the data it holds; null is not recorded), `classification` (the record's own confidentiality), business and technical owner, business unit, legal entity, region, provenance (`sourceSystem`, `sourceRecordId`, `observedAt`, `retrievedAt`, `verificationStatus`, `confidence`), creator, `rowVersion`. Never deleted by the runtime role |
+| `BusinessProcess` | a business process: number (`BPR-YYYY-NNNN`), name, description, status, stated `criticality`, stated recovery time and point objectives in minutes (`rtoMinutes`, `rpoMinutes`), crown-jewel flag, data classification, classification, owner, business unit, legal entity, region, provenance, creator, `rowVersion`. Never deleted by the runtime role |
+| `ProcessAsset` | an asset a process depends on; who linked it and when. Unique per process and asset |
+| `RiskAsset`, `RiskProcess` | an asset or process a risk affects; who linked it and when. Unique per risk and asset or process. Removed on unlink (the audit event on the risk keeps the history) |
 | `User` | person; optional `entraObjectId` bound on first Entra sign-in |
 | `RoleAssignment` | a role held by a user |
 | `RiskCategory` | taxonomy of cyber risk categories |
@@ -79,19 +88,19 @@ Organization ─┬─ LegalEntity
 | `AssessmentControl` | the control as assessed in a specific assessment: design and operating effectiveness, evidence reference |
 | `RiskTreatment` | treatment action, owner, original and current due date, status, who reported completion (summary, evidence reference), who validated it, cancellation reason, `rowVersion` |
 | `TreatmentDueDateChange` | one row per due date change: previous date, new date, reason, who, when |
-| `ImportBatch` | one accepted CSV import: file name, SHA-256 of the file, row count, who and when. Unique per organization and file hash |
+| `ImportBatch` | one accepted CSV import: `module` (`risks` or `assets`), file name, SHA-256 of the file, row count, who and when. Unique per organization and file hash |
 | `PositionSnapshot` | one captured position: label (unique per organization), time, who, `metricsVersion` (identifies the metric definitions), `metrics` (key to value) and risk count. Append-only for the runtime role |
 | `PositionSnapshotRisk` | one non-archived risk as it stood at capture: number, title, category name, lifecycle, residual score and rating, appetite status, treatment strategy. Unique per snapshot and risk number; append-only for the runtime role |
-| `SavedView` | a user's private saved register view: `module` (the register: `risks` or `exceptions`), name (unique per user and register ignoring case), `query` (canonical register filters, sort and direction as strings, validated with that register's filters), `columns` (canonical column selection; empty for the default columns). Read and deleted only by its owner through the service; validated again on every read |
+| `SavedView` | a user's private saved register view: `module` (the register: `risks`, `exceptions`, `assets` or `processes`), name (unique per user and register ignoring case), `query` (canonical register filters, sort and direction as strings, validated with that register's filters), `columns` (canonical column selection; empty for the default columns). Read and deleted only by its owner through the service; validated again on every read |
 | `StoredFile`, `FileBlob`, `FileScanResult` | an uploaded file's metadata (SHA-256, size, sniffed type, sanitized name, backend, random key), its bytes (PostgreSQL backend) and scan results. Subject-agnostic and append-only for the runtime role |
 | `Evidence`, `EvidenceVersion`, `EvidenceLink` | a titled evidence document with labels, legal hold and retention date; append-only versions holding exactly one of a file, a note or a link, with SHA-256 and classification; links to a subject (`subjectType` plus one nullable key per subject, `exceptionId` only so far) with a role (the document purpose) and a required flag |
-| `Comment` | append-only discussion with an exclusive-arc subject (`riskId` or `exceptionId`) and an optional reference to the comment it corrects. Written and read through the record registry (`platform/comments/service.ts`) |
+| `Comment` | append-only discussion with an exclusive-arc subject (`riskId`, `exceptionId`, `assetId` or `businessProcessId`) and an optional reference to the comment it corrects. Written and read through the record registry (`platform/comments/service.ts`) |
 | `UserScopeAssignment` | one row per business unit, legal entity or region a user is limited to (exactly one set, checked); no rows means organization-wide. Replaced as a set by the scope service; a trigger refuses units or users from another organization and a check refuses a person setting their own scope |
 | `ApprovalRequest` | request to approve an assessment and its decision |
 | `ExceptionCategory` | exception taxonomy; `parentId` for subcategories; linked risk category (for appetite), review frequency, optional maximum duration, required fields and document kinds; retired, never deleted |
 | `ExceptionPolicyVersion` | the exception governance policy (`policy` JSON validated by `exception/policy.ts`): durations by rating, approver roles, target days; `status` and one active per organization |
 | `Exception` | the request: number (`EXC-YYYY-NNNNNN`), category, classification (default Confidential), requester and five owners, organization attributes, policy deviation, justification, scope flags, exit strategy, requested and approved dates, original and current expiration, `firstAuthorizedAt`, renewal count, `currentVersionId`, `approvedVersionId`, `policyVersionId`, wizard step, information request, next review date, `emergency`, suspension (when, by whom, reason), revocation (when, by whom, reason), closure request (when, by whom, summary, evidence, `statusBeforeClosure`) and validation (when, by whom, note), `rowVersion` |
-| `ExceptionScopeItem` | an asset, application, service, identity or other item in scope (or explicitly excluded); free text |
+| `ExceptionScopeItem` | an asset, application, service, identity or other item in scope (or explicitly excluded); free text, optionally pointing at an inventory asset (`assetId`) |
 | `ExceptionRiskAssessment` | one per exception: scenario, inherent, current residual, projected residual and target inputs, scores and ratings, rationales, override rationale, confidence, appetite status and statement at submission, scoring model version, assessor |
 | `ExceptionImpactRating` | impact level per dimension for the inherent position |
 | `ExceptionControl` | a library control used as a compensating control: planned or in place, asserted design and operating effectiveness, evidence reference, mitigation rationale |
@@ -120,7 +129,9 @@ SUBMITTED is defined but not used as a resting state), `ExceptionRequestSource`,
 `ExceptionStepStatus`, `ExceptionDecision`, `ExceptionRiskRelationship`,
 `ExceptionDocumentKind`, `FundingStatus`, `ExceptionRenewalStatus`, `ExceptionReviewOutcome`
 and `ExceptionTerminationReason`. The evidence layer adds `EvidenceContentKind`,
-`FileStorageBackend`, `FileScanStatus` and `EvidenceSubjectType`.
+`FileStorageBackend`, `FileScanStatus` and `EvidenceSubjectType`. The inventory adds `AssetKind`,
+`InventoryStatus`, `ProcessCriticality` and `VerificationStatus` (`VERIFIED`, `UNVERIFIED`,
+`SIMULATED`, `AI_DRAFT`; the service refuses `AI_DRAFT` on inventory records).
 
 `AcceptanceStatus` and `MonitoringStatus` are set on approval (an Accept strategy marks the risk
 as requiring formal acceptance) but have no workflow of their own yet; formal acceptance
@@ -134,14 +145,23 @@ records arrive in Phase 2.
 | Audit events cannot be truncated | statement trigger `audit_event_no_truncate` |
 | Runtime role cannot UPDATE, DELETE or TRUNCATE audit events | privileges revoked from `crip_app` |
 | Stored files, their bytes, scan results, evidence versions and comments cannot be updated, deleted or truncated | privileges revoked from `crip_app`; checked at start-up (`APPEND_ONLY_TABLES`) |
-| Evidence and evidence links cannot be deleted or truncated | privileges revoked from `crip_app` (`NO_DELETE_TABLES`) |
+| Evidence, evidence links, assets and business processes cannot be deleted or truncated | privileges revoked from `crip_app` (`NO_DELETE_TABLES`) |
 | A stored file has a 64-hex SHA-256 and a positive size within 10 MiB; its blob has the same size; a clean scan names its engine | checks `StoredFile_size_and_hash`, `FileBlob_size`, `FileScanResult_clean_names_engine` |
 | An evidence version has exactly one of a stored file, a note or a link; versions after the first have a change note | checks `EvidenceVersion_exactly_one_content`, `EvidenceVersion_change_note_required` |
 | An evidence version's classification cannot fall below the previous version's | trigger `evidence_version_classification` |
 | An evidence link names the subject its `subjectType` says, and exactly that one; evidence and links keep the evidence's organization | check `EvidenceLink_subject_matches_type`, triggers `evidence_integrity`, `evidence_link_integrity` |
 | A legal hold has a reason; a superseded document records who and why | checks `Evidence_legal_hold_reason`, `Evidence_supersession_recorded` |
-| A comment has exactly one subject (a risk or an exception) and may only correct a comment on the same subject | check `Comment_exactly_one_subject`, trigger `comment_corrects_same_subject` |
-| A comment's risk or exception is in the comment's organization | trigger `comment_subject_same_organization` |
+| A comment has exactly one subject (a risk, an exception, an asset or a business process) and may only correct a comment on the same subject | check `Comment_exactly_one_subject`, trigger `comment_corrects_same_subject` |
+| A comment's risk, exception, asset or business process is in the comment's organization | trigger `comment_subject_same_organization` |
+| An asset or process has a real name and a number in its published form | checks `Asset_name_not_blank`, `Asset_number_format`, `BusinessProcess_name_not_blank`, `BusinessProcess_number_format` |
+| A retired asset or process records when, by whom and why; an active one records none of it | checks `Asset_retirement_recorded`, `BusinessProcess_retirement_recorded` |
+| Provenance is all or nothing: a source system and a verification status together, or no provenance fields | checks `Asset_provenance_complete`, `BusinessProcess_provenance_complete` |
+| Stated recovery objectives are not negative | check `BusinessProcess_recovery_objectives_valid` |
+| An asset's or process's owners, creator, business unit, legal entity and region are in its organization; `SIMULATED` provenance only in a demonstration organization | triggers `asset_integrity`, `business_process_integrity` |
+| Both ends of a risk to asset, risk to process and process to asset link are in the link's organization | triggers `risk_asset_same_organization`, `risk_process_same_organization`, `process_asset_same_organization` |
+| An exception scope item points only at an asset of the exception's organization | trigger `exception_scope_asset_same_organization` |
+| Asset and process numbers are unique per organization; a link exists once | unique indexes `Asset_organizationId_assetNumber_key`, `BusinessProcess_organizationId_processNumber_key`, `RiskAsset_riskId_assetId_key`, `RiskProcess_riskId_processId_key`, `ProcessAsset_processId_assetId_key` |
+| An import batch names its register as a lower-case key | check `ImportBatch_module_format` |
 | A risk outside Draft has an owner | check `Risk_active_requires_owner` |
 | An approved or superseded assessment has a rationale | check `RiskAssessment_approved_requires_rationale` |
 | The approver is not the assessor or the submitter | check `RiskAssessment_approved_segregation_of_duties` |

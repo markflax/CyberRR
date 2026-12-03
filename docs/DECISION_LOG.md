@@ -826,3 +826,87 @@ yet (reassign and remind need My Work and notifications), so it is not built (AD
 comments, evidence, search and related-record panels by adding one adapter; the registry's type
 fails to compile until it does. Registry search and `listRelated` have no screen of their own yet:
 the global search (G7) and My Work (G6) are their first consumers.
+
+## ADR-024: Organization context and inventory: structure administration, assets and business processes, risk and exception links (platform phase G3)
+
+**Status:** accepted
+
+**Context.** Risks name what they affect in free text (`affectedAssetOrProcess`) and exceptions name
+their scope in free text (`ExceptionScopeItem.identifier`). Nothing in the platform said which
+applications, systems and processes the organization has, who owns them or how critical they are,
+and legal entities, regions and business units could only be created by the seed. Later phases
+(evidence on controls, vendors, assessments, CMDB sync in G40) need inventory records to point at.
+
+**Decisions.**
+
+1. **Organization structure is administered, not deleted.** `/admin/organization` creates and
+   renames legal entities, regions and business units and sets a business unit's legal entity and
+   region. It needs `config.manage` and organization-wide access: placing a business unit in a
+   region changes which records every user scoped to that region reaches. Changes need a written
+   rationale and are audited (`organization.*`); names are unique per organization ignoring case;
+   the caller's authority is re-read after locking the organization row, as in user
+   administration. These rows have no `rowVersion`: the organization lock serializes changes and
+   every update states the full new values. Nothing is deleted, because records and scope
+   assignments refer to them.
+2. **Two inventory record types.** `Asset` (kind: application, system, infrastructure, cloud
+   resource, data store, endpoint group, other) and `BusinessProcess` (stated criticality and
+   recovery time and point objectives in minutes). Both carry a crown-jewel flag, the
+   classification of the data they hold (`dataClassification`, nullable: not recorded is shown as
+   such, never as low), the record's own confidentiality (`classification`), named owners,
+   business unit, legal entity and region, and provenance. Numbers are `AST-YYYY-NNNN` and
+   `BPR-YYYY-NNNN` from the existing counter. Recovery objectives are what the business states;
+   they are labelled as stated and are not measured.
+3. **Access follows the risk pattern.** New permissions `inventory.view`, `inventory.manage`,
+   `inventory.import`, `inventory.export` and `inventory.comment` (`grants/inventory.ts`). Every
+   internal role can read the inventory, because risks and exceptions name inventory records;
+   external roles cannot. The CISO, cyber risk manager and platform administrator maintain it; the
+   risk analyst and business risk owner maintain records they own or created (party scope).
+   Visibility is the same rule as risks: a named party, or clearance and business unit scope. A
+   record the caller cannot see is not found.
+4. **Retire, never delete.** Assets and processes are retired and reactivated with a rationale and
+   the version on screen. The runtime role has no DELETE on either table. A retired record keeps
+   its links; new links to it are refused, and it cannot be edited until reactivated.
+5. **Linking is an edit of the record that gains the link.** Linking an asset or process to a risk
+   needs `risk.edit` on the risk (not closed or archived) and view access to the asset or process,
+   and is audited on the risk (`risk.asset_linked`, `risk.process_linked`). Linking an asset to a
+   process needs `inventory.manage` on the process and view access to the asset, and is audited on
+   the process. An exception scope item may point at an asset (`ExceptionScopeItem.assetId`, next
+   to the text identifier) when the requester can see it and it is active; an asset already
+   pointed at is not re-checked on later saves, so a hidden or retired asset does not block an
+   unrelated change. Audit values hold only the other record's id, so a reader of one record's
+   history does not learn the other's name.
+6. **Provenance is set by the system, not the form.** Records entered on screen have none. The CSV
+   import sets source `csv-import`, the row's source record id, observation date and confidence,
+   the import time and verification status `UNVERIFIED`. The demo seed sets `demo-seed` and
+   `SIMULATED`, which a database trigger allows only in a demonstration organization (plan
+   principle 8). The service refuses `AI_DRAFT`: an AI output is a draft until a person accepts it
+   (plan section 12), so it is not an inventory record. A CHECK constraint makes provenance all or
+   nothing: a source system and a verification status together, or no provenance fields at all.
+7. **CSV import on the risk import pattern.** Check then import, by file hash, all rows in one
+   transaction, the same file refused twice, a source record id already imported refused, every
+   row checked against the importer's scope. Batches share `ImportBatch` with a new `module`
+   column (`risks` for existing rows).
+8. **Registry, saved views and comments.** `ASSET` and `BUSINESS_PROCESS` are record types with
+   adapters (`domains/inventory/record.ts`), so comments, related records and history work through
+   the shared kit. The comment table gains two arcs; the exactly-one-subject check and both comment
+   triggers cover them. The asset and process registers have saved views (`assets`, `processes`).
+9. **Database rules mirror the service.** Same-organization triggers on every inventory reference
+   (business unit, legal entity, region, owners, link rows, exception scope items); CHECKs for
+   identifier format, non-blank names, recorded retirement, complete provenance and non-negative
+   recovery objectives (the service also caps them at a year).
+10. **Navigation.** A new "Organization Context" group with Asset Inventory and Business Processes,
+    and Organization Structure under Administration. The plan's blade table does not place the
+    inventory; this keeps it out of the five blades until a blade that owns it is built.
+
+**Alternatives not taken.** A single polymorphic `InventoryItem` table (the two types have
+different fields and permissions will diverge with vendors). Replacing `affectedAssetOrProcess`
+with links (it is part of the approved risk statement and of assessment history; it stays as
+written and the links name the inventory records it refers to). Auditing links on both records
+(the second record's history would name a record its reader may not see; the risk's history is
+the record of what the risk is about). Optimistic versions on structure rows (two concurrent
+renames are serialized by the organization lock).
+
+**Consequence.** An asset's history shows changes to the asset and its comments, not risk links
+made from the risk side; the asset's Relationships tab shows the current links. Exceptions do not
+yet require an inventory asset; the text identifier remains the scope of record. CMDB sync (G40)
+can set provenance through the same `Provenance` parameter the import uses.

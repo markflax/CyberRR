@@ -6,6 +6,7 @@ export const RISK_TABS = defineRecordTabs([
   { key: "controls", label: "Controls", standard: "relationships" },
   { key: "treatment", label: "Treatment", standard: "remediation" },
   { key: "approvals", label: "Acceptance and Approvals", standard: "workflow" },
+  { key: "inventory", label: "Assets and Processes", standard: "relationships" },
   { key: "exceptions", label: "Exceptions", standard: "relationships" },
   { key: "activity", label: "Activity History", standard: "history" },
 ] as const);

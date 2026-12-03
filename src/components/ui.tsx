@@ -30,6 +30,14 @@ export function StatusBadge({ value }: { value: string | null | undefined }) {
   return <Badge className="border-line bg-surface-2 text-fg">{label(value)}</Badge>;
 }
 
+export function CrownJewelBadge() {
+  return (
+    <Badge className="border-accent/40 bg-surface-2 text-accent" title="Its compromise or disruption would cause severe harm to the business">
+      Crown jewel
+    </Badge>
+  );
+}
+
 const EXCEPTION_STATUS_CLASS: Record<string, string> = {
   ACTIVE: RATING_CLASS.LOW,
   SUBMITTED: RATING_CLASS.MODERATE,

@@ -43,6 +43,31 @@ import {
   proposeAppetiteChange,
   proposeScoringChange,
 } from "@/server/domains/methodology/service";
+import { commitAssetImport, dryRunAssetImport } from "@/server/domains/inventory/import";
+import {
+  createAsset,
+  createProcess,
+  linkProcessAsset,
+  linkRiskAsset,
+  linkRiskProcess,
+  reactivateAsset,
+  reactivateProcess,
+  retireAsset,
+  retireProcess,
+  unlinkProcessAsset,
+  unlinkRiskAsset,
+  unlinkRiskProcess,
+  updateAsset,
+  updateProcess,
+} from "@/server/domains/inventory/service";
+import {
+  createBusinessUnit,
+  createLegalEntity,
+  createRegion,
+  updateBusinessUnit,
+  updateLegalEntity,
+  updateRegion,
+} from "@/server/domains/organization/service";
 import { commitImport, dryRunImport } from "@/server/domains/risk/import";
 import { viewPath } from "@/server/domains/savedview/rules";
 import { createSavedView, deleteSavedView } from "@/server/domains/savedview/service";
@@ -423,4 +448,122 @@ export async function addRecordCommentAction(ref: RecordRef, input: Record<strin
   const result = await run((ctx) => addComment(ctx, ref, input));
   if (result.ok) revalidatePath(result.data.href);
   return result.ok ? { ok: true as const, data: { commentId: result.data.commentId } } : result;
+}
+
+// ───────────────────────────── Organization context and inventory (G3) ─────────────────────────────
+
+export async function createAssetAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createAsset(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/inventory/assets");
+  redirect(`/inventory/assets/${result.data.assetNumber}`);
+}
+
+export async function updateAssetAction(assetId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => updateAsset(ctx, assetId, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath(`/inventory/assets/${result.data.assetNumber}`);
+  redirect(`/inventory/assets/${result.data.assetNumber}`);
+}
+
+export async function setAssetRetiredAction(assetId: string, retire: boolean, input: { rationale: string; rowVersion: number }) {
+  const result = await run((ctx) => (retire ? retireAsset(ctx, assetId, input) : reactivateAsset(ctx, assetId, input)));
+  if (result.ok) {
+    revalidatePath("/inventory/assets");
+    revalidatePath(`/inventory/assets/${result.data.assetNumber}`);
+  }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function createProcessAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createProcess(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/inventory/processes");
+  redirect(`/inventory/processes/${result.data.processNumber}`);
+}
+
+export async function updateProcessAction(processId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => updateProcess(ctx, processId, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath(`/inventory/processes/${result.data.processNumber}`);
+  redirect(`/inventory/processes/${result.data.processNumber}`);
+}
+
+export async function setProcessRetiredAction(processId: string, retire: boolean, input: { rationale: string; rowVersion: number }) {
+  const result = await run((ctx) => (retire ? retireProcess(ctx, processId, input) : reactivateProcess(ctx, processId, input)));
+  if (result.ok) {
+    revalidatePath("/inventory/processes");
+    revalidatePath(`/inventory/processes/${result.data.processNumber}`);
+  }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function linkProcessAssetAction(processId: string, targetId: string) {
+  const result = await run((ctx) => linkProcessAsset(ctx, processId, { targetId }));
+  if (result.ok) {
+    revalidatePath(`/inventory/processes/${result.data.processNumber}`);
+    revalidatePath(`/inventory/assets/${result.data.assetNumber}`);
+  }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function unlinkProcessAssetAction(processId: string, assetId: string) {
+  const result = await run((ctx) => unlinkProcessAsset(ctx, processId, assetId));
+  if (result.ok) {
+    revalidatePath(`/inventory/processes/${result.data.processNumber}`);
+    revalidatePath(`/inventory/assets/${result.data.assetNumber}`);
+  }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function linkRiskInventoryAction(riskId: string, kind: "asset" | "process", targetId: string) {
+  const result = await run(async (ctx) => {
+    const linked = kind === "asset" ? await linkRiskAsset(ctx, riskId, { targetId }) : await linkRiskProcess(ctx, riskId, { targetId });
+    return { riskNumber: linked.riskNumber, href: "assetNumber" in linked ? `/inventory/assets/${linked.assetNumber}` : `/inventory/processes/${linked.processNumber}` };
+  });
+  if (result.ok) {
+    revalidatePath(`/risks/${result.data.riskNumber}`);
+    revalidatePath(result.data.href);
+  }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function unlinkRiskInventoryAction(riskId: string, kind: "asset" | "process", targetId: string) {
+  const result = await run(async (ctx) => {
+    const removed = kind === "asset" ? await unlinkRiskAsset(ctx, riskId, targetId) : await unlinkRiskProcess(ctx, riskId, targetId);
+    return { riskNumber: removed.riskNumber, href: "assetNumber" in removed ? `/inventory/assets/${removed.assetNumber}` : `/inventory/processes/${removed.processNumber}` };
+  });
+  if (result.ok) {
+    revalidatePath(`/risks/${result.data.riskNumber}`);
+    revalidatePath(result.data.href);
+  }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function checkAssetImportAction(content: string, fileName: string) {
+  return run((ctx) => dryRunAssetImport(ctx, { content, fileName }));
+}
+
+export async function importAssetsAction(content: string, fileName: string, sha256: string) {
+  const result = await run((ctx) => commitAssetImport(ctx, { content, fileName, sha256 }));
+  if (result.ok) revalidatePath("/inventory/assets");
+  return result;
+}
+
+const ORGANIZATION_CHANGES = {
+  createLegalEntity,
+  updateLegalEntity,
+  createRegion,
+  updateRegion,
+  createBusinessUnit,
+  updateBusinessUnit,
+} as const;
+
+/** Organization structure administration. The service authorizes, validates and audits each change. */
+export async function changeOrganizationStructureAction(change: keyof typeof ORGANIZATION_CHANGES, input: Record<string, unknown>) {
+  if (!Object.hasOwn(ORGANIZATION_CHANGES, change)) return { ok: false as const, message: "Unknown change.", issues: [] };
+  const service = ORGANIZATION_CHANGES[change];
+  const result = await run((ctx) => service(ctx, input));
+  if (result.ok) revalidatePath("/admin/organization");
+  return result.ok ? { ok: true as const, data: undefined } : result;
 }

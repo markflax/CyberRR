@@ -82,7 +82,20 @@ administrator can instead limit a person to chosen business units, legal entitie
 - Limit people who work in one area. The CISO, Cyber Risk Manager and Internal Auditor are normally left organization-wide.
 - Every change is audited as `user.scope_changed` with the previous and new scope and your reason. Nobody can set
   their own scope.
-- Business units, legal entities and regions are created by the seed or the bootstrap data today; screens to maintain them arrive with phase G3.
+- Business units, legal entities and regions are maintained under **Administration → Organization Structure**
+  (below). Moving a business unit into a legal entity or region changes who reaches its records.
+
+### Organization structure
+
+**Administration → Organization Structure** (`/admin/organization`) needs `config.manage` (System Administrator)
+and organization-wide access; a limited administrator is refused, because a structure change alters what
+scoped people reach.
+
+- Add a legal entity, region or business unit; rename one; set or clear a business unit's legal entity and region.
+- Every change needs a reason and is audited (`organization.*_created`, `organization.*_updated`) with the
+  previous and new values. Names are unique ignoring capitals; an unchanged entry is refused.
+- Entries cannot be deleted: risks, exceptions, assets, processes and scope assignments refer to them.
+- People limited to a region or legal entity reach a business unit moved under it from their next request.
 
 Exceptions (see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)): every role can view
 exceptions within its clearance. CISO and Cyber Risk Manager create, edit, assess and give
@@ -97,8 +110,13 @@ Restricted risks. Board Viewer and Read-only User see Public and Internal only. 
 Confidential. Named parties always see their own risks.
 
 Some permissions in the table (`risk.accept`, `risk.close`, `risk.escalate`, `risk.reopen`,
-`config.manage`, `integration.manage`) are defined for later features and have no
-screens yet.
+`integration.manage`) are defined for later features and have no
+screens yet. `config.manage` is used by Organization Structure.
+
+Inventory (see [INVENTORY.md](INVENTORY.md)): every internal role can view assets and business
+processes within its clearance and scope. The CISO, Cyber Risk Manager and System Administrator
+create, edit, retire, import and export them; Security Analyst and Business Risk Owner edit
+those they own or created. Internal Auditor and Compliance Manager can also export.
 
 ## Methodology and appetite
 
@@ -129,12 +147,14 @@ approver rejects it. Rationales are recorded in the audit history.
 | Preview removal | `npm run db:remove-demo` |
 | Remove | `npm run db:remove-demo -- --confirm` |
 
-The seed creates 54 risks and 26 exceptions. Demo exceptions are created through the services
+The seed creates 54 risks, 26 exceptions, and 10 assets and 4 business processes marked as
+simulated. Demo exceptions are created through the services
 with an earlier date passed as "now", so their submitted, approved, effective and expiry dates
 can be in the past; their audit events carry the real seed time.
 
 Removal deletes only organizations flagged `isDemo = true`, in one transaction, using the
-migration role. It deletes exception records before risks, controls and users; to remove
+migration role. It deletes exception records and inventory records before risks, controls and users, and access
+scope assignments before role assignments; to remove
 exception versions it first clears each exception's version references and sets its status to
 Withdrawn, which the database requires once those references are gone. Because audit events are protected by a trigger, the script disables that
 trigger for the duration of the transaction and re-enables it before committing. Run it only

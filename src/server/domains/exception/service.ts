@@ -3,8 +3,10 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { ExceptionDocumentKind, ExceptionStatus, RoleKey } from "@/generated/prisma/enums";
 import { diff, recordAudit } from "@/server/audit/audit";
 import {
+  ASSET_ACCESS_SELECT,
   EXCEPTION_ACCESS_SELECT,
   canOnException,
+  canViewAsset,
   canViewException,
   canViewRisk,
   exceptionApprovalBlocker,
@@ -17,9 +19,10 @@ import {
 import { grantScope, ROLE_GRANTS } from "@/server/authz/permissions";
 import { scopeWriteBlocker } from "@/server/authz/scope";
 import { getDb, type Db, type Tx } from "@/server/db";
-import { conflict, forbidden, notFound, validation, workflow } from "@/server/errors";
+import { AppError, conflict, forbidden, notFound, validation, workflow } from "@/server/errors";
 import { evaluateAppetite, selectStatement, type AppetiteEvaluation } from "@/server/domains/appetite/evaluate";
 import { allocateIdentifier } from "@/server/domains/ids";
+import { findVisibleAsset, listAssetChoices } from "@/server/domains/inventory/service";
 import { findVisibleRiskByNumber, loadRiskAccess } from "@/server/domains/risk/service";
 import { ScoringError, aggregateImpact, scoreIfComplete } from "@/server/domains/scoring/engine";
 import { getActiveScoringDefinition, loadScoringDefinition } from "@/server/domains/scoring/repository";
@@ -99,7 +102,10 @@ const DETAIL_INCLUDE = {
       appetiteStatement: true,
     },
   },
-  scopeItems: { orderBy: [{ excluded: "asc" }, { kind: "asc" }, { identifier: "asc" }] },
+  scopeItems: {
+    orderBy: [{ excluded: "asc" }, { kind: "asc" }, { identifier: "asc" }],
+    include: { asset: { select: { ...ASSET_ACCESS_SELECT, id: true, assetNumber: true, name: true, status: true } } },
+  },
   controls: { include: { control: { select: { id: true, controlCode: true, name: true } } }, orderBy: { control: { controlCode: "asc" } } },
   documents: { include: { createdBy: PERSON }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
   evidenceLinks: { where: { evidence: { supersededAt: null, versions: { some: {} } } }, select: { role: true } },
@@ -446,7 +452,14 @@ export async function saveExceptionDraft(ctx: RequestContext, exceptionId: strin
     if (input.scopeItems !== undefined) {
       await tx.exceptionScopeItem.deleteMany({ where: { exceptionId: current.id } });
       await tx.exceptionScopeItem.createMany({
-        data: input.scopeItems.map((s) => ({ exceptionId: current.id, kind: s.kind, identifier: s.identifier, description: s.description ?? null, excluded: s.excluded })),
+        data: input.scopeItems.map((s) => ({
+          exceptionId: current.id,
+          kind: s.kind,
+          identifier: s.identifier,
+          description: s.description ?? null,
+          excluded: s.excluded,
+          assetId: s.assetId ?? null,
+        })),
       });
     }
     if (input.controls !== undefined) {
@@ -539,6 +552,26 @@ async function validateReferences(db: Db, ctx: RequestContext, input: ExceptionD
     if (ids.length !== controls.length) throw validation("A control can be listed only once per exception.");
     const found = await db.control.count({ where: { ...org, id: { in: ids } } });
     if (found !== ids.length) throw validation("One of the selected controls does not exist in this organization.");
+  }
+  if (input.scopeItems) await validateScopeAssets(db, ctx, input.scopeItems, current);
+}
+
+/**
+ * A scope item may point at an inventory asset. Pointing at a new asset needs view access to it and
+ * the asset must be active. An item that keeps the asset it already had is not re-checked, so an
+ * editor who cannot see that asset (or who sees it retired) does not lose it by saving.
+ */
+async function validateScopeAssets(db: Db, ctx: RequestContext, items: NonNullable<ExceptionDraftInput["scopeItems"]>, current: ExceptionDetail) {
+  const kept = new Set(current.scopeItems.map((s) => s.assetId).filter((id): id is string => id !== null));
+  const added = [...new Set(items.map((s) => s.assetId).filter((id): id is string => !!id && !kept.has(id)))];
+  for (const id of added) {
+    try {
+      const asset = await findVisibleAsset(db, ctx, id);
+      if (asset.status === "RETIRED") throw validation("A retired asset cannot be added to an exception's scope.", [{ path: "scopeItems", message: `${asset.assetNumber} is retired.` }]);
+    } catch (e) {
+      if (e instanceof AppError && e.code === "NOT_FOUND") throw validation("Choose an asset from the inventory that you can see.", [{ path: "scopeItems", message: "Asset not found." }]);
+      throw e;
+    }
   }
 }
 
@@ -662,12 +695,21 @@ export async function getExceptionWorkspace(ctx: RequestContext, exceptionNumber
   if (!contentEditable(exception)) throw workflow(NOT_EDITABLE);
   if (!exception.assessment) throw workflow("This exception has no risk assessment record.");
   const db = getDb();
-  const [definition, options, view] = await Promise.all([
+  const [definition, options, view, activeAssets] = await Promise.all([
     loadScoringDefinition(db, ctx.organizationId, exception.assessment.scoringModelVersionId),
     getExceptionFormOptions(ctx),
     exceptionDraftView(ctx, exception, now),
+    listAssetChoices(ctx),
   ]);
-  return { exception, definition, options, view, canAssess: canOnException(ctx, "exception.assess", exception), renewal: openRenewal(exception) };
+  return {
+    exception,
+    definition,
+    options,
+    view,
+    assets: scopeAssetChoices(ctx, exception, activeAssets),
+    canAssess: canOnException(ctx, "exception.assess", exception),
+    renewal: openRenewal(exception),
+  };
 }
 
 /**
@@ -729,7 +771,8 @@ export function materialContent(ex: ExceptionDetail) {
       privacyImpact: ex.privacyImpact,
       soxRelevant: ex.soxRelevant,
       items: ex.scopeItems
-        .map((s) => ({ kind: s.kind, identifier: s.identifier, description: s.description, excluded: s.excluded }))
+        // assetId is added only when set, so versions approved before the inventory keep their hash.
+        .map((s) => ({ kind: s.kind, identifier: s.identifier, description: s.description, excluded: s.excluded, ...(s.assetId ? { assetId: s.assetId } : {}) }))
         .sort((x, y) => canonicalJson(x).localeCompare(canonicalJson(y))),
     },
     assessment: a
@@ -2012,6 +2055,54 @@ export async function listExceptionsForRisk(ctx: RequestContext, riskId: string,
     })),
     hidden: links.length - visible.length,
   };
+}
+
+/**
+ * Exceptions whose scope names an asset the caller can see, once per exception. Exceptions the
+ * caller cannot see are counted, not listed. An exception that both includes and excludes the
+ * asset is shown as covering it.
+ */
+export async function listExceptionsForAsset(ctx: RequestContext, assetId: string, now: Date = new Date()) {
+  const db = getDb();
+  await findVisibleAsset(db, ctx, assetId);
+  const today = todayUtc(now);
+  const items = await db.exceptionScopeItem.findMany({
+    where: { assetId, exception: { organizationId: ctx.organizationId } },
+    select: { excluded: true, exception: { select: { ...EXCEPTION_ACCESS_SELECT, ...LIST_SELECT } } },
+    orderBy: { exception: { exceptionNumber: "asc" } },
+  });
+  const byException = new Map<string, { excluded: boolean; exception: (typeof items)[number]["exception"] }>();
+  for (const item of items) {
+    const seen = byException.get(item.exception.id);
+    byException.set(item.exception.id, { exception: item.exception, excluded: (seen?.excluded ?? true) && item.excluded });
+  }
+  const all = [...byException.values()];
+  const visible = all.filter((e) => canViewException(ctx, e.exception));
+  return {
+    rows: visible.map((e) => ({ excluded: e.excluded, exception: withValidity(e.exception, today) })),
+    hidden: all.length - visible.length,
+  };
+}
+
+/**
+ * Inventory assets for the wizard's scope step: active assets the caller can see, plus any asset an
+ * item already points at that the caller can see (it may be retired). An item pointing at an asset
+ * the caller cannot see is shown without naming it.
+ */
+export function scopeAssetChoices(ctx: RequestContext, ex: ExceptionDetail, active: Awaited<ReturnType<typeof listAssetChoices>>) {
+  const choices = new Map(active.map((a) => [a.id, { id: a.id, label: `${a.assetNumber} · ${a.name}` }]));
+  for (const item of ex.scopeItems) {
+    if (item.asset && !choices.has(item.asset.id) && canViewAsset(ctx, item.asset)) {
+      choices.set(item.asset.id, { id: item.asset.id, label: `${item.asset.assetNumber} · ${item.asset.name}${item.asset.status === "RETIRED" ? " (retired)" : ""}` });
+    }
+  }
+  return [...choices.values()];
+}
+
+/** How the detail page shows the asset of one scope item: linked when visible, otherwise only that one exists. */
+export function scopeItemAsset(ctx: RequestContext, item: ExceptionDetail["scopeItems"][number]): { assetNumber: string; name: string; status: string } | "hidden" | null {
+  if (!item.asset) return null;
+  return canViewAsset(ctx, item.asset) ? { assetNumber: item.asset.assetNumber, name: item.asset.name, status: item.asset.status } : "hidden";
 }
 
 /**
