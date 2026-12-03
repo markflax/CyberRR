@@ -43,7 +43,7 @@ export default async function RiskAcceptanceRecordsPage() {
                     <td className="td"><RatingBadge rating={r.acceptedRating as RatingKey | null} score={r.acceptedScore} /></td>
                     <td className="td"><AppetiteBadge status={r.appetiteStatus} /></td>
                     <td className="td whitespace-nowrap">{fmtDate(r.validFrom)} to {fmtDate(r.validTo)}</td>
-                    <td className="td"><ValidityBadge valid={r.validFrom.getTime() <= today && r.validTo.getTime() >= today && ["APPROVED", "ACTIVE", "RENEWAL_PENDING"].includes(r.exception.status)} /></td>
+                    <td className="td"><ValidityBadge valid={r.validFrom.getTime() <= today && r.validTo.getTime() >= today && (["APPROVED", "ACTIVE", "RENEWAL_PENDING"].includes(r.exception.status) || (r.exception.status === "PENDING_CLOSURE_VALIDATION" && r.exception.statusBeforeClosure === "ACTIVE"))} /></td>
                     <td className="td whitespace-nowrap text-xs">
                       Exception v{r.exceptionVersion.version}
                       <div>{r.scoringModelVersion.scoringModel.name} v{r.scoringModelVersion.version}</div>

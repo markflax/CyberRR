@@ -49,6 +49,18 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "RiskAcceptanceRecord_validity_range",
   "ExceptionAuthorizationPeriod_range",
   "ExceptionPolicyVersion_active_matches_status",
+  "Exception_suspension_recorded",
+  "Exception_revocation_recorded",
+  "Exception_closure_request_recorded",
+  "Exception_closure_validation_segregation_of_duties",
+  "Exception_emergency_not_renewed",
+  "Exception_emergency_duration",
+  "ExceptionRenewal_text_required",
+  "ExceptionRenewal_submission_recorded",
+  "ExceptionRenewal_decision_recorded",
+  "ExceptionPeriodTermination_note_required",
+  "ExceptionReview_notes_required",
+  "ExceptionRiskLink_reassessment_recorded",
 ] as const;
 
 export const REQUIRED_UNIQUE_INDEXES = [
@@ -67,6 +79,9 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "ExceptionApprovalDecision_stepId_key",
   "ExceptionApprovalDecision_one_per_person_per_version",
   "ExceptionPolicyVersion_one_active_per_org",
+  "ExceptionRenewal_one_open_per_exception",
+  "ExceptionRenewal_exceptionId_sequence_key",
+  "ExceptionPeriodTermination_periodId_key",
 ] as const;
 
 export const FORBIDDEN_AUDIT_PRIVILEGES = ["UPDATE", "DELETE", "TRUNCATE"] as const;
@@ -80,6 +95,8 @@ export const APPEND_ONLY_TABLES = [
   "ExceptionApprovalDecision",
   "RiskAcceptanceRecord",
   "ExceptionAuthorizationPeriod",
+  "ExceptionPeriodTermination",
+  "ExceptionReview",
 ] as const;
 
 export interface ProtectionState {

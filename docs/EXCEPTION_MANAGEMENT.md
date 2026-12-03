@@ -5,9 +5,11 @@ control requirement. This module records the request, assesses the risk of the d
 the platform's methodology, routes it for separated approval, and treats it as valid only inside
 its dated authorization.
 
-Phase 1 of the plan is delivered: request, assessment, approval, validity and risk links. What
-is not built yet is listed at the end and in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). The
-decisions behind the design are ADR-018 in [DECISION_LOG.md](DECISION_LOG.md).
+Phases 1 and 2 of the plan are delivered. Phase 1: request, assessment, approval, validity and
+risk links. Phase 2: renewal, suspension, revocation, closure validation, the emergency path,
+periodic reviews and reassessment of linked risks. What is not built yet is listed at the end and
+in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). The decisions behind the design are ADR-018
+(Phase 1) and ADR-019 (Phase 2) in [DECISION_LOG.md](DECISION_LOG.md).
 
 ## Where it lives
 
@@ -18,19 +20,20 @@ decisions behind the design are ADR-018 in [DECISION_LOG.md](DECISION_LOG.md).
 | API | `src/app/api/v1/exceptions` (list) and `exceptions/export` (CSV) |
 | Service | `src/server/domains/exception/service.ts` |
 | Pure rules | `lifecycle.ts`, `rules.ts`, `routing.ts`, `policy.ts`, `filters.ts`, `taxonomy.ts` in the same folder |
+| Reassessment flags | `reassessment.ts` (cleared from the risk assessment service on approval) |
 | Authorization | `canViewException`, `canOnException`, `requireOnException`, `exceptionVisibilityWhere`, `exceptionApprovalBlocker` in `src/server/authz/authorize.ts` |
 | Demo data | `prisma/demo-exceptions.ts` |
 
 Navigation: **Risk Management → Exception Management** expands to Exception Register, Create
 Exception, My Exceptions, My Approvals (with a count of steps waiting for the signed-in person),
-Expiring Exceptions, Overdue Exceptions, Risk Acceptance Records and Audit History. Overview,
-Compensating Controls, Remediation Plans, Renewal Requests, Reports and Analytics and
+Expiring Exceptions, Overdue Exceptions, Renewal Requests, Risk Acceptance Records and Audit
+History. Overview, Compensating Controls, Remediation Plans, Reports and Analytics and
 Administration are defined but hidden until built (ADR-011).
 
 ## Lifecycle
 
-Workflow version `exception-v1` (`lifecycle.ts`). The transition table lists every state the
-specification needs; Phase 1 enables these:
+Workflow version `exception-v2` (`lifecycle.ts`; Phase 1 was `exception-v1`). Audit events
+record the workflow version they were written under.
 
 ```
 DRAFT ──submit──▶ UNDER_REVIEW ──concurrence──▶ PENDING_APPROVAL ──all acceptances──▶ APPROVED or ACTIVE
@@ -40,7 +43,18 @@ DRAFT ──submit──▶ UNDER_REVIEW ──concurrence──▶ PENDING_APPR
   ▼                  │
 WITHDRAWN ◀──────────┴── withdraw (from draft or any review state)
                          reject (any approver) ──▶ REJECTED
+
+ACTIVE ──renewal submitted──▶ RENEWAL_PENDING ──approved──▶ ACTIVE (new period)
+   │                              │  rejected or withdrawn ──▶ ACTIVE, or EXPIRED by date
+   │                              ▼ (date passes)
+   │                           EXPIRED ──renewal approved late──▶ ACTIVE (no backdating)
+   ├──suspend──▶ SUSPENDED ──reinstate──▶ ACTIVE or RENEWAL_PENDING   (expires by date while suspended)
+   ├──request closure──▶ PENDING_CLOSURE_VALIDATION ──close──▶ CLOSED
+   │                              └──return──▶ the status it came from (or EXPIRED by date)
+   └──revoke (also from APPROVED, RENEWAL_PENDING, SUSPENDED, EXPIRED, PENDING_CLOSURE_VALIDATION)──▶ REVOKED
 ```
+
+Closure can also be requested from SUSPENDED or EXPIRED.
 
 - **APPROVED** means approved but not yet effective. It is shown as "Approved, not yet
   effective".
@@ -50,10 +64,13 @@ WITHDRAWN ◀──────────┴── withdraw (from draft or any
   is needed: the register, the API, the CSV export and the detail page all show an exception as
   expired and not valid on the next day. The next mutation of the record writes the derived
   status with an `exception.status_derived` audit event.
-- **Valid authorization** (`isValidAuthorization`) is true only for an active exception whose
-  approved effective date is on or before today and whose current expiration date is on or
-  after today. It is shown as a separate "Valid" or "Not valid" badge, and is a register filter.
-- Renewal, suspension, revocation, closure and the emergency path are Phase 2.
+- **Valid authorization** (`isValidAuthorization`) is true only for an active exception (or one
+  whose renewal is pending) whose approved effective date is on or before today and whose
+  current expiration date is on or after today. An exception awaiting closure validation keeps
+  the validity it had: valid only if it was active when closure was requested. A suspended,
+  revoked or closed exception is never valid. Validity is shown as a separate "Valid" or "Not
+  valid" badge, and is a register filter.
+- SUSPENDED also expires by date: a suspension never adds time back.
 
 ## The request
 
@@ -115,7 +132,9 @@ accepted exception outside appetite is still shown as outside appetite.
 At submission the service builds the material content of the request (justification, deviation,
 owners, scope, assessment, controls, dates, documents), writes it as an immutable
 `ExceptionVersion` with its SHA-256, and routes approval steps for that version
-(`routeApprovals` in `routing.ts`) under the active policy version (`exception-default-v1`).
+(`routeApprovals` in `routing.ts`) under the active policy version (`exception-default-v2`; the
+Phase 2 migration added version 2 to every organization and superseded version 1, which stays
+attached to the exceptions approved under it).
 
 | Step | Who | When |
 |---|---|---|
@@ -127,6 +146,16 @@ owners, scope, assessment, controls, dates, documents), writes it as an immutabl
 If the accountable risk owner also requested or submitted the exception, they cannot accept
 their own request: the acceptance step goes to the tier's roles (or Risk Approver or CISO when no
 tier applies) and no separate tier step is added.
+
+An emergency exception has a single step instead (see below). A renewal is routed like the
+original request; from the third renewal the CISO must also approve (policy
+`renewalEscalation`).
+
+**Non-waivable requirements.** The policy can list requirements no exception may waive
+(`nonWaivableRequirements`, matched against the policy or clause reference, ignoring case and
+spacing). A request that names one cannot be submitted. The default list is empty: which
+requirements are non-waivable is an organization's decision, and policy administration is not
+built yet.
 
 Rules enforced by the service, and where noted by the database:
 
@@ -165,6 +194,95 @@ Approvals page links to it when exception steps are waiting. On the exception's 
 a step the person cannot decide shows the reason (for example "Segregation of duties: you
 requested this exception.").
 
+## Renewal
+
+There is no automatic renewal. A renewal is a new request for a further period, reviewed and
+approved like the original.
+
+- **Request renewal** (the requester, an owner or the cyber risk team, on an active exception
+  that is not an emergency exception) records why more time is needed and the remediation
+  progress, as an `ExceptionRenewal` in DRAFT. Nothing about the authorization changes.
+- The requester then updates the request in the wizard, which shows it as "Renew EXC-…". The
+  renewal period starts the day after the current expiration date; that date is fixed. They
+  propose a new expiration date (within the maximum duration for the current residual rating,
+  counted from the renewal start) and update the assessment, controls and plan as needed.
+- **Submit renewal** freezes a new version (reason RENEWAL), routes it and sets the status to
+  RENEWAL_PENDING. The current authorization continues unchanged and is still valid until its
+  own expiration date. Information requests are not available on a renewal: an approver rejects
+  it with their questions and the requester can submit another.
+- On approval: a new authorization period and a new risk acceptance record are written; the
+  renewal count increases; the first effective date, the original expiration date and the first
+  authorization time are kept, so cumulative age stays visible. The period starts the day after
+  the previous expiry, or on the approval date if the authorization had already lapsed: a lapse
+  is never backdated, and the audit event records the gap in days.
+- Rejection or withdrawal leaves the authorization as it was (ACTIVE, or EXPIRED once its date
+  has passed). One renewal can be open at a time (database index).
+- **Renewal Requests** (`/exceptions/renewals`) lists renewals the person can see, open ones
+  first, with the exception's status, validity, current expiry, renewed period and cumulative
+  span. The **Renewals and Reviews** tab of an exception shows its renewals, authorization
+  periods (with any early termination) and periodic reviews.
+
+## Emergency exceptions
+
+Ticking **Emergency exception** when creating a request puts it on the emergency path:
+
+- A single EMERGENCY_APPROVAL step for the CISO (`emergencyApproverRoles`). The same
+  segregation of duties applies. The CISO's decision is the risk acceptance.
+- The period is at most the policy's emergency hours (72 by default), counted as the effective
+  day plus `ceil(hours / 24) − 1` days, so 72 hours allows an expiry two days after the
+  effective date. The database also refuses an emergency exception longer than seven days.
+- When it is authorized, a RETROSPECTIVE_REVIEW step is created for the Cyber Risk Manager or
+  CISO. The person who approved it cannot review it (one decision per person per version).
+  Confirming leaves it in force; rejecting revokes it immediately. Closure cannot be validated
+  while the review is pending.
+- Emergency exceptions cannot be renewed; a longer need is a new, standard request. The
+  emergency flag cannot be changed once the exception has been authorized (database trigger).
+
+## Suspension and revocation
+
+- **Suspend** (Cyber Risk Manager or CISO) an active exception, or one with a renewal pending,
+  with a reason. It is not a valid authorization while suspended and its expiration date does
+  not move. **Reinstate** returns it to ACTIVE (or RENEWAL_PENDING); it is refused once the
+  exception has expired while suspended. A pending renewal cannot be decided while suspended.
+- **Revoke** (CISO only) is final. The authorization ends today: each running or future
+  authorization period gets an `ExceptionPeriodTermination` (reason, date, by whom, note), open
+  approval steps are invalidated and an open renewal is cancelled. Periods themselves are not
+  edited.
+
+## Closure
+
+- **Request closure** (anyone who may edit the exception) on an active, suspended or expired
+  exception with no open renewal, with a summary of the remediation and an evidence reference.
+  The status becomes PENDING_CLOSURE_VALIDATION and the previous status is kept.
+- **Validate closure** (Cyber Risk Manager or CISO) by someone who is not the person who asked
+  for closure, the requester or the exception owner (service; database check
+  `Exception_closure_validation_segregation_of_duties`). **Close** ends the exception and
+  terminates its running periods; **Return** sends it back to its previous status (or EXPIRED
+  if its date has passed meanwhile) and clears the closure request.
+- Closure does not change linked risks.
+
+## Periodic review
+
+Each authorized exception has a next review date: the category's review frequency (90 days by
+default) from authorization, never after the expiration date. **Record review** (Cyber Risk
+Manager or CISO for any exception; Security Analyst, Business Risk Owner or Control Owner for
+their own) on an active, suspended or renewal-pending exception records an outcome (continue,
+action required, recommend closure, recommend revocation), notes and the next review date,
+which must fall after today and on or before expiry. Reviews are append-only. An exception whose
+review date has passed is "Review overdue": shown on the exception and in the register, and
+counted by the Overdue Exceptions list.
+
+## Reassessment of linked risks
+
+When an exception is authorized (including by renewal), and when a risk is linked to an exception
+that is currently valid, each linked risk whose approved residual is lower than the exception's
+current residual, or which has no approved assessment, is flagged for reassessment on the link,
+with the reason. The flag is shown on the risk page (above the tabs, and on its Exceptions tab,
+counted across all links so the risk owner learns of it even when the exception is restricted),
+on the exception's Related Records tab, and as a register filter. The risk's scores are never
+written by an exception. Approving a new assessment of the risk clears its flags; flagging and
+clearing are audited on both records.
+
 ## Risk register integration
 
 - **Request exception** on a risk's Exceptions tab starts a request linked to that risk.
@@ -189,8 +307,13 @@ audited, formula-safe). The other lists are the register with a fixed filter:
 |---|---|
 | My Exceptions | requested, owned (any owner field) or assessed by me |
 | Expiring Exceptions | valid and expiring within the policy's window (30 days) |
-| Overdue Exceptions | expired (Phase 1 has no renewal, review or remediation dates yet) |
+| Overdue Exceptions | expired, or with a periodic review overdue |
+| Renewal Requests | renewals of exceptions the person can see, open first |
 | Risk Acceptance Records | every acceptance record the person can see |
+
+The register also filters on Emergency and Periodic review (overdue), and from links on
+"expired or review overdue" and "linked risk needs reassessment". The CSV export adds Emergency,
+Next review and Review overdue columns.
 | Audit History | audit events for exception records (requires `audit.view`) |
 
 ## Access
@@ -204,6 +327,14 @@ audited, formula-safe). The other lists are the register with a fixed filter:
 | `exception.securityReview` | CISO, Cyber Risk Manager |
 | `exception.accept` | CISO, Risk Approver (any); Business Risk Owner (as the named owner) |
 | `exception.export` | the roles that hold `risk.export` |
+| `exception.suspend` | CISO, Cyber Risk Manager (suspend and reinstate) |
+| `exception.revoke` | CISO |
+| `exception.validateClosure` | CISO, Cyber Risk Manager |
+| `exception.review` | CISO, Cyber Risk Manager (any); Security Analyst, Business Risk Owner, Control Owner (their own) |
+
+The retrospective review of an emergency exception uses `exception.securityReview` and the
+policy's retrospective review roles. Withdrawing a renewal is open to the requester, the
+exception owner, the person who started the renewal and holders of `exception.suspend`.
 
 The parties to an exception are the requester, the five named owners (exception, business,
 accountable risk, technical and control owner) and the assessor.
@@ -217,7 +348,13 @@ Every mutation writes an audit event in its transaction: `exception.created`,
 `exception.information_requested`, `exception.information_provided`, `exception.withdrawn`,
 `exception.step_decided`, `exception.concurrence_given`, `exception.risk_accepted`,
 `exception.rejected`, `exception.approved`, `exception.status_derived`, `exception.risk_linked`,
-`exception.risk_unlinked` and `exception.exported`. The exception's Audit History tab shows events for the exception and
+`exception.risk_unlinked`, `exception.exported`, and from Phase 2 `exception.renewal_started`,
+`exception.renewal_submitted`, `exception.renewal_rejected`, `exception.renewal_withdrawn`,
+`exception.renewed` (with the gap and cumulative age), `exception.suspended`,
+`exception.reinstated`, `exception.revoked`, `exception.closure_requested`,
+`exception.closure_returned`, `exception.closed`, `exception.retrospective_review_completed`,
+`exception.reviewed`, `exception.reassessment_flagged` and `exception.reassessment_resolved`
+(with `risk.reassessment_flagged` and `risk.reassessment_resolved` on the risk). The exception's Audit History tab shows events for the exception and
 its child records.
 
 ## Demo data
@@ -225,14 +362,17 @@ its child records.
 `npm run db:seed` creates 26 fictional exceptions for the demo organization through the domain
 services: active (some expiring within 14 days), approved but not yet effective, at each review
 stage, information required, draft, expired, rejected and withdrawn, some linked to demo risks.
-To place records in the past, the seed passes an earlier date to the services as "now"; the
-business dates (submitted, approved, effective, expiry) are therefore in the past, while the
+After authorization, some go further, as of the seed run: one renewed, one with a renewal
+awaiting the owner's acceptance, one suspended, one awaiting closure validation, one closed, one
+revoked, two with a recorded review, and one emergency exception with its retrospective review
+pending. To place records in the past, the seed passes an earlier date to the services as "now";
+the business dates (submitted, approved, effective, expiry) are therefore in the past, while the
 audit events record the real seed time. `npm run db:remove-demo` removes them.
 
-## Not built in Phase 1
+## Not built yet
 
-Renewal, suspension, revocation, closure and the emergency path; periodic reviews; file upload
-and rich text; control testing; remediation plans and tasks; the overview dashboard and charts;
-notifications and scheduled processing; policy and category administration (policy v1 is fixed);
-business-unit and regional scoping; framework mapping; integrations; AI assistance; PDF and
-Excel export; saved views for the exception register.
+File upload and rich text; control testing; remediation plans and tasks; creating a draft risk
+from an exception; the overview dashboard and charts; notifications, reminders and scheduled
+processing (statuses are derived when read); policy and category administration (the policy
+versions are fixed); business-unit and regional scoping; framework mapping; integrations; AI
+assistance; PDF and Excel export; saved views for the exception register.

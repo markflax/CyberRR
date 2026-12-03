@@ -24,26 +24,42 @@ import { getActiveScoringDefinition, loadScoringDefinition } from "@/server/doma
 import { isoDay, parse, toDate, toDateOrNull, todayUtc } from "@/server/validation";
 import { exceptionFilterWhere, mineWhere } from "./filters";
 import {
+  CLOSURE_REQUESTABLE,
   EDITABLE,
   EXCEPTION_WORKFLOW_VERSION,
+  RENEWABLE,
+  REVIEWABLE,
+  REVOCABLE,
+  SUSPENDABLE,
   TERMINAL,
   WITHDRAWABLE,
   addDays,
   canTransitionException,
+  daysBetween,
   effectiveStatus,
+  isReviewOverdue,
   isValidAuthorization,
+  nextReviewDue,
+  renewalGapDays,
+  renewalPeriodStart,
+  statusAfterReturnedClosure,
 } from "./lifecycle";
 import { readPolicy, type ExceptionPolicy } from "./policy";
-import { routeApprovals, STEP_LABEL } from "./routing";
-import { canonicalJson, latestExpiry, maxDurationDays, submissionIssues, type ExceptionFacts } from "./rules";
+import { retrospectiveStep, routeApprovals, STEP_LABEL } from "./routing";
+import { canonicalJson, durationLimitDays, latestExpiry, reassessmentReason, submissionIssues, type ExceptionFacts } from "./rules";
 import {
   ASSESSMENT_FIELDS,
+  closureRequestSchema,
+  closureValidationSchema,
   exceptionCreateSchema,
   exceptionDraftSchema,
   exceptionFilterSchema,
   exceptionListQuerySchema,
   exceptionNumberSchema,
   informationRequestSchema,
+  lifecycleReasonSchema,
+  renewalStartSchema,
+  reviewSchema,
   riskLinkSchema,
   riskUnlinkSchema,
   stepDecisionSchema,
@@ -65,6 +81,10 @@ const DETAIL_INCLUDE = {
   controlOwner: PERSON,
   submittedBy: PERSON,
   informationRequestedBy: PERSON,
+  suspendedBy: PERSON,
+  revokedBy: PERSON,
+  closureRequestedBy: PERSON,
+  closureValidatedBy: PERSON,
   businessUnit: true,
   legalEntity: true,
   region: true,
@@ -113,7 +133,12 @@ const DETAIL_INCLUDE = {
     },
   },
   acceptances: { include: { acceptedBy: PERSON, exceptionVersion: { select: { version: true } } }, orderBy: { acceptedAt: "desc" } },
-  periods: { orderBy: { grantedAt: "asc" } },
+  periods: {
+    orderBy: [{ grantedAt: "asc" }, { effectiveFrom: "asc" }],
+    include: { termination: { include: { terminatedBy: PERSON } }, exceptionVersion: { select: { version: true } } },
+  },
+  renewals: { orderBy: { sequence: "desc" }, include: { requestedBy: PERSON, version: { select: { version: true } } } },
+  reviews: { orderBy: [{ reviewedAt: "desc" }, { id: "desc" }], include: { reviewedBy: PERSON } },
 } satisfies Prisma.ExceptionInclude;
 
 export type ExceptionDetail = Prisma.ExceptionGetPayload<{ include: typeof DETAIL_INCLUDE }>;
@@ -137,6 +162,24 @@ async function activePolicy(db: Db | Tx, organizationId: string) {
 }
 
 const canAccept = (roles: readonly RoleKey[]) => roles.some((r) => ROLE_GRANTS[r]["exception.accept"] !== undefined);
+
+type Renewal = ExceptionDetail["renewals"][number];
+
+/** The renewal being prepared or approved, if any. At most one (database index). */
+export function openRenewal(ex: { renewals: readonly Renewal[] }): Renewal | null {
+  return ex.renewals.find((r) => r.status === "DRAFT" || r.status === "PENDING") ?? null;
+}
+
+/**
+ * Content can be edited while a draft, while returned for information, and while a renewal is
+ * being prepared. A renewal edits the working copy; the authorized content stays in the approved version.
+ */
+export function contentEditable(ex: { status: ExceptionStatus; renewals: readonly Renewal[] }): boolean {
+  if (EDITABLE.includes(ex.status)) return true;
+  return ex.status === "ACTIVE" && openRenewal(ex)?.status === "DRAFT";
+}
+
+const NOT_EDITABLE = "Only a draft, an exception returned for information, or an exception with a renewal being prepared can be edited.";
 
 /**
  * Applies a status change that has already happened by date (APPROVED to ACTIVE, or to EXPIRED)
@@ -188,6 +231,7 @@ export async function createExceptionDraft(ctx: RequestContext, raw: unknown, no
         legalEntityId: risk?.legalEntityId ?? null,
         // An exception is never less confidential than the risk it starts from.
         classification: risk?.classification === "RESTRICTED" ? "RESTRICTED" : "CONFIDENTIAL",
+        emergency: input.emergency,
         createdAt: now,
         assessment: { create: { scoringModelVersionId: definition.versionId } },
       },
@@ -205,6 +249,7 @@ export async function createExceptionDraft(ctx: RequestContext, raw: unknown, no
         scoringModelVersionId: definition.versionId,
         scoringModel: `${definition.modelName} v${definition.version}`,
         createdFromRisk: risk?.riskNumber ?? null,
+        emergency: input.emergency,
       },
     });
     if (risk) {
@@ -300,7 +345,13 @@ export async function saveExceptionDraft(ctx: RequestContext, exceptionId: strin
   const db = getDb();
   const current = await load(db, ctx, exceptionId);
   requireOnException(ctx, "exception.edit", current);
-  if (!EDITABLE.includes(current.status)) throw workflow("Only a draft, or an exception returned for information, can be edited.");
+  if (!contentEditable(current)) throw workflow(NOT_EDITABLE);
+  const renewing = openRenewal(current);
+  if (renewing && input.requestedEffectiveDate !== undefined && input.requestedEffectiveDate !== isoDay(current.requestedEffectiveDate)) {
+    throw validation("A renewal starts the day after the current expiration date; its effective date cannot be changed.", [
+      { path: "requestedEffectiveDate", message: "Fixed for a renewal." },
+    ]);
+  }
   const assessmentTouched = ASSESSMENT_FIELDS.some((f) => input[f] !== undefined);
   if (assessmentTouched && !canOnException(ctx, "exception.assess", current)) {
     throw forbidden("Your role cannot change the risk assessment. A risk assessor or the cyber risk team completes it.");
@@ -346,7 +397,7 @@ export async function saveExceptionDraft(ctx: RequestContext, exceptionId: strin
 
   return db.$transaction(async (tx) => {
     const updated = await tx.exception.updateMany({
-      where: { id: current.id, rowVersion: input.rowVersion, status: { in: [...EDITABLE] } },
+      where: { id: current.id, rowVersion: input.rowVersion, status: { in: renewing ? ["ACTIVE"] : [...EDITABLE] } },
       data: { ...(patch as Prisma.ExceptionUncheckedUpdateManyInput), rowVersion: { increment: 1 } },
     });
     if (updated.count !== 1) throw conflict("This exception was changed elsewhere while you were editing. Reload to continue from the latest saved draft.");
@@ -459,6 +510,7 @@ export function factsOf(ex: ExceptionDetail, canAssess: boolean): ExceptionFacts
     alternativesConsidered: ex.alternativesConsidered,
     impactIfDenied: ex.impactIfDenied,
     policyReference: ex.policyReference,
+    clauseReference: ex.clauseReference,
     requirement: ex.requirement,
     expectedState: ex.expectedState,
     actualState: ex.actualState,
@@ -505,7 +557,14 @@ export function factsOf(ex: ExceptionDetail, canAssess: boolean): ExceptionFacts
     requestedEffectiveDate: ex.requestedEffectiveDate,
     requestedExpirationDate: ex.requestedExpirationDate,
     documentKinds: ex.documents.map((d) => d.kind),
+    emergency: ex.emergency,
+    renewalOf: renewalFacts(ex),
   };
+}
+
+function renewalFacts(ex: ExceptionDetail): ExceptionFacts["renewalOf"] {
+  const r = openRenewal(ex);
+  return r ? { previousExpirationDate: r.previousExpirationDate } : null;
 }
 
 /** Missing information, using the rules the server applies at submission. */
@@ -544,7 +603,7 @@ export async function exceptionDraftView(ctx: RequestContext, ex: ExceptionDetai
     wizardStep: ex.wizardStep,
     scores: { inherent: pos("inherent"), residual: pos("residual"), projected: pos("projected"), target: pos("target") },
     appetite: { status: appetite.status, explanation: appetite.explanation },
-    maxDurationDays: maxDurationDays(policy, a?.residualRating ?? null, ex.category.maxDurationDays),
+    maxDurationDays: durationLimitDays(policy, a?.residualRating ?? null, ex.category.maxDurationDays, ex.emergency),
     issues: submissionIssues(factsOf(ex, canOnException(ctx, "exception.assess", ex)), policy, todayUtc(now)),
   };
 }
@@ -556,7 +615,7 @@ export async function exceptionDraftView(ctx: RequestContext, ex: ExceptionDetai
 export async function getExceptionWorkspace(ctx: RequestContext, exceptionNumber: string, now: Date = new Date()) {
   const exception = await getExceptionByNumber(ctx, exceptionNumber);
   requireOnException(ctx, "exception.edit", exception);
-  if (!EDITABLE.includes(exception.status)) throw workflow("Only a draft, or an exception returned for information, can be edited.");
+  if (!contentEditable(exception)) throw workflow(NOT_EDITABLE);
   if (!exception.assessment) throw workflow("This exception has no risk assessment record.");
   const db = getDb();
   const [definition, options, view] = await Promise.all([
@@ -564,7 +623,7 @@ export async function getExceptionWorkspace(ctx: RequestContext, exceptionNumber
     getExceptionFormOptions(ctx),
     exceptionDraftView(ctx, exception, now),
   ]);
-  return { exception, definition, options, view, canAssess: canOnException(ctx, "exception.assess", exception) };
+  return { exception, definition, options, view, canAssess: canOnException(ctx, "exception.assess", exception), renewal: openRenewal(exception) };
 }
 
 /**
@@ -661,6 +720,25 @@ export function materialContent(ex: ExceptionDetail) {
     documents: ex.documents
       .map((d) => ({ kind: d.kind, title: d.title, description: d.description, reference: d.reference, classification: d.classification }))
       .sort((x, y) => canonicalJson(x).localeCompare(canonicalJson(y))),
+    // Present only when they apply, so content submitted before they existed keeps its SHA-256.
+    ...(ex.emergency ? { emergency: true } : {}),
+    ...renewalContent(ex),
+  };
+}
+
+function renewalContent(ex: ExceptionDetail) {
+  const r = openRenewal(ex);
+  if (!r) return {};
+  return {
+    renewal: {
+      sequence: r.sequence,
+      renewalNumber: ex.renewalCount + 1,
+      justification: r.justification,
+      progressSummary: r.progressSummary,
+      previousExpiration: isoDay(r.previousExpirationDate),
+      firstAuthorizedAt: ex.firstAuthorizedAt?.toISOString() ?? null,
+      originalExpiration: isoDay(ex.originalExpirationDate) || null,
+    },
   };
 }
 
@@ -675,6 +753,7 @@ export async function submitException(ctx: RequestContext, exceptionId: string, 
   const db = getDb();
   const ex = await load(db, ctx, exceptionId);
   requireOnException(ctx, "exception.edit", ex);
+  if (openRenewal(ex)?.status === "DRAFT") return submitRenewal(ctx, ex, rowVersion, now);
   if (!EDITABLE.includes(ex.status)) throw workflow("Only a draft, or an exception returned for information, can be submitted.");
   if (ex.rowVersion !== rowVersion) throw conflict("This exception changed after you opened it. Reload and review it before submitting.");
   const { row: policyRow, policy } = await activePolicy(db, ctx.organizationId);
@@ -735,35 +814,11 @@ export async function submitException(ctx: RequestContext, exceptionId: string, 
       riskOwnerId: locked.riskOwnerId!,
       requesterId: locked.requesterId,
       submittedById: ctx.userId,
+      renewalNumber: 0,
+      emergency: locked.emergency,
     });
-    for (const step of planned) {
-      const first = step.sequence === 1;
-      await tx.exceptionApprovalStep.create({
-        data: {
-          organizationId: ctx.organizationId,
-          exceptionId: locked.id,
-          exceptionVersionId: version.id,
-          policyVersionId: policyRow.id,
-          kind: step.kind,
-          sequence: step.sequence,
-          eligibleRoles: step.eligibleRoles,
-          namedApproverId: step.namedApproverId,
-          status: first ? "PENDING" : "WAITING",
-          activatedAt: first ? now : null,
-          slaDueAt: first ? addDays(now, policy.approvalSlaDays) : null,
-          createdAt: now,
-        },
-      });
-    }
-    await tx.exceptionRiskAssessment.update({
-      where: { id: a.id },
-      data: {
-        appetiteStatus: appetite.status,
-        appetiteStatementId: appetite.statement?.id ?? null,
-        appetiteMaxScore: appetite.statement?.appetiteMaxScore ?? null,
-        toleranceMaxScore: appetite.statement?.toleranceMaxScore ?? null,
-      },
-    });
+    await createSteps(tx, ctx, locked.id, version.id, policyRow.id, policy, planned, now);
+    await recordAppetite(tx, a.id, appetite);
     await tx.exception.update({
       where: { id: locked.id },
       data: {
@@ -794,6 +849,141 @@ export async function submitException(ctx: RequestContext, exceptionId: string, 
         policyVersion: policyRow.version,
         approvalSteps: planned.map((s) => ({ step: STEP_LABEL[s.kind], sequence: s.sequence, roles: s.eligibleRoles, namedApproverId: s.namedApproverId })),
         invalidatedSteps: invalidated.count,
+        workflowVersion: EXCEPTION_WORKFLOW_VERSION,
+      },
+    });
+    return { exceptionNumber: locked.exceptionNumber, versionId: version.id, version: versionNumber, rerouted: true };
+  });
+}
+
+async function createSteps(
+  tx: Tx,
+  ctx: RequestContext,
+  exceptionId: string,
+  versionId: string,
+  policyVersionId: string,
+  policy: ExceptionPolicy,
+  planned: ReturnType<typeof routeApprovals>,
+  now: Date,
+) {
+  const first = Math.min(...planned.map((p) => p.sequence));
+  for (const step of planned) {
+    const active = step.sequence === first;
+    await tx.exceptionApprovalStep.create({
+      data: {
+        organizationId: ctx.organizationId,
+        exceptionId,
+        exceptionVersionId: versionId,
+        policyVersionId,
+        kind: step.kind,
+        sequence: step.sequence,
+        eligibleRoles: step.eligibleRoles,
+        namedApproverId: step.namedApproverId,
+        status: active ? "PENDING" : "WAITING",
+        activatedAt: active ? now : null,
+        slaDueAt: active ? addDays(now, policy.approvalSlaDays) : null,
+        createdAt: now,
+      },
+    });
+  }
+}
+
+async function recordAppetite(tx: Tx, assessmentId: string, appetite: AppetiteEvaluation) {
+  await tx.exceptionRiskAssessment.update({
+    where: { id: assessmentId },
+    data: {
+      appetiteStatus: appetite.status,
+      appetiteStatementId: appetite.statement?.id ?? null,
+      appetiteMaxScore: appetite.statement?.appetiteMaxScore ?? null,
+      toleranceMaxScore: appetite.statement?.toleranceMaxScore ?? null,
+    },
+  });
+}
+
+/**
+ * Submits a prepared renewal as a new version, routed like the original request with the renewal
+ * escalation applied. The authorization is unchanged until the renewal is approved: it still ends
+ * on the current expiration date.
+ */
+async function submitRenewal(ctx: RequestContext, ex: ExceptionDetail, rowVersion: number, now: Date) {
+  const db = getDb();
+  const today = todayUtc(now);
+  if (ex.rowVersion !== rowVersion) throw conflict("This exception changed after you opened it. Reload and review it before submitting.");
+  if (effectiveStatus(ex, today) !== "ACTIVE") {
+    throw workflow("The authorization has ended, so it can no longer be renewed. Withdraw the renewal and request a new exception.");
+  }
+  const { row: policyRow, policy } = await activePolicy(db, ctx.organizationId);
+  const issues = submissionIssues(factsOf(ex, canOnException(ctx, "exception.assess", ex)), policy, today);
+  if (issues.length > 0) throw workflow("The renewal is not ready to submit.", issues);
+  const a = ex.assessment!;
+  const appetite = await appetiteFor(db, ctx.organizationId, ex.category.riskCategoryId, a.residualScore);
+  const content = materialContent(ex);
+  const sha = contentHash(content);
+
+  return db.$transaction(async (tx) => {
+    const locked = await lockAndLoad(tx, ctx, ex.id);
+    const renewal = openRenewal(locked);
+    if (locked.rowVersion !== rowVersion || locked.status !== "ACTIVE" || renewal?.status !== "DRAFT") {
+      throw conflict("This exception changed while the renewal was being submitted. Reload and try again.");
+    }
+    if (!canTransitionException(locked.status, "RENEWAL_PENDING")) throw workflow("This exception cannot be renewed from its current status.");
+    const versionNumber = (locked.versions[0]?.version ?? 0) + 1;
+    const version = await tx.exceptionVersion.create({
+      data: {
+        organizationId: ctx.organizationId,
+        exceptionId: locked.id,
+        version: versionNumber,
+        reason: "RENEWAL",
+        content: JSON.parse(canonicalJson(content)) as Prisma.InputJsonValue,
+        contentSha256: sha,
+        createdById: ctx.userId,
+        createdAt: now,
+      },
+    });
+    const renewalNumber = locked.renewalCount + 1;
+    const planned = routeApprovals(policy, {
+      residualRating: a.residualRating,
+      appetiteStatus: appetite.status,
+      riskOwnerId: locked.riskOwnerId!,
+      requesterId: locked.requesterId,
+      submittedById: ctx.userId,
+      renewalNumber,
+      emergency: false,
+    });
+    await createSteps(tx, ctx, locked.id, version.id, policyRow.id, policy, planned, now);
+    await recordAppetite(tx, a.id, appetite);
+    await tx.exceptionRenewal.update({ where: { id: renewal.id }, data: { status: "PENDING", submittedAt: now, versionId: version.id } });
+    await tx.exception.update({
+      where: { id: locked.id },
+      data: {
+        status: "RENEWAL_PENDING",
+        submittedAt: now,
+        submittedById: ctx.userId,
+        currentVersionId: version.id,
+        policyVersionId: policyRow.id,
+        wizardStep: 7,
+        rowVersion: { increment: 1 },
+      },
+    });
+    await recordAudit(tx, ctx, {
+      action: "exception.renewal_submitted",
+      recordType: "Exception",
+      recordId: locked.id,
+      recordLabel: locked.exceptionNumber,
+      previousValues: { status: locked.status, version: locked.versions[0]?.version ?? null },
+      newValues: {
+        status: "RENEWAL_PENDING",
+        renewalSequence: renewal.sequence,
+        renewalNumber,
+        version: versionNumber,
+        contentSha256: sha,
+        currentExpirationDate: isoDay(locked.currentExpirationDate),
+        requestedExpirationDate: isoDay(locked.requestedExpirationDate),
+        residualScore: a.residualScore,
+        residualRating: a.residualRating,
+        appetiteStatus: appetite.status,
+        policyVersion: policyRow.version,
+        approvalSteps: planned.map((p) => ({ step: STEP_LABEL[p.kind], sequence: p.sequence, roles: p.eligibleRoles, namedApproverId: p.namedApproverId })),
         workflowVersion: EXCEPTION_WORKFLOW_VERSION,
       },
     });
@@ -838,7 +1028,13 @@ function stepSubject<E extends StepContext>(ex: E, step: E["steps"][number]) {
 export function pendingStepsFor<E extends StepContext>(ctx: RequestContext, ex: E): { step: E["steps"][number]; blocker: string | null }[] {
   return ex.steps
     .filter((s) => s.exceptionVersionId === ex.currentVersionId && s.status === "PENDING")
-    .map((s) => ({ step: s, blocker: ex.status === "INFORMATION_REQUIRED" ? "Waiting for the requester to provide information." : exceptionApprovalBlocker(ctx, stepSubject(ex, s)) }));
+    .map((s) => ({ step: s, blocker: statusBlocker(ex.status, s.kind) ?? exceptionApprovalBlocker(ctx, stepSubject(ex, s)) }));
+}
+
+function statusBlocker(status: ExceptionStatus, kind: StepContext["steps"][number]["kind"]): string | null {
+  if (status === "INFORMATION_REQUIRED") return "Waiting for the requester to provide information.";
+  if (status === "SUSPENDED" && kind !== "RETROSPECTIVE_REVIEW") return "The exception is suspended. Reinstate it before deciding its renewal.";
+  return null;
 }
 
 export async function requestExceptionInformation(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
@@ -847,6 +1043,9 @@ export async function requestExceptionInformation(ctx: RequestContext, exception
   return db.$transaction(async (tx) => {
     const ex = await lockAndLoad(tx, ctx, exceptionId);
     if (!pendingStepsFor(ctx, ex).some((p) => p.blocker === null)) throw forbidden("Only an eligible approver of a pending step can request information.");
+    if (openRenewal(ex)) {
+      throw workflow("Information requests are not available for renewals. Reject the renewal with your questions; the requester can submit a new one.");
+    }
     if (!canTransitionException(ex.status, "INFORMATION_REQUIRED")) throw workflow("Information can be requested only while the exception is under review.");
     if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and try again.");
     await tx.exception.update({
@@ -895,27 +1094,40 @@ export async function withdrawException(ctx: RequestContext, exceptionId: string
 /**
  * Decides one approval step. The exception row is locked, the decision must be for the current
  * version and the caller's last-seen rowVersion, and the step is claimed with a conditional update
- * so that two concurrent decisions cannot both succeed. The last approval authorizes the exception:
- * an authorization period and a risk acceptance record are written in the same transaction.
+ * so that two concurrent decisions cannot both succeed. The last approval authorizes the exception
+ * (or the renewal): an authorization period and a risk acceptance record are written in the same
+ * transaction. Rejecting a renewal leaves the current authorization as it was; rejecting the
+ * retrospective review of an emergency exception revokes it.
  */
 export async function decideExceptionStep(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
   const input = parse(stepDecisionSchema, raw);
   const db = getDb();
   return db.$transaction(async (tx) => {
-    const ex = await lockAndLoad(tx, ctx, exceptionId);
+    let ex = await lockAndLoad(tx, ctx, exceptionId);
     const step = ex.steps.find((s) => s.id === input.stepId);
     if (!step) throw notFound("Approval step");
+    const renewal = openRenewal(ex);
+    const mode = step.kind === "RETROSPECTIVE_REVIEW" ? "retrospective" : renewal?.status === "PENDING" ? "renewal" : "initial";
     if (ex.status === "INFORMATION_REQUIRED") throw workflow("Waiting for the requester to provide the information requested.");
-    if (ex.status !== "UNDER_REVIEW" && ex.status !== "PENDING_APPROVAL") throw workflow("This exception is not awaiting a decision.");
+    if (mode === "initial" && ex.status !== "UNDER_REVIEW" && ex.status !== "PENDING_APPROVAL") throw workflow("This exception is not awaiting a decision.");
+    if (mode === "renewal" && ex.status === "SUSPENDED") throw workflow("Reinstate the exception before deciding its renewal.");
+    if (mode === "renewal" && ex.status !== "RENEWAL_PENDING" && ex.status !== "EXPIRED") throw workflow("This renewal is not awaiting a decision.");
+    if (mode === "retrospective" && TERMINAL.includes(ex.status)) throw workflow("This exception has ended; its retrospective review can no longer be decided.");
     if (input.versionId !== ex.currentVersionId || step.exceptionVersionId !== ex.currentVersionId) {
       throw conflict("A newer version of this exception has been submitted. Reload and review the current version.");
     }
     if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and review it before deciding.");
     const blocker = exceptionApprovalBlocker(ctx, stepSubject(ex, step));
     if (blocker) throw forbidden(blocker);
+    if (mode !== "initial") ex = await materialize(tx, ctx, ex, now);
 
     const version = ex.versions.find((v) => v.id === ex.currentVersionId)!;
     const shortened = input.decision === "APPROVE" && input.approvedExpirationDate ? toDate(input.approvedExpirationDate) : null;
+    if (shortened && mode === "retrospective") {
+      throw validation("A retrospective review confirms or revokes the emergency authorization; it does not change its dates.", [
+        { path: "approvedExpirationDate", message: "Leave blank for a retrospective review." },
+      ]);
+    }
     if (shortened && (!ex.requestedExpirationDate || shortened.getTime() > ex.requestedExpirationDate.getTime())) {
       throw validation("An approver can shorten the requested period, never lengthen it.", [{ path: "approvedExpirationDate", message: "Choose a date on or before the requested expiration date." }]);
     }
@@ -958,13 +1170,52 @@ export async function decideExceptionStep(ctx: RequestContext, exceptionId: stri
         contentSha256: version.contentSha256,
         conditions: input.conditions ?? null,
         approvedExpirationDate: input.approvedExpirationDate ?? null,
+        ...(mode === "renewal" && renewal ? { renewalSequence: renewal.sequence } : {}),
       },
       rationale: input.rationale,
       approvalReference: step.id,
     });
 
+    if (mode === "retrospective") {
+      if (input.decision === "REJECT") {
+        await revokeWithin(tx, ctx, ex, `Retrospective review of the emergency authorization rejected: ${input.rationale}`, now, "retrospective review");
+        return { exceptionNumber: ex.exceptionNumber, status: "REVOKED" as ExceptionStatus };
+      }
+      await tx.exception.update({ where: { id: ex.id }, data: { rowVersion: { increment: 1 } } });
+      await recordAudit(tx, ctx, {
+        action: "exception.retrospective_review_completed",
+        recordType: "Exception",
+        recordId: ex.id,
+        recordLabel: ex.exceptionNumber,
+        newValues: { version: version.version, status: ex.status, workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+        rationale: input.rationale,
+      });
+      return { exceptionNumber: ex.exceptionNumber, status: ex.status };
+    }
+
     if (input.decision === "REJECT") {
       await tx.exceptionApprovalStep.updateMany({ where: { exceptionVersionId: version.id, status: { in: ["WAITING", "PENDING"] } }, data: { status: "INVALIDATED" } });
+      if (mode === "renewal" && renewal) {
+        const status = effectiveStatus({ ...ex, status: "ACTIVE" }, todayUtc(now));
+        await tx.exceptionRenewal.update({ where: { id: renewal.id }, data: { status: "REJECTED", decidedAt: now, outcomeNote: input.rationale } });
+        await tx.exception.update({ where: { id: ex.id }, data: { status, rowVersion: { increment: 1 } } });
+        await recordAudit(tx, ctx, {
+          action: "exception.renewal_rejected",
+          recordType: "Exception",
+          recordId: ex.id,
+          recordLabel: ex.exceptionNumber,
+          previousValues: { status: ex.status },
+          newValues: {
+            status,
+            renewalSequence: renewal.sequence,
+            step: STEP_LABEL[step.kind],
+            currentExpirationDate: isoDay(ex.currentExpirationDate),
+            workflowVersion: EXCEPTION_WORKFLOW_VERSION,
+          },
+          rationale: input.rationale,
+        });
+        return { exceptionNumber: ex.exceptionNumber, status };
+      }
       await tx.exception.update({ where: { id: ex.id }, data: { status: "REJECTED", closedAt: now, rowVersion: { increment: 1 } } });
       await recordAudit(tx, ctx, {
         action: "exception.rejected",
@@ -992,7 +1243,8 @@ export async function decideExceptionStep(ctx: RequestContext, exceptionId: stri
         where: { exceptionVersionId: version.id, sequence: nextSequence, status: "WAITING" },
         data: { status: "PENDING", activatedAt: now, slaDueAt: addDays(now, policy.approvalSlaDays) },
       });
-      const status: ExceptionStatus = "PENDING_APPROVAL";
+      // A renewal keeps its status: the current authorization runs on unchanged while it is decided.
+      const status: ExceptionStatus = mode === "renewal" ? ex.status : "PENDING_APPROVAL";
       await tx.exception.update({ where: { id: ex.id }, data: { status, rowVersion: { increment: 1 } } });
       if (status !== ex.status) {
         await recordAudit(tx, ctx, {
@@ -1006,7 +1258,7 @@ export async function decideExceptionStep(ctx: RequestContext, exceptionId: stri
       }
       return { exceptionNumber: ex.exceptionNumber, status };
     }
-    return finalize(tx, ctx, ex, version, versionSteps, step.id, input, now);
+    return finalize(tx, ctx, ex, version, versionSteps, step.id, input, now, mode === "renewal" ? renewal : null);
   });
 }
 
@@ -1019,6 +1271,7 @@ async function finalize(
   decidedStepId: string,
   input: { rationale: string; conditions?: string; approvedExpirationDate?: string },
   now: Date,
+  renewal: Renewal | null,
 ) {
   const a = ex.assessment!;
   const policyVersionId = versionSteps[0]?.policyVersionId;
@@ -1031,18 +1284,27 @@ async function finalize(
     include: { step: true, decidedBy: { select: { id: true, name: true, roles: { select: { role: true } } } } },
   });
 
-  // No backdating: the authorization starts on the requested date or on the day of approval, whichever is later.
+  // No backdating: the authorization starts on the requested date or on the day of approval,
+  // whichever is later. A renewal starts the day after the previous expiry, or on approval after a lapse.
   const requestedEffective = ex.requestedEffectiveDate!;
-  const effective = requestedEffective.getTime() > today.getTime() ? requestedEffective : today;
-  const maxDays = maxDurationDays(policy, a.residualRating, ex.category.maxDurationDays);
+  const effective = renewal
+    ? renewalPeriodStart(renewal.previousExpirationDate, today)
+    : requestedEffective.getTime() > today.getTime()
+      ? requestedEffective
+      : today;
+  const maxDays = durationLimitDays(policy, a.residualRating, ex.category.maxDurationDays, ex.emergency);
   if (maxDays == null) throw workflow("The exception has no current residual rating, so its maximum duration cannot be determined.");
   const candidates = [ex.requestedExpirationDate!, latestExpiry(effective, maxDays), ...decisions.flatMap((d) => (d.approvedExpirationDate ? [d.approvedExpirationDate] : []))];
   const expiry = new Date(Math.min(...candidates.map((d) => d.getTime())));
   if (expiry.getTime() < effective.getTime()) {
-    throw workflow("The requested period has already ended. Request information so the requester can propose new dates.");
+    throw workflow(
+      renewal
+        ? "The requested renewal period has already ended. Reject the renewal so the requester can submit new dates."
+        : "The requested period has already ended. Request information so the requester can propose new dates.",
+    );
   }
-  const status: ExceptionStatus = effective.getTime() <= today.getTime() ? "ACTIVE" : "APPROVED";
-  const nextReview = new Date(Math.min(addDays(today, ex.category.reviewFrequencyDays).getTime(), expiry.getTime()));
+  const status: ExceptionStatus = renewal || effective.getTime() <= today.getTime() ? "ACTIVE" : "APPROVED";
+  const nextReview = nextReviewDue(today, ex.category.reviewFrequencyDays, expiry);
 
   await tx.exception.update({
     where: { id: ex.id },
@@ -1050,7 +1312,8 @@ async function finalize(
       status,
       approvedVersionId: version.id,
       approvedAt: now,
-      approvedEffectiveDate: effective,
+      // A renewal keeps the first authorization's start; the new period is recorded below.
+      ...(renewal ? { renewalCount: { increment: 1 } } : { approvedEffectiveDate: effective }),
       originalExpirationDate: ex.originalExpirationDate ?? expiry,
       currentExpirationDate: expiry,
       firstAuthorizedAt: ex.firstAuthorizedAt ?? now,
@@ -1058,16 +1321,21 @@ async function finalize(
       rowVersion: { increment: 1 },
     },
   });
-  await tx.exceptionAuthorizationPeriod.create({
+  const period = await tx.exceptionAuthorizationPeriod.create({
     data: { organizationId: ctx.organizationId, exceptionId: ex.id, exceptionVersionId: version.id, effectiveFrom: effective, expiresOn: expiry, grantedAt: now },
   });
-  const acceptance = decisions.find((d) => d.step.kind === "RISK_ACCEPTANCE");
-  if (!acceptance) throw workflow("The exception has no business risk acceptance decision.");
+  const acceptance = decisions.find((d) => d.step.kind === (ex.emergency ? "EMERGENCY_APPROVAL" : "RISK_ACCEPTANCE"));
+  if (!acceptance) throw workflow(ex.emergency ? "The exception has no emergency approval decision." : "The exception has no business risk acceptance decision.");
   const authority = decisions
     .sort((x, y) => x.step.sequence - y.step.sequence || x.step.kind.localeCompare(y.step.kind))
     .map((d) => `${STEP_LABEL[d.step.kind]}: ${d.decidedBy.name} (${d.decidedBy.roles.map((r) => r.role).join(", ")})`)
     .join("; ");
   const conditions = decisions.flatMap((d) => (d.conditions ? [`${STEP_LABEL[d.step.kind]}: ${d.conditions}`] : [])).join("\n");
+  const basis = ex.emergency
+    ? " Emergency authorization; a retrospective review is required."
+    : renewal
+      ? ` Renewal ${ex.renewalCount + 1}; first authorized ${isoDay(ex.firstAuthorizedAt) || isoDay(now)}, original expiry ${isoDay(ex.originalExpirationDate)}.`
+      : "";
   const record = await tx.riskAcceptanceRecord.create({
     data: {
       organizationId: ctx.organizationId,
@@ -1082,31 +1350,62 @@ async function finalize(
       appetiteStatus: a.appetiteStatus,
       rationale: acceptance.decidedById === ctx.userId && acceptance.stepId === decidedStepId ? input.rationale : acceptance.rationale,
       conditions: conditions || null,
-      terms: `Authorized deviation from ${ex.policyReference ?? "the referenced policy"} from ${isoDay(effective)} to ${isoDay(expiry)} under exception policy v${policyRow.version}. Accepting the risk does not change its appetite status.`,
+      terms: `Authorized deviation from ${ex.policyReference ?? "the referenced policy"} from ${isoDay(effective)} to ${isoDay(expiry)} under exception policy v${policyRow.version}.${basis} Accepting the risk does not change its appetite status.`,
       acceptedAt: now,
       validFrom: effective,
       validTo: expiry,
     },
   });
-  await recordAudit(tx, ctx, {
-    action: "exception.approved",
-    recordType: "Exception",
-    recordId: ex.id,
-    recordLabel: ex.exceptionNumber,
-    previousValues: { status: ex.status },
-    newValues: {
-      status,
-      version: version.version,
-      contentSha256: version.contentSha256,
-      approvedEffectiveDate: isoDay(effective),
-      expirationDate: isoDay(expiry),
-      requestedEffectiveDate: isoDay(ex.requestedEffectiveDate),
-      requestedExpirationDate: isoDay(ex.requestedExpirationDate),
-      maxDurationDays: maxDays,
-      policyVersion: policyRow.version,
-      workflowVersion: EXCEPTION_WORKFLOW_VERSION,
-    },
-  });
+  if (renewal) {
+    await tx.exceptionRenewal.update({ where: { id: renewal.id }, data: { status: "APPROVED", decidedAt: now, periodId: period.id, outcomeNote: input.rationale } });
+  }
+  if (ex.emergency) {
+    const review = retrospectiveStep(policy);
+    await createSteps(tx, ctx, ex.id, version.id, policyRow.id, policy, [review], now);
+  }
+  const common = {
+    status,
+    version: version.version,
+    contentSha256: version.contentSha256,
+    expirationDate: isoDay(expiry),
+    requestedExpirationDate: isoDay(ex.requestedExpirationDate),
+    maxDurationDays: maxDays,
+    policyVersion: policyRow.version,
+    workflowVersion: EXCEPTION_WORKFLOW_VERSION,
+  };
+  if (renewal) {
+    await recordAudit(tx, ctx, {
+      action: "exception.renewed",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      previousValues: { status: ex.status, currentExpirationDate: isoDay(ex.currentExpirationDate), renewalCount: ex.renewalCount },
+      newValues: {
+        ...common,
+        renewalSequence: renewal.sequence,
+        renewalCount: ex.renewalCount + 1,
+        periodStart: isoDay(effective),
+        previousExpirationDate: isoDay(renewal.previousExpirationDate),
+        gapDays: renewalGapDays(renewal.previousExpirationDate, effective),
+        originalExpirationDate: isoDay(ex.originalExpirationDate),
+        cumulativeAgeDays: ex.firstAuthorizedAt ? daysBetween(todayUtc(ex.firstAuthorizedAt), expiry) : null,
+      },
+    });
+  } else {
+    await recordAudit(tx, ctx, {
+      action: "exception.approved",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      previousValues: { status: ex.status },
+      newValues: {
+        ...common,
+        approvedEffectiveDate: isoDay(effective),
+        requestedEffectiveDate: isoDay(ex.requestedEffectiveDate),
+        ...(ex.emergency ? { emergency: true, retrospectiveReviewRoles: retrospectiveStep(policy).eligibleRoles } : {}),
+      },
+    });
+  }
   await recordAudit(tx, ctx, {
     action: "exception.risk_accepted",
     recordType: "Exception",
@@ -1122,7 +1421,382 @@ async function finalize(
       validTo: isoDay(expiry),
     },
   });
+  await flagReassessment(tx, ctx, ex, now);
   return { exceptionNumber: ex.exceptionNumber, status };
+}
+
+/**
+ * Flags each linked risk whose approved residual is below the exception's current residual (or
+ * that has no approved assessment). Changes only the link; the risk's scores are never written.
+ */
+async function flagReassessment(tx: Tx, ctx: RequestContext, ex: Pick<ExceptionDetail, "id" | "exceptionNumber" | "assessment" | "riskLinks">, now: Date) {
+  const residual = { score: ex.assessment?.residualScore ?? null, rating: ex.assessment?.residualRating ?? null };
+  for (const link of ex.riskLinks) {
+    if (link.reassessmentRequired) continue;
+    const reason = reassessmentReason(residual, link.risk);
+    if (!reason) continue;
+    await tx.exceptionRiskLink.update({ where: { id: link.id }, data: { reassessmentRequired: true, reassessmentReason: reason, reassessmentFlaggedAt: now } });
+    for (const [recordType, recordId, recordLabel] of [
+      ["Exception", ex.id, ex.exceptionNumber],
+      ["Risk", link.risk.id, link.risk.riskNumber],
+    ] as const) {
+      await recordAudit(tx, ctx, {
+        action: recordType === "Risk" ? "risk.reassessment_flagged" : "exception.reassessment_flagged",
+        recordType,
+        recordId,
+        recordLabel,
+        newValues: { exceptionNumber: ex.exceptionNumber, riskNumber: link.risk.riskNumber, reassessmentRequired: true },
+        rationale: reason,
+      });
+    }
+  }
+}
+
+// ───────────────────────────── Renewal ─────────────────────────────
+
+/**
+ * Starts preparing a renewal of an active exception. Nothing about the authorization changes: the
+ * working copy becomes editable, the renewal period is set to start the day after the current
+ * expiry, and the requester proposes a new expiry in the wizard.
+ */
+export async function startExceptionRenewal(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(renewalStartSchema, raw);
+  return getDb().$transaction(async (tx) => {
+    let ex = await lockAndLoad(tx, ctx, exceptionId);
+    requireOnException(ctx, "exception.edit", ex);
+    if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and try again.");
+    ex = await materialize(tx, ctx, ex, now);
+    if (ex.emergency) throw workflow("Emergency exceptions cannot be renewed. Request a new exception through the normal process.");
+    if (openRenewal(ex)) throw workflow("A renewal of this exception is already open.");
+    if (!RENEWABLE.includes(ex.status)) throw workflow("Only an active exception can be renewed. An expired exception needs a new request.");
+    const sequence = Math.max(0, ...ex.renewals.map((r) => r.sequence)) + 1;
+    const previous = ex.currentExpirationDate!;
+    await tx.exceptionRenewal.create({
+      data: {
+        organizationId: ctx.organizationId,
+        exceptionId: ex.id,
+        sequence,
+        justification: input.justification,
+        progressSummary: input.progressSummary,
+        previousExpirationDate: previous,
+        requestedById: ctx.userId,
+        requestedAt: now,
+      },
+    });
+    await tx.exception.update({
+      where: { id: ex.id },
+      data: { requestedEffectiveDate: addDays(previous, 1), requestedExpirationDate: null, rowVersion: { increment: 1 } },
+    });
+    await recordAudit(tx, ctx, {
+      action: "exception.renewal_started",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      newValues: {
+        renewalSequence: sequence,
+        renewalNumber: ex.renewalCount + 1,
+        currentExpirationDate: isoDay(previous),
+        renewalPeriodStart: isoDay(addDays(previous, 1)),
+        justification: input.justification,
+        progressSummary: input.progressSummary,
+      },
+    });
+    return { exceptionNumber: ex.exceptionNumber, sequence };
+  });
+}
+
+/** Withdraws the open renewal. A pending renewal's steps are invalidated; the authorization is unchanged. */
+export async function withdrawExceptionRenewal(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(lifecycleReasonSchema, raw);
+  return getDb().$transaction(async (tx) => {
+    let ex = await lockAndLoad(tx, ctx, exceptionId);
+    const renewal = openRenewal(ex);
+    const party = [ex.requesterId, ex.exceptionOwnerId, renewal?.requestedById].includes(ctx.userId);
+    if (!party && !canOnException(ctx, "exception.suspend", ex)) throw forbidden("Only the requester, the exception owner or the cyber risk team can withdraw a renewal.");
+    if (!renewal) throw workflow("This exception has no open renewal.");
+    if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and try again.");
+    ex = await materialize(tx, ctx, ex, now);
+    const invalidated = renewal.versionId
+      ? await tx.exceptionApprovalStep.updateMany({ where: { exceptionVersionId: renewal.versionId, status: { in: ["WAITING", "PENDING"] } }, data: { status: "INVALIDATED" } })
+      : { count: 0 };
+    await tx.exceptionRenewal.update({ where: { id: renewal.id }, data: { status: "WITHDRAWN", decidedAt: now, outcomeNote: input.reason } });
+    const status = ex.status === "RENEWAL_PENDING" ? "ACTIVE" : ex.status;
+    await tx.exception.update({ where: { id: ex.id }, data: { status, rowVersion: { increment: 1 } } });
+    await recordAudit(tx, ctx, {
+      action: "exception.renewal_withdrawn",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      previousValues: { status: ex.status, renewalStatus: renewal.status },
+      newValues: { status, renewalSequence: renewal.sequence, invalidatedSteps: invalidated.count, workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+      rationale: input.reason,
+    });
+    return { exceptionNumber: ex.exceptionNumber };
+  });
+}
+
+// ───────────────────────────── Suspension and revocation ─────────────────────────────
+
+export async function suspendException(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(lifecycleReasonSchema, raw);
+  return getDb().$transaction(async (tx) => {
+    let ex = await lockAndLoad(tx, ctx, exceptionId);
+    requireOnException(ctx, "exception.suspend", ex);
+    if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and try again.");
+    ex = await materialize(tx, ctx, ex, now);
+    if (!SUSPENDABLE.includes(ex.status)) throw workflow("Only an active exception, or one with a renewal pending, can be suspended.");
+    await tx.exception.update({
+      where: { id: ex.id },
+      data: { status: "SUSPENDED", suspendedAt: now, suspendedById: ctx.userId, suspensionReason: input.reason, rowVersion: { increment: 1 } },
+    });
+    await recordAudit(tx, ctx, {
+      action: "exception.suspended",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      previousValues: { status: ex.status },
+      newValues: { status: "SUSPENDED", valid: false, currentExpirationDate: isoDay(ex.currentExpirationDate), workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+      rationale: input.reason,
+    });
+    return { exceptionNumber: ex.exceptionNumber };
+  });
+}
+
+/** Ends a suspension. The authorization resumes until its unchanged expiration date; a suspension never extends it. */
+export async function reinstateException(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(lifecycleReasonSchema, raw);
+  return getDb().$transaction(async (tx) => {
+    let ex = await lockAndLoad(tx, ctx, exceptionId);
+    requireOnException(ctx, "exception.suspend", ex);
+    if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and try again.");
+    ex = await materialize(tx, ctx, ex, now);
+    if (ex.status === "EXPIRED") throw workflow("The authorization expired while suspended, so it cannot be reinstated.");
+    if (ex.status !== "SUSPENDED") throw workflow("Only a suspended exception can be reinstated.");
+    const status: ExceptionStatus = openRenewal(ex)?.status === "PENDING" ? "RENEWAL_PENDING" : "ACTIVE";
+    await tx.exception.update({
+      where: { id: ex.id },
+      data: { status, suspendedAt: null, suspendedById: null, suspensionReason: null, rowVersion: { increment: 1 } },
+    });
+    await recordAudit(tx, ctx, {
+      action: "exception.reinstated",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      previousValues: { status: ex.status, suspendedAt: ex.suspendedAt?.toISOString() ?? null, suspensionReason: ex.suspensionReason },
+      newValues: { status, currentExpirationDate: isoDay(ex.currentExpirationDate), workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+      rationale: input.reason,
+    });
+    return { exceptionNumber: ex.exceptionNumber, status };
+  });
+}
+
+export async function revokeException(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(lifecycleReasonSchema, raw);
+  return getDb().$transaction(async (tx) => {
+    let ex = await lockAndLoad(tx, ctx, exceptionId);
+    requireOnException(ctx, "exception.revoke", ex);
+    if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and try again.");
+    ex = await materialize(tx, ctx, ex, now);
+    if (!REVOCABLE.includes(ex.status)) throw workflow("Only an authorized, suspended or expired exception can be revoked.");
+    await revokeWithin(tx, ctx, ex, input.reason, now, "revocation");
+    return { exceptionNumber: ex.exceptionNumber };
+  });
+}
+
+/**
+ * Revokes inside the caller's transaction: the authorization ends today, every period still
+ * running or yet to start is terminated, open steps are invalidated and an open renewal is cancelled.
+ */
+async function revokeWithin(tx: Tx, ctx: RequestContext, ex: ExceptionDetail, reason: string, now: Date, basis: string) {
+  if (!canTransitionException(ex.status, "REVOKED")) throw workflow("This exception cannot be revoked from its current status.");
+  const terminated = await terminatePeriods(tx, ctx, ex, "REVOKED", reason, now);
+  const invalidated = await tx.exceptionApprovalStep.updateMany({ where: { exceptionId: ex.id, status: { in: ["WAITING", "PENDING"] } }, data: { status: "INVALIDATED" } });
+  const renewal = openRenewal(ex);
+  if (renewal) await tx.exceptionRenewal.update({ where: { id: renewal.id }, data: { status: "CANCELLED", decidedAt: now, outcomeNote: reason } });
+  await tx.exception.update({
+    where: { id: ex.id },
+    data: { status: "REVOKED", revokedAt: now, revokedById: ctx.userId, revocationReason: reason, closedAt: now, rowVersion: { increment: 1 } },
+  });
+  await recordAudit(tx, ctx, {
+    action: "exception.revoked",
+    recordType: "Exception",
+    recordId: ex.id,
+    recordLabel: ex.exceptionNumber,
+    previousValues: { status: ex.status, currentExpirationDate: isoDay(ex.currentExpirationDate) },
+    newValues: {
+      status: "REVOKED",
+      basis,
+      terminatedPeriods: terminated,
+      invalidatedSteps: invalidated.count,
+      cancelledRenewal: renewal?.sequence ?? null,
+      workflowVersion: EXCEPTION_WORKFLOW_VERSION,
+    },
+    rationale: reason,
+  });
+}
+
+/** Records the early end of every period not already over or terminated. Periods themselves are append-only. */
+async function terminatePeriods(tx: Tx, ctx: RequestContext, ex: ExceptionDetail, reason: "REVOKED" | "CLOSED", note: string, now: Date) {
+  const today = todayUtc(now);
+  const running = ex.periods.filter((p) => !p.termination && p.expiresOn.getTime() >= today.getTime());
+  for (const p of running) {
+    await tx.exceptionPeriodTermination.create({
+      data: { organizationId: ctx.organizationId, exceptionId: ex.id, periodId: p.id, reason, terminatedOn: today, terminatedAt: now, terminatedById: ctx.userId, note },
+    });
+  }
+  return running.map((p) => ({ periodId: p.id, effectiveFrom: isoDay(p.effectiveFrom), expiresOn: isoDay(p.expiresOn), terminatedOn: isoDay(today) }));
+}
+
+// ───────────────────────────── Closure ─────────────────────────────
+
+/** The owner (or the cyber risk team) reports the deviation remediated, with evidence. Closure itself needs independent validation. */
+export async function requestExceptionClosure(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(closureRequestSchema, raw);
+  return getDb().$transaction(async (tx) => {
+    let ex = await lockAndLoad(tx, ctx, exceptionId);
+    requireOnException(ctx, "exception.edit", ex);
+    if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and try again.");
+    ex = await materialize(tx, ctx, ex, now);
+    if (openRenewal(ex)) throw workflow("Withdraw the open renewal before requesting closure.");
+    if (!CLOSURE_REQUESTABLE.includes(ex.status)) throw workflow("Closure can be requested for an active, suspended or expired exception.");
+    await tx.exception.update({
+      where: { id: ex.id },
+      data: {
+        status: "PENDING_CLOSURE_VALIDATION",
+        statusBeforeClosure: ex.status,
+        closureRequestedAt: now,
+        closureRequestedById: ctx.userId,
+        closureSummary: input.summary,
+        closureEvidence: input.evidence,
+        rowVersion: { increment: 1 },
+      },
+    });
+    await recordAudit(tx, ctx, {
+      action: "exception.closure_requested",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      previousValues: { status: ex.status },
+      newValues: { status: "PENDING_CLOSURE_VALIDATION", closureEvidence: input.evidence, workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+      rationale: input.summary,
+    });
+    return { exceptionNumber: ex.exceptionNumber };
+  });
+}
+
+/** Why the caller may not validate this closure, or null. The database enforces the same independence for closing. */
+export function closureValidationBlocker(
+  ctx: RequestContext,
+  ex: { status: ExceptionStatus; closureRequestedById: string | null; requesterId: string; exceptionOwnerId: string | null },
+): string | null {
+  if (ex.status !== "PENDING_CLOSURE_VALIDATION") return "This exception is not awaiting closure validation.";
+  if (ex.closureRequestedById === ctx.userId) return "Segregation of duties: you requested the closure.";
+  if (ex.requesterId === ctx.userId) return "Segregation of duties: you requested this exception.";
+  if (ex.exceptionOwnerId === ctx.userId) return "Segregation of duties: you own this exception.";
+  return null;
+}
+
+/**
+ * Closes the exception on independent validation, or returns the request to the status it came from.
+ * Linked risks are not changed by closure.
+ */
+export async function validateExceptionClosure(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(closureValidationSchema, raw);
+  return getDb().$transaction(async (tx) => {
+    const ex = await lockAndLoad(tx, ctx, exceptionId);
+    requireOnException(ctx, "exception.validateClosure", ex);
+    if (ex.status !== "PENDING_CLOSURE_VALIDATION") throw workflow("This exception is not awaiting closure validation.");
+    if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and try again.");
+    const blocker = closureValidationBlocker(ctx, ex);
+    if (blocker) throw forbidden(blocker);
+    if (input.decision === "RETURN") {
+      const status = statusAfterReturnedClosure(ex.statusBeforeClosure ?? "ACTIVE", ex.currentExpirationDate, todayUtc(now));
+      await tx.exception.update({
+        where: { id: ex.id },
+        data: {
+          status,
+          statusBeforeClosure: null,
+          closureRequestedAt: null,
+          closureRequestedById: null,
+          closureSummary: null,
+          closureEvidence: null,
+          rowVersion: { increment: 1 },
+        },
+      });
+      await recordAudit(tx, ctx, {
+        action: "exception.closure_returned",
+        recordType: "Exception",
+        recordId: ex.id,
+        recordLabel: ex.exceptionNumber,
+        previousValues: { status: ex.status, closureRequestedById: ex.closureRequestedById, closureSummary: ex.closureSummary, closureEvidence: ex.closureEvidence },
+        newValues: { status, workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+        rationale: input.note,
+      });
+      return { exceptionNumber: ex.exceptionNumber, status };
+    }
+    if (ex.steps.some((s) => s.kind === "RETROSPECTIVE_REVIEW" && s.status === "PENDING")) {
+      throw workflow("Complete the retrospective review of this emergency exception before closing it.");
+    }
+    const terminated = await terminatePeriods(tx, ctx, ex, "CLOSED", input.note, now);
+    await tx.exception.update({
+      where: { id: ex.id },
+      data: { status: "CLOSED", closedAt: now, closureValidatedAt: now, closureValidatedById: ctx.userId, closureValidationNote: input.note, rowVersion: { increment: 1 } },
+    });
+    await recordAudit(tx, ctx, {
+      action: "exception.closed",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      previousValues: { status: ex.status, statusBeforeClosure: ex.statusBeforeClosure },
+      newValues: { status: "CLOSED", closureRequestedById: ex.closureRequestedById, terminatedPeriods: terminated, workflowVersion: EXCEPTION_WORKFLOW_VERSION },
+      rationale: input.note,
+    });
+    return { exceptionNumber: ex.exceptionNumber, status: "CLOSED" as ExceptionStatus };
+  });
+}
+
+// ───────────────────────────── Periodic review ─────────────────────────────
+
+export async function recordExceptionReview(ctx: RequestContext, exceptionId: string, raw: unknown, now: Date = new Date()) {
+  const input = parse(reviewSchema, raw);
+  return getDb().$transaction(async (tx) => {
+    let ex = await lockAndLoad(tx, ctx, exceptionId);
+    requireOnException(ctx, "exception.review", ex);
+    if (ex.rowVersion !== input.rowVersion) throw conflict("This exception changed after you opened it. Reload and try again.");
+    ex = await materialize(tx, ctx, ex, now);
+    if (!REVIEWABLE.includes(ex.status)) throw workflow("Periodic reviews are recorded for active, suspended and renewal-pending exceptions.");
+    const today = todayUtc(now);
+    const expiry = ex.currentExpirationDate!;
+    const next = input.nextReviewDate ? toDate(input.nextReviewDate) : nextReviewDue(today, ex.category.reviewFrequencyDays, expiry);
+    if (next.getTime() <= today.getTime() || next.getTime() > expiry.getTime()) {
+      throw validation("The next review date must fall after today and on or before the expiration date.", [
+        { path: "nextReviewDate", message: `Choose a date after today and on or before ${isoDay(expiry)}.` },
+      ]);
+    }
+    const review = await tx.exceptionReview.create({
+      data: {
+        organizationId: ctx.organizationId,
+        exceptionId: ex.id,
+        reviewedById: ctx.userId,
+        reviewedAt: now,
+        outcome: input.outcome,
+        notes: input.notes,
+        dueDate: ex.nextReviewDate,
+        nextReviewDate: next,
+      },
+    });
+    await tx.exception.update({ where: { id: ex.id }, data: { nextReviewDate: next, rowVersion: { increment: 1 } } });
+    await recordAudit(tx, ctx, {
+      action: "exception.reviewed",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      previousValues: { nextReviewDate: isoDay(ex.nextReviewDate) || null },
+      newValues: { reviewId: review.id, outcome: input.outcome, nextReviewDate: isoDay(next), overdueDays: ex.nextReviewDate ? Math.max(0, daysBetween(ex.nextReviewDate, today)) : null },
+      rationale: input.notes,
+    });
+    return { exceptionNumber: ex.exceptionNumber, nextReviewDate: isoDay(next) };
+  });
 }
 
 // ───────────────────────────── Risk links ─────────────────────────────
@@ -1142,6 +1816,10 @@ export async function linkExceptionRisk(ctx: RequestContext, exceptionId: string
     });
     await tx.exception.update({ where: { id: ex.id }, data: { rowVersion: { increment: 1 } } });
     await auditLink(tx, ctx, "linked", ex, risk, input.relationship, input.rationale);
+    if (isValidAuthorization(ex, todayUtc(now))) {
+      const linked = await tx.exceptionRiskLink.findMany({ where: { exceptionId: ex.id, riskId: risk.id }, include: DETAIL_INCLUDE.riskLinks.include });
+      await flagReassessment(tx, ctx, { ...ex, riskLinks: linked }, now);
+    }
     return { exceptionNumber: ex.exceptionNumber, riskNumber: risk.riskNumber };
   });
 }
@@ -1182,6 +1860,9 @@ const LIST_SELECT = {
   businessUnit: { select: { id: true, name: true } },
   region: { select: { id: true, name: true } },
   policyReference: true,
+  emergency: true,
+  nextReviewDate: true,
+  statusBeforeClosure: true,
   assessment: { select: { inherentScore: true, inherentRating: true, residualScore: true, residualRating: true, appetiteStatus: true, assessorId: true } },
   _count: { select: { riskLinks: true } },
 } satisfies Prisma.ExceptionSelect;
@@ -1189,7 +1870,7 @@ const LIST_SELECT = {
 type ListRow = Prisma.ExceptionGetPayload<{ select: typeof LIST_SELECT }>;
 
 function withValidity<T extends ListRow>(row: T, today: Date) {
-  return { ...row, effectiveStatus: effectiveStatus(row, today), valid: isValidAuthorization(row, today) };
+  return { ...row, effectiveStatus: effectiveStatus(row, today), valid: isValidAuthorization(row, today), reviewOverdue: isReviewOverdue(row, today) };
 }
 export type ExceptionListRow = ReturnType<typeof withValidity<ListRow>>;
 
@@ -1277,9 +1958,27 @@ export async function listExceptionsForRisk(ctx: RequestContext, riskId: string,
   });
   const visible = links.filter((l) => canViewException(ctx, l.exception));
   return {
-    rows: visible.map((l) => ({ relationship: l.relationship, rationale: l.rationale, exception: withValidity(l.exception, today) })),
+    rows: visible.map((l) => ({
+      relationship: l.relationship,
+      rationale: l.rationale,
+      reassessmentRequired: l.reassessmentRequired,
+      reassessmentReason: l.reassessmentReason,
+      reassessmentFlaggedAt: l.reassessmentFlaggedAt,
+      exception: withValidity(l.exception, today),
+    })),
     hidden: links.length - visible.length,
   };
+}
+
+/**
+ * Linked exceptions that flagged this risk for reassessment, counted across every link so the
+ * risk owner learns of it even when the exception itself is restricted. Gives no exception details.
+ */
+export async function countRiskReassessmentFlags(ctx: RequestContext, riskId: string): Promise<number> {
+  const db = getDb();
+  const risk = await loadRiskAccess(db, ctx, riskId);
+  if (!canViewRisk(ctx, risk)) throw notFound("Risk");
+  return db.exceptionRiskLink.count({ where: { organizationId: ctx.organizationId, riskId, reassessmentRequired: true } });
 }
 
 const APPROVAL_QUEUE_SELECT = {
@@ -1293,6 +1992,9 @@ const APPROVAL_QUEUE_SELECT = {
   currentVersionId: true,
   requestedEffectiveDate: true,
   requestedExpirationDate: true,
+  currentExpirationDate: true,
+  emergency: true,
+  renewalCount: true,
   category: { select: { name: true } },
   requester: { select: { name: true } },
   riskOwner: { select: { name: true } },
@@ -1319,7 +2021,7 @@ export async function listMyExceptionApprovalSteps(ctx: RequestContext) {
   const db = getDb();
   const candidates = await db.exception.findMany({
     where: {
-      AND: [exceptionVisibilityWhere(ctx), { status: { in: ["UNDER_REVIEW", "PENDING_APPROVAL"] } }, { steps: { some: { status: "PENDING" } } }],
+      AND: [exceptionVisibilityWhere(ctx), { status: { notIn: [...TERMINAL, "DRAFT", "INFORMATION_REQUIRED"] } }, { steps: { some: { status: "PENDING" } } }],
     },
     select: APPROVAL_QUEUE_SELECT,
     orderBy: { submittedAt: "asc" },
@@ -1336,13 +2038,34 @@ export async function countMyExceptionApprovals(ctx: RequestContext): Promise<nu
   return (await listMyExceptionApprovalSteps(ctx)).length;
 }
 
+/** Renewal requests on exceptions the caller can see: open ones first, then the most recent decisions. */
+export async function listRenewalRequests(ctx: RequestContext, now: Date = new Date(), take = 200) {
+  requirePermission(ctx, "exception.view");
+  const today = todayUtc(now);
+  const rows = await getDb().exceptionRenewal.findMany({
+    where: { organizationId: ctx.organizationId, exception: exceptionVisibilityWhere(ctx) },
+    include: {
+      requestedBy: PERSON,
+      version: { select: { version: true } },
+      period: { select: { effectiveFrom: true, expiresOn: true } },
+      exception: { select: { ...LIST_SELECT, renewalCount: true, originalExpirationDate: true, firstAuthorizedAt: true, statusBeforeClosure: true } },
+    },
+    orderBy: [{ requestedAt: "desc" }, { id: "desc" }],
+    take,
+  });
+  const open = (s: string) => s === "DRAFT" || s === "PENDING";
+  return rows
+    .map((r) => ({ ...r, exception: withValidity(r.exception, today) }))
+    .sort((x, y) => Number(open(y.status)) - Number(open(x.status)));
+}
+
 export async function listRiskAcceptanceRecords(ctx: RequestContext, take = 200) {
   requirePermission(ctx, "exception.view");
   const db = getDb();
   return db.riskAcceptanceRecord.findMany({
     where: { organizationId: ctx.organizationId, exception: exceptionVisibilityWhere(ctx) },
     include: {
-      exception: { select: { id: true, exceptionNumber: true, title: true, status: true, approvedEffectiveDate: true, currentExpirationDate: true } },
+      exception: { select: { id: true, exceptionNumber: true, title: true, status: true, statusBeforeClosure: true, approvedEffectiveDate: true, currentExpirationDate: true } },
       acceptedBy: PERSON,
       policyVersion: { select: { version: true } },
       scoringModelVersion: { select: { version: true, scoringModel: { select: { name: true } } } },

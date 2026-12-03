@@ -223,7 +223,8 @@ export interface ExceptionStepSubject {
  */
 export function exceptionApprovalBlocker(ctx: RequestContext, step: ExceptionStepSubject): string | null {
   if (step.status !== "PENDING") return "This step is not awaiting a decision.";
-  const permission: Permission = step.kind === "SECURITY_CONCURRENCE" ? "exception.securityReview" : "exception.accept";
+  const permission: Permission =
+    step.kind === "SECURITY_CONCURRENCE" || step.kind === "RETROSPECTIVE_REVIEW" ? "exception.securityReview" : "exception.accept";
   if (!can(ctx, permission)) return "Your role does not include authority for this step.";
   if (step.namedApproverId) {
     if (step.namedApproverId !== ctx.userId) return "This step must be decided by the named accountable risk owner.";

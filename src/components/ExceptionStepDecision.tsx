@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { decideExceptionStepAction } from "@/app/(app)/actions";
 import { Alert } from "@/components/ui";
+import type { ExceptionApprovalStepKind } from "@/generated/prisma/enums";
 
 interface Props {
   exceptionId: string;
@@ -12,14 +13,21 @@ interface Props {
   step: { id: string; label: string; versionId: string; version: number; sha256: string };
   /** The latest expiration the approver may set: the requested date. Approvers can shorten, never lengthen. */
   requestedExpirationDate: string | null;
-  kind: "SECURITY_CONCURRENCE" | "RISK_ACCEPTANCE" | "TIER_APPROVAL";
+  kind: ExceptionApprovalStepKind;
 }
 
 /** Decide one approval step. The server re-checks authority, segregation of duties, the version and staleness. */
-const APPROVE_LABEL = { SECURITY_CONCURRENCE: "Concur", RISK_ACCEPTANCE: "Accept the risk", TIER_APPROVAL: "Approve" };
+const APPROVE_LABEL: Record<ExceptionApprovalStepKind, string> = {
+  SECURITY_CONCURRENCE: "Concur",
+  RISK_ACCEPTANCE: "Accept the risk",
+  TIER_APPROVAL: "Approve",
+  EMERGENCY_APPROVAL: "Approve the emergency exception",
+  RETROSPECTIVE_REVIEW: "Confirm the emergency authorization",
+};
 
 export function ExceptionStepDecision({ exceptionId, exceptionNumber, rowVersion, step, requestedExpirationDate, kind }: Props) {
-  const acceptance = kind === "RISK_ACCEPTANCE";
+  const acceptance = kind === "RISK_ACCEPTANCE" || kind === "EMERGENCY_APPROVAL";
+  const retrospective = kind === "RETROSPECTIVE_REVIEW";
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [decision, setDecision] = useState<"APPROVE" | "REJECT" | "">("");
@@ -40,7 +48,7 @@ export function ExceptionStepDecision({ exceptionId, exceptionNumber, rowVersion
         decision,
         rationale,
         conditions,
-        approvedExpirationDate: decision === "APPROVE" ? expiry : "",
+        approvedExpirationDate: decision === "APPROVE" && !retrospective ? expiry : "",
       });
       if (!result.ok) setError([result.message, ...result.issues.map((i) => i.message)].join(" "));
       else router.refresh();
@@ -64,7 +72,7 @@ export function ExceptionStepDecision({ exceptionId, exceptionNumber, rowVersion
           </label>
           <label className="flex items-center gap-2">
             <input type="radio" name={id("decision")} checked={decision === "REJECT"} onChange={() => setDecision("REJECT")} />
-            Reject
+            {retrospective ? "Reject and revoke" : "Reject"}
           </label>
         </div>
       </fieldset>
@@ -73,7 +81,10 @@ export function ExceptionStepDecision({ exceptionId, exceptionNumber, rowVersion
         <textarea id={id("rationale")} rows={3} className="input" value={rationale} onChange={(e) => setRationale(e.target.value)} />
         <p className="hint">Required, at least 10 characters. Recorded with your decision and in the audit history.</p>
       </div>
-      {decision === "APPROVE" && (
+      {retrospective && decision === "REJECT" && (
+        <Alert tone="warning">Rejecting the retrospective review revokes the exception immediately and ends its authorization today.</Alert>
+      )}
+      {decision === "APPROVE" && !retrospective && (
         <div className="grid gap-3 md:grid-cols-2">
           <div>
             <label className="label" htmlFor={id("conditions")}>Conditions</label>

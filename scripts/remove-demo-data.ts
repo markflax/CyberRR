@@ -24,6 +24,9 @@ const STEPS: [label: string, sql: string][] = [
   ["position snapshots", `DELETE FROM "PositionSnapshot" WHERE "organizationId" = ANY($1)`],
   ["exception approval decisions", `DELETE FROM "ExceptionApprovalDecision" WHERE "organizationId" = ANY($1)`],
   ["risk acceptance records", `DELETE FROM "RiskAcceptanceRecord" WHERE "organizationId" = ANY($1)`],
+  ["exception renewals", `DELETE FROM "ExceptionRenewal" WHERE "organizationId" = ANY($1)`],
+  ["exception reviews", `DELETE FROM "ExceptionReview" WHERE "organizationId" = ANY($1)`],
+  ["exception period terminations", `DELETE FROM "ExceptionPeriodTermination" WHERE "organizationId" = ANY($1)`],
   ["exception authorization periods", `DELETE FROM "ExceptionAuthorizationPeriod" WHERE "organizationId" = ANY($1)`],
   ["exception approval steps", `DELETE FROM "ExceptionApprovalStep" WHERE "organizationId" = ANY($1)`],
   // Authorized exceptions must reference their approved version, so the version links are cleared

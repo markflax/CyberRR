@@ -127,6 +127,40 @@ unchanged; the audit history shows creation, submission, concurrence, acceptance
 A read-only user sees the register but no Create, My Approvals or Audit History entry, and is
 refused the request page.
 
+**Exception lifecycle (Phase 2).** `exception-lifecycle.test.ts` (unit): the `exception-v2`
+transitions; validity while suspended, renewal-pending and awaiting closure; renewal period
+start and gap; next review date and review overdue; the returned-closure status; emergency
+duration (72 hours as the effective day plus two); renewal escalation from the third renewal;
+emergency routing and the retrospective step; non-waivable matching; the reassessment reason;
+policy version 2. `exception-rules.test.ts` gained the renewal and emergency submission rules,
+and its assertion that EXPIRED → ACTIVE is refused was replaced by EXPIRED → SUSPENDED, because a
+renewal approved after a lapse now legitimately moves EXPIRED to ACTIVE.
+`exception-authz.test.ts` gained the four new permissions and the emergency and retrospective
+blockers; `db-protections.test.ts` the new checks, indexes and append-only tables.
+`exception-lifecycle.test.ts` (integration, 14 tests against `cyber_risk_test`): policy version
+2 at bootstrap; renewal through a new version with history, periods, acceptance records and
+dates kept; the effective date fixed during a renewal; information requests refused; a renewal
+approved after a lapse starts on the approval date with the gap audited; withdrawn and rejected
+renewals leave the authorization unchanged; CISO escalation at the third renewal and the
+submitter refused as approver; another organization, a stale row version and a lapsed exception
+refused; the emergency duration limit, CISO-only approval, retrospective review by someone other
+than the approver, closure blocked while it is pending, revocation on rejection, and the
+database check and trigger; suspension and reinstatement without extension, wrong role and
+organization, and reinstatement refused after expiry; CISO-only revocation that terminates
+periods and cancels a pending renewal; closure segregation of duties in the service and the
+database; reviews (permission, date limits, overdue filter, append-only); reassessment flags at
+authorization and on linking, never writing the risk's scores, visible to a reader of the risk
+but not to another organization, and cleared when a new risk assessment is approved.
+
+**End-to-end** (`exception-lifecycle.spec.ts`): a security analyst requests an exception and it
+is approved; she records a periodic review and starts a renewal, whose effective date is fixed
+in the wizard, and submits it; the exception shows Renewal Pending and still Valid and appears
+under Renewal Requests; the CISO and the owner approve version 2 and it shows one renewal; the
+cyber risk manager (who has no Revoke action) suspends it, making it Not valid, and reinstates
+it; the owner requests closure and has no Validate action; the cyber risk manager closes it; the
+audit history shows each step. An emergency exception is approved by the CISO alone, offers no
+renewal, and is revoked when the cyber risk manager rejects its retrospective review.
+
 **End-to-end** (`risk-workflow.spec.ts`)
 
 1. A risk manager creates a risk, assigns an owner and identifies it; an assessor completes the
@@ -153,12 +187,17 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 276 passed, 0 failed, 14 files |
-| Vitest, integration | 182 passed, 0 failed, 9 files |
-| Playwright with installed Chrome | 15 passed, 0 failed |
+| Vitest, unit | 323 passed, 0 failed, 15 files |
+| Vitest, integration | 196 passed, 0 failed, 10 files |
+| Playwright with installed Chrome | 17 passed, 0 failed |
 | `next build` | succeeded |
 
-These are from the exception management Phase 1 change (2 December 2026). It added
+These are from the exception management Phase 2 change (3 December 2026). It added the unit and
+integration `exception-lifecycle.test.ts` files and `exception-lifecycle.spec.ts` (2 browser
+tests), and extended `exception-rules.test.ts`, `exception-authz.test.ts` and
+`db-protections.test.ts`.
+
+The exception management Phase 1 change (2 December 2026) added
 `exception-rules.test.ts`, `exception-authz.test.ts` and `format.test.ts` (unit),
 `exception.test.ts` (integration, 35 tests) and `exceptions.spec.ts` (2 browser tests), and
 extended the database protection tests.

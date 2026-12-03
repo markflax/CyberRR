@@ -65,7 +65,12 @@ with database access.
 | Quietly changing the scoring scale to improve ratings | assessments keep their methodology version; no recalculation; no editing screen yet |
 | Approving one's own work | segregation of duties in the service and the database |
 | Approving one's own exception, or one person giving both concurrence and acceptance | requester, submitter and assessor cannot decide; one decision per person per version; both enforced in the service and the database; a risk owner who requested the exception is replaced by the tier approver |
-| Keeping an exception alive past its expiry | validity derived from dates on every read; expired exceptions shown as expired and not valid with no job; approvers cannot extend; no renewal yet |
+| Keeping an exception alive past its expiry | validity derived from dates on every read; expired exceptions shown as expired and not valid with no job; approvers cannot extend; a renewal is a new approved version, does not extend the authorization while pending, cannot be started once expired, and starts on the approval date after a lapse (the gap is audited) |
+| Renewing indefinitely | renewal count kept and never decreasing (trigger); CISO approval required from the third renewal; original dates and cumulative age shown and audited |
+| Using an emergency exception to bypass review | CISO-only approval, 72-hour limit (service and a 7-day database ceiling), no renewal (service and database), immutable flag once authorized, mandatory retrospective review by someone other than the approver; rejection revokes |
+| Closing an exception without remediation | closure needs a summary and evidence and is validated by someone independent of the closure request, the requester and the owner (service and database); a returned closure restores the previous status |
+| Suspending to pause the clock | the expiration date never moves; an exception that expires while suspended cannot be reinstated |
+| Hiding that an exception carries more risk than its linked risk | reassessment flag with reason on the link, shown on the risk page even for restricted exceptions, cleared only by an approved assessment of the risk |
 | Backdating an exception to cover a past deviation | authorization starts no earlier than the approval date; the requested effective date cannot be in the past at submission (the demo seed alone uses an earlier clock) |
 | Understating an exception's residual risk to get a longer period or a lighter approval | the same residual rule as risks (in-place effective control with evidence, or an override rationale); planned controls never count; period and approvers follow current residual; projected and target cannot exceed current residual |
 | Using an accepted exception to hide an appetite breach | appetite status stored at submission and never changed by acceptance; a linked risk's position is never changed by an exception |
@@ -73,5 +78,4 @@ with database access.
 ## Not yet modelled
 
 Integrations, file upload, notifications, production infrastructure, backup and recovery. None
-of these exist yet. Exception renewal, suspension, revocation and closure (Phase 2) need their
-own abuse cases when built.
+of these exist yet.

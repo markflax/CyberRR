@@ -33,7 +33,7 @@ export default async function EditExceptionPage({ params }: { params: Promise<{ 
     }
     throw e;
   }
-  const { exception: ex, definition, options, view, canAssess } = workspace;
+  const { exception: ex, definition, options, view, canAssess, renewal } = workspace;
   const a = ex.assessment;
   const s = (value: string | null | undefined) => value ?? "";
   const d = (value: Date | null | undefined) => (value ? fmtDate(value) : "");
@@ -41,7 +41,7 @@ export default async function EditExceptionPage({ params }: { params: Promise<{ 
   return (
     <>
       <Breadcrumbs items={[{ label: "Exception Register", href: "/exceptions/register" }, { label: ex.exceptionNumber, href: `/exceptions/${ex.exceptionNumber}` }, { label: "Edit" }]} />
-      <PageHeader title={`Edit ${ex.exceptionNumber}`} description={`${ex.title} · ${ex.category.name} · Requested by ${ex.requester.name}`} />
+      <PageHeader title={renewal ? `Renew ${ex.exceptionNumber}` : `Edit ${ex.exceptionNumber}`} description={`${ex.title} · ${ex.category.name} · Requested by ${ex.requester.name}`} />
       <ExceptionWizard
         exceptionId={ex.id}
         exceptionNumber={ex.exceptionNumber}
@@ -143,6 +143,8 @@ export default async function EditExceptionPage({ params }: { params: Promise<{ 
           documents: ex.documents.map((doc) => ({ kind: doc.kind, title: doc.title, description: s(doc.description), reference: doc.reference, classification: doc.classification })),
         }}
         initialServer={view}
+        renewal={renewal && ex.currentExpirationDate ? { sequence: renewal.sequence, extendsFrom: fmtDate(ex.currentExpirationDate), startsOn: d(ex.requestedEffectiveDate) } : null}
+        emergency={ex.emergency ? { maxHours: options.policy.emergencyMaxHours } : null}
       />
     </>
   );

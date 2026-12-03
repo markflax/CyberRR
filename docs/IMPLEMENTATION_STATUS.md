@@ -31,12 +31,13 @@ passed on the last run recorded in [TESTING.md](TESTING.md).
 | Saved views | a person saves the register's filters and sort order under a name (up to 25, unique ignoring case), applies it with one click, and deletes it; private to its owner; creating and deleting are audited; a stored view is validated again when read and applying it runs the register query under the caller's own access |
 | My Workspace | `/workspace`, open to every role that can view the register: my risks (owner, sponsor or risk manager; open risks only; unassessed and outside-appetite counts), my assessments (in progress, awaiting approval, returned), my approvals (waiting for my decision, using the approval rule including segregation of duties; submitted by me), my treatments (owned and unfinished with overdue and due-soon marking; completed work waiting for my validation, excluding work I own or reported); each list shows 25 rows and the full count; reads only through domain services |
 | Exception management (Phase 1) | see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md): request from scratch or from a risk; seven-step guided form with saved drafts and live submission checks shared with the server; four independently assessed positions scored by the engine; compensating controls from the library; immutable versions with SHA-256; routed approval (security concurrence, then acceptance by the named risk owner with a tier approver by rating or tolerance); segregation of duties and one decision per person per version (service and database); information requests and resubmission; rejection and withdrawal; no backdating; validity and expiry derived from dates when read; authorization periods and risk acceptance records (append-only); register with filters, sort, paging and CSV export; My Exceptions, My Approvals with a navigation count, Expiring, Overdue, Risk Acceptance Records and exception audit history; Exceptions tab and Request exception action on risks; 19 default categories with 4 subcategories and policy v1 for every organization |
+| Exception management (Phase 2) | renewal as a new approved version (no automatic extension, no backdating after a lapse, history and cumulative age kept, CISO escalation from the third renewal) with a Renewal Requests list; suspension and reinstatement (expiry unchanged); revocation by the CISO with period termination; closure with independent validation (service and database); emergency path (CISO-only approval, 72-hour limit, mandatory retrospective review that revokes on rejection, no renewal); periodic reviews with review-overdue status and filters; reassessment flags on linked risks, cleared by an approved risk assessment; non-waivable requirements in the policy (empty by default); policy v2 and workflow `exception-v2` |
 | Export | CSV of the filtered risk register and exception register; authorized, audited, formula-safe |
 | API | `GET /api/v1/health`, `/risks`, `/risks/export`, `/exceptions`, `/exceptions/export` |
 | User administration | add users, change roles, deactivate and reactivate; reason required; no self-change; authority re-checked inside the transaction; audited |
 | Organization bootstrap | `npm run org:bootstrap` creates a real organization and its first administrator in one transaction |
 | Database protection check | the application refuses to serve if audit triggers, integrity constraints or audit privilege restrictions are missing |
-| Demo data | fictional enterprise, 54 risks and 26 exceptions, created through domain services; removal script |
+| Demo data | fictional enterprise, 54 risks and 26 exceptions (including renewed, renewal pending, suspended, closure pending, closed, revoked and emergency examples), created through domain services; removal script |
 
 ## Delivered, not verified
 
@@ -61,9 +62,9 @@ passed on the last run recorded in [TESTING.md](TESTING.md).
 
 ## Later phases
 
-Exception management Phases 2 to 9 (renewal, suspension, revocation, closure, emergency
-exceptions, evidence files, remediation plans, scoping, overview dashboard, notifications,
-administration, integrations): see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).
+Exception management Phases 3 to 9 (evidence files, remediation plans, scoping, overview
+dashboard, notifications, administration, integrations): see
+[EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).
 
 Not started: control testing, evidence repository, framework mapping in the product, POA&M, configurable workflow, notifications, indicators, integrations, incident materiality,
 quantification, board reporting.
@@ -90,10 +91,17 @@ date set to the original). The protections check passes there as the runtime rol
 tests run against this database and leave their risks in it.
 
 The exception migrations (`20261202220000_exception_enums`, `20261202230000_exception_core`)
-are applied to the development database, which therefore has the backfilled default categories
-and exception policy v1, but no demo exceptions. Adding them means removing and re-seeding the
-demo organization, which needs the owner's approval. The test database has the full demo seed
-(54 risks, 26 exceptions).
+are applied to the development database. With the owner's approval, after Phase 1 was merged the
+demo organization was removed and re-seeded on 2 December 2026: 54 risks, 26 exceptions, 19
+risk acceptance records and 793 audit events.
+
+The Phase 2 migrations (`20261203000000_exception_lifecycle_enums`,
+`20261203010000_exception_lifecycle`) are not applied to the development database while Phase 2
+is unmerged. They are additive; after merging, run `npm run db:deploy` before starting the
+application, because the protections check refuses requests until the new constraints and
+privileges are present. The development demo organization then has policy version 2 but none of
+the Phase 2 demo states; adding them means removing and re-seeding it, which needs the owner's
+approval. The test database has the full Phase 2 demo seed.
 
 ## Repository
 

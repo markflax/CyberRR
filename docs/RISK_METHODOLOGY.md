@@ -196,7 +196,8 @@ risk. The version is stored with the exception's assessment. See
   linked risk category, or the enterprise statement, and stored at submission. Approval and
   acceptance do not change it.
 
-**Maximum authorization by current residual rating** (project defaults in exception policy v1,
+**Maximum authorization by current residual rating** (project defaults in exception policies v1
+and v2,
 not requirements of NIST or any framework; a category may set a shorter limit):
 
 | Current residual | Maximum period |
@@ -206,8 +207,12 @@ not requirements of NIST or any framework; a category may set a shorter limit):
 | High | 90 days |
 | Critical | 30 days |
 
-Emergency exceptions (at most 72 hours) are recorded in the policy but not available until
-Phase 2.
+An emergency exception (policy v2) is approved by the CISO alone for at most 72 hours, counted
+as the effective day plus two days, and is then reviewed retrospectively by a Cyber Risk Manager
+or the CISO who did not approve it; a rejected review revokes it. A renewal is assessed and
+scored like a new submission, under the same maximum periods, and needs the CISO from the third
+renewal. Neither changes any linked risk's scores; where an exception's current residual is
+higher than a linked risk's, or outside appetite, the risk is flagged for reassessment.
 
 **Approval** (exception policy v1): security concurrence by a Cyber Risk Manager or the CISO,
 then acceptance by the named accountable risk owner, with in parallel a Risk Approver or the

@@ -22,7 +22,12 @@ export const STATUS_ORDER = [
   "PENDING_APPROVAL",
   "APPROVED",
   "ACTIVE",
+  "RENEWAL_PENDING",
+  "SUSPENDED",
+  "PENDING_CLOSURE_VALIDATION",
   "EXPIRED",
+  "REVOKED",
+  "CLOSED",
   "REJECTED",
   "WITHDRAWN",
 ] as const;
@@ -46,6 +51,8 @@ const CHIP_LABELS: Record<string, (v: string) => string> = {
   regionId: () => "Region",
   expiringWithinDays: (v) => `Expiring within ${v} days`,
   mine: () => "Mine",
+  overdue: () => "Expired or review overdue",
+  reassessment: () => "Linked risk needs reassessment",
 };
 
 /**
@@ -153,6 +160,8 @@ export async function ExceptionRegister({
         <FilterSelect name="categoryId" labelText="Category" value={params.categoryId} options={options.categories.map((c) => [c.id, c.name])} />
         <FilterSelect name="ownerId" labelText="Owner or requester" value={params.ownerId} options={options.people.map((p) => [p.id, p.name])} />
         <FilterSelect name="businessUnitId" labelText="Business unit" value={params.businessUnitId} options={options.businessUnits.map((b) => [b.id, b.name])} />
+        <FilterSelect name="emergency" labelText="Emergency" value={params.emergency} options={[["true", "Emergency only"]]} />
+        <FilterSelect name="reviewOverdue" labelText="Periodic review" value={params.reviewOverdue} options={[["true", "Review overdue"]]} />
         {["sort", "dir", ...Object.keys(CHIP_LABELS)].map((k) => (params[k] ? <input key={k} type="hidden" name={k} value={params[k]} /> : null))}
         <div className="col-span-2 flex flex-wrap items-end gap-2 md:col-span-4 xl:col-span-8">
           <button type="submit" className="btn btn-primary">
@@ -236,6 +245,7 @@ export async function ExceptionRegister({
                             {r.title}
                           </Link>
                           {r.classification === "RESTRICTED" && <span className="ml-1 text-[10px] font-semibold uppercase text-critical">Restricted</span>}
+                          {r.emergency && <span className="ml-1 text-[10px] font-semibold uppercase text-high">Emergency</span>}
                         </td>
                         <td className="td">{r.category.name}</td>
                         <td className="td whitespace-nowrap">{r.exceptionOwner?.name ?? <span className="font-medium text-moderate">No owner</span>}</td>
@@ -255,6 +265,7 @@ export async function ExceptionRegister({
                           {r.currentExpirationDate ? fmtDate(r.currentExpirationDate) : TERMINAL.includes(r.status) ? "—" : fmtDate(r.requestedExpirationDate)}
                           {!r.currentExpirationDate && r.requestedExpirationDate && !TERMINAL.includes(r.status) && <span className="ml-1 text-xs text-muted">(requested)</span>}
                           {remaining != null && <span className="ml-1 text-xs text-muted">({remaining} d)</span>}
+                          {r.reviewOverdue && <div className="text-xs font-medium text-high">Review overdue</div>}
                         </td>
                         <td className="td text-right tabular-nums">{r._count.riskLinks}</td>
                       </tr>

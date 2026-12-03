@@ -27,6 +27,7 @@ export interface ExceptionFacts {
   impactIfDenied: string | null;
 
   policyReference: string | null;
+  clauseReference: string | null;
   requirement: string | null;
   expectedState: string | null;
   actualState: string | null;
@@ -79,6 +80,10 @@ export interface ExceptionFacts {
   requestedExpirationDate: Date | null;
 
   documentKinds: ExceptionDocumentKind[];
+
+  emergency: boolean;
+  /** Set while a renewal is being prepared: the authorization end it would extend. */
+  renewalOf: { previousExpirationDate: Date } | null;
 }
 
 const POSITIVE: EffectivenessState[] = ["EFFECTIVE", "PARTIALLY_EFFECTIVE"];
@@ -106,6 +111,37 @@ export function latestExpiry(effective: Date, maxDays: number): Date {
   return addDays(effective, maxDays);
 }
 
+/**
+ * Longest emergency authorization in days after the effective day. Days are whole and inclusive,
+ * so 72 hours is the effective day and two more: 2. Never less than 0 (the effective day alone).
+ */
+export function emergencyMaxDays(policy: ExceptionPolicy): number {
+  return Math.max(0, Math.ceil(policy.emergencyMaxHours / 24) - 1);
+}
+
+/**
+ * Longest authorization for this request: the rating's limit shortened by the category, or for an
+ * emergency exception the emergency limit (shortened further by those when they are shorter).
+ */
+export function durationLimitDays(policy: ExceptionPolicy, rating: RiskRating | null, categoryMax: number | null, emergency: boolean): number | null {
+  const normal = maxDurationDays(policy, rating, categoryMax);
+  if (!emergency) return normal;
+  const limits = [emergencyMaxDays(policy), normal, categoryMax].filter((n): n is number => n != null);
+  return Math.min(...limits);
+}
+
+const normalizeReference = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** The policy's non-waivable requirement this exception deviates from, matched on the policy or clause reference. */
+export function nonWaivableMatch(
+  policy: ExceptionPolicy,
+  f: Pick<ExceptionFacts, "policyReference" | "clauseReference">,
+): { reference: string; title: string } | null {
+  const refs = [f.policyReference, f.clauseReference].filter((r): r is string => !!r && r.trim().length > 0).map(normalizeReference);
+  if (refs.length === 0) return null;
+  return (policy.nonWaivableRequirements ?? []).find((n) => refs.includes(normalizeReference(n.reference))) ?? null;
+}
+
 export function submissionIssues(f: ExceptionFacts, policy: ExceptionPolicy, today: Date): FieldIssue[] {
   const issues: FieldIssue[] = [];
   const add = (step: number, message: string) => issues.push({ path: `step${step}`, message });
@@ -123,6 +159,13 @@ export function submissionIssues(f: ExceptionFacts, policy: ExceptionPolicy, tod
   if (!filled(f.expectedState)) add(2, "Describe the expected compliant state.");
   if (!filled(f.actualState)) add(2, "Describe the actual noncompliant state.");
   if (!filled(f.deviationReason)) add(2, "Explain the reason for the deviation.");
+  const nonWaivable = nonWaivableMatch(policy, f);
+  if (nonWaivable) {
+    add(
+      2,
+      `${nonWaivable.reference} (${nonWaivable.title}) is a non-waivable requirement under the exception policy: no exception can be approved against it, including an emergency exception.`,
+    );
+  }
   if (!f.exceptionOwnerId) add(2, "Name the exception owner.");
   if (!f.riskOwnerId) add(2, "Name the accountable risk owner, who accepts the risk on behalf of the business.");
   else if (!f.riskOwnerCanAccept) {
@@ -183,17 +226,26 @@ export function submissionIssues(f: ExceptionFacts, policy: ExceptionPolicy, tod
 
   // 5. Remediation, exit strategy and requested period
   if (!filled(f.exitStrategy, 20)) add(5, "Describe the exit strategy that will end the exception (at least 20 characters).");
+  if (f.emergency && f.renewalOf) add(5, "Emergency exceptions cannot be renewed. Request a new exception through the normal process.");
   if (!f.requestedEffectiveDate) add(5, "Set the requested effective date.");
   else if (f.requestedEffectiveDate.getTime() < today.getTime()) add(5, "The requested effective date cannot be in the past.");
   if (!f.requestedExpirationDate) add(5, "Set the requested expiration date.");
+  if (f.renewalOf && f.requestedExpirationDate && f.requestedExpirationDate.getTime() <= f.renewalOf.previousExpirationDate.getTime()) {
+    add(5, "A renewal must request an expiration date after the current one.");
+  }
   if (f.requestedEffectiveDate && f.requestedExpirationDate) {
     if (f.requestedExpirationDate.getTime() < f.requestedEffectiveDate.getTime()) {
       add(5, "The requested expiration date must be on or after the effective date.");
     } else {
-      const max = maxDurationDays(policy, f.residualRating, f.categoryMaxDurationDays);
+      const max = durationLimitDays(policy, f.residualRating, f.categoryMaxDurationDays, f.emergency);
       const requested = daysBetween(f.requestedEffectiveDate, f.requestedExpirationDate);
       if (max != null && requested > max) {
-        add(5, `The requested period is ${requested} days; the maximum for this exception is ${max} days.`);
+        add(
+          5,
+          f.emergency
+            ? `The requested period runs ${requested} days past the effective day; an emergency exception may run at most ${max} (${policy.emergencyMaxHours} hours in total).`
+            : `The requested period is ${requested} days; the maximum for this exception is ${max} days.`,
+        );
       }
     }
   }
@@ -227,4 +279,25 @@ export function canonicalJson(value: unknown): string {
   }
   if (typeof value === "bigint") return JSON.stringify(value.toString());
   return JSON.stringify(value);
+}
+
+const ratingLabel = (r: RiskRating | null) => (r ? r.charAt(0) + r.slice(1).toLowerCase() : "unrated");
+
+/**
+ * Why a linked risk needs reassessment once the exception is authorized, or null when it does not:
+ * the exception's current residual is above the risk's approved residual, or the risk has no
+ * approved assessment to compare with (unassessed is not low). Never changes the risk's scores.
+ */
+export function reassessmentReason(
+  exceptionResidual: { score: number | null; rating: RiskRating | null },
+  risk: { riskNumber: string; residualScore: number | null; residualRating: RiskRating | null },
+): string | null {
+  const { score, rating } = exceptionResidual;
+  if (score == null) return null;
+  const authorized = `The exception is authorized with a current residual of ${score} (${ratingLabel(rating)})`;
+  if (risk.residualScore == null) return `${authorized}; ${risk.riskNumber} has no approved assessment to compare it with.`;
+  if (score > risk.residualScore) {
+    return `${authorized}, above the approved residual of ${risk.riskNumber} (${risk.residualScore}, ${ratingLabel(risk.residualRating)}).`;
+  }
+  return null;
 }

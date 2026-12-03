@@ -69,4 +69,12 @@ describe("database protection check", () => {
       expect.arrayContaining(["ExceptionVersion", "ExceptionApprovalDecision", "RiskAcceptanceRecord", "ExceptionAuthorizationPeriod"]),
     );
   });
+
+  it("covers period terminations and periodic reviews, and the phase 2 lifecycle rules", () => {
+    expect(APPEND_ONLY_TABLES).toEqual(expect.arrayContaining(["ExceptionPeriodTermination", "ExceptionReview"]));
+    expect(REQUIRED_CHECK_CONSTRAINTS).toEqual(
+      expect.arrayContaining(["Exception_closure_validation_segregation_of_duties", "Exception_emergency_not_renewed", "ExceptionRenewal_decision_recorded"]),
+    );
+    expect(REQUIRED_UNIQUE_INDEXES).toEqual(expect.arrayContaining(["ExceptionRenewal_one_open_per_exception"]));
+  });
 });

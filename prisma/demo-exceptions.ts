@@ -6,15 +6,23 @@
  * segregation of duties, scoring and workflow rules as real use. To show active, expiring and
  * expired exceptions, the business dates (requested, effective and expiration dates) are
  * calculated from an injected "now" in the past; audit timestamps are those of the seed run.
+ * Lifecycle steps after authorization (renewal, review, suspension, closure, revocation) run as
+ * of the seed run itself.
  */
 import type { RequestContext } from "@/server/authz/authorize";
 import type { Db } from "@/server/db";
 import {
   createExceptionDraft,
   decideExceptionStep,
+  recordExceptionReview,
+  requestExceptionClosure,
   requestExceptionInformation,
+  revokeException,
   saveExceptionDraft,
+  startExceptionRenewal,
   submitException,
+  suspendException,
+  validateExceptionClosure,
   withdrawException,
 } from "@/server/domains/exception/service";
 
@@ -30,6 +38,9 @@ type State =
   | "expired"
   | "rejected"
   | "withdrawn";
+
+/** What happens after an exception is active, in order, as of the seed run. */
+type LifecycleStep = "review" | "renew" | "renewal_pending" | "suspend" | "closure_requested" | "closed" | "revoke";
 
 interface DemoException {
   title: string;
@@ -76,6 +87,8 @@ interface DemoException {
   docs?: string;
   internet?: boolean;
   crown?: boolean;
+  emergency?: boolean;
+  then?: LifecycleStep[];
 }
 
 const EFF = { E: "EFFECTIVE", P: "PARTIALLY_EFFECTIVE", I: "INEFFECTIVE", N: "NOT_TESTED" } as const;
@@ -84,7 +97,7 @@ const POSITIVE: string[] = [EFF.E, EFF.P];
 export const DEMO_EXCEPTIONS: DemoException[] = [
   {
     title: "Legacy payroll server cannot receive current OS patches until migration", cat: "PATCH_MANAGEMENT", sub: "PATCH_OS",
-    by: "priya", owner: "jonas", riskOwner: "jonas", bu: "Finance", region: "United States", state: "active", startedDaysAgo: 40, days: 150,
+    by: "priya", owner: "jonas", riskOwner: "jonas", bu: "Finance", region: "United States", state: "active", startedDaysAgo: 40, days: 150, then: ["review"],
     il: 4, imp: "FINANCIAL:4 CONFIDENTIALITY:4", rl: 2, ri: 4, pl: 2, pi: 3, tl: 1, ti: 2, ctl: "C7:EP C12:PP C6+",
     scope: "ASSET=PAY-SRV-01; APPLICATION=Legacy payroll engine", policy: "Vulnerability Management Standard VMS-02",
     req: "Operating system security patches are applied within 30 days of release.",
@@ -114,7 +127,7 @@ export const DEMO_EXCEPTIONS: DemoException[] = [
   },
   {
     title: "Show control devices exempt from endpoint agent requirement", cat: "ENDPOINT",
-    by: "priya", owner: "nicole", riskOwner: "nicole", bu: "Venue Operations", region: "APAC", state: "active", startedDaysAgo: 75, days: 180,
+    by: "priya", owner: "nicole", riskOwner: "nicole", bu: "Venue Operations", region: "APAC", state: "active", startedDaysAgo: 75, days: 180, then: ["review", "renew"],
     il: 3, imp: "OPERATIONAL:4 CUSTOMER:3", rl: 2, ri: 4, pl: 2, pi: 3, tl: 1, ti: 3, ctl: "C7:EP",
     scope: "ASSET=Lighting consoles (14); ASSET=Audio DSP controllers (22)", policy: "Endpoint Security Standard ESS-01",
     req: "Every endpoint runs the managed endpoint detection and response agent.",
@@ -129,7 +142,7 @@ export const DEMO_EXCEPTIONS: DemoException[] = [
   },
   {
     title: "Finance shared mailbox without MFA for automated invoice intake", cat: "IDENTITY_ACCESS", sub: "IAM_MFA",
-    by: "priya", owner: "jonas", riskOwner: "jonas", bu: "Finance", region: "EMEA", state: "active", startedDaysAgo: 50, days: 120,
+    by: "priya", owner: "jonas", riskOwner: "jonas", bu: "Finance", region: "EMEA", state: "active", startedDaysAgo: 50, days: 120, then: ["suspend"],
     il: 3, imp: "FINANCIAL:3 CONFIDENTIALITY:3", rl: 2, ri: 3, pl: 1, pi: 3, tl: 1, ti: 2, ctl: "C5:EP C12:PP",
     scope: "IDENTITY=invoices-emea@ (shared mailbox)", policy: "Identity and Access Standard IAS-03",
     req: "Every account that signs in interactively uses multi-factor authentication.",
@@ -188,7 +201,7 @@ export const DEMO_EXCEPTIONS: DemoException[] = [
   },
   {
     title: "Ticket scanner VLAN shares a segment with venue guest Wi-Fi at two venues", cat: "NETWORK",
-    by: "priya", owner: "nicole", riskOwner: "nicole", bu: "Venue Operations", region: "EMEA", state: "active", startedDaysAgo: 100, days: 170,
+    by: "priya", owner: "nicole", riskOwner: "nicole", bu: "Venue Operations", region: "EMEA", state: "active", startedDaysAgo: 100, days: 170, then: ["renewal_pending"],
     il: 3, imp: "OPERATIONAL:3 CUSTOMER:3", rl: 2, ri: 3, pl: 1, pi: 3, tl: 1, ti: 2, ctl: "C7:PP C12:PP",
     scope: "LOCATION=Lisbon venue; LOCATION=Munich venue", policy: "Network Security Standard NSS-02",
     req: "Operational technology is separated from guest networks.",
@@ -202,7 +215,7 @@ export const DEMO_EXCEPTIONS: DemoException[] = [
   },
   {
     title: "Polaris platform keeps TLS 1.1 for legacy broadcast encoders", cat: "SECURITY_STANDARD",
-    by: "priya", owner: "carla", riskOwner: "carla", bu: "Event Technology", region: "EMEA", state: "active", startedDaysAgo: 90, days: 100,
+    by: "priya", owner: "carla", riskOwner: "carla", bu: "Event Technology", region: "EMEA", state: "active", startedDaysAgo: 90, days: 100, then: ["closure_requested"],
     il: 2, imp: "CONFIDENTIALITY:3 INTEGRITY:2", rl: 2, ri: 2, pl: 1, pi: 2, tl: 1, ti: 1, ctl: "C11:EP",
     scope: "APPLICATION=Polaris ingest endpoint", policy: "Cryptography Standard CRS-01",
     req: "Services accept TLS 1.2 or later only.",
@@ -216,7 +229,7 @@ export const DEMO_EXCEPTIONS: DemoException[] = [
   },
   {
     title: "Quarterly access review for the booking platform extended by one cycle", cat: "AUDIT_FINDING_EXTENSION",
-    by: "priya", owner: "carla", riskOwner: "carla", bu: "Sales and Customer Experience", region: "United States", state: "active", startedDaysAgo: 55, days: 65,
+    by: "priya", owner: "carla", riskOwner: "carla", bu: "Sales and Customer Experience", region: "United States", state: "active", startedDaysAgo: 55, days: 65, then: ["closed"],
     il: 3, imp: "CONFIDENTIALITY:3 REGULATORY:3", rl: 2, ri: 3, pl: 2, pi: 2, tl: 1, ti: 2, ctl: "C1:EP C10:PP",
     scope: "APPLICATION=Booking platform", policy: "Access Review Procedure ARP-01",
     req: "User access to customer-facing platforms is reviewed every quarter.",
@@ -262,7 +275,7 @@ export const DEMO_EXCEPTIONS: DemoException[] = [
   },
   {
     title: "Marketing site plugin with an unpatched cross-site scripting flaw", cat: "APPLICATION_SECURITY",
-    by: "priya", owner: "carla", riskOwner: "carla", bu: "Sales and Customer Experience", region: "United States", state: "active", startedDaysAgo: 80, days: 90,
+    by: "priya", owner: "carla", riskOwner: "carla", bu: "Sales and Customer Experience", region: "United States", state: "active", startedDaysAgo: 80, days: 90, then: ["revoke"],
     il: 3, imp: "REPUTATIONAL:3 CUSTOMER:2", rl: 2, ri: 3, pl: 1, pi: 3, tl: 1, ti: 1, ctl: "C18:PP",
     scope: "APPLICATION=Corporate marketing site", policy: "Secure Development Standard SDS-02",
     req: "Medium severity application vulnerabilities are fixed within 60 days.",
@@ -305,7 +318,7 @@ export const DEMO_EXCEPTIONS: DemoException[] = [
   },
   {
     title: "Emergency firewall change bypassing change advisory board", cat: "EMERGENCY",
-    by: "marcus", owner: "robert", riskOwner: "robert", bu: "IT Infrastructure", region: "United States", state: "active", startedDaysAgo: 1, days: 3,
+    by: "priya", owner: "robert", riskOwner: "robert", bu: "IT Infrastructure", region: "United States", state: "active", startedDaysAgo: 1, days: 2, emergency: true,
     il: 3, imp: "OPERATIONAL:3", rl: 2, ri: 3, pl: 2, pi: 2, tl: 1, ti: 1, ctl: "C12:PP",
     scope: "ASSET=Core firewall cluster FW-CORE", policy: "Change Management Policy CMP-01",
     req: "Firewall changes are approved by the change advisory board before implementation.",
@@ -489,7 +502,11 @@ export async function seedDemoExceptions(
     const requester = as(x.by);
     const risk = x.risk ? must(await db.risk.findFirst({ where: { organizationId, title: x.risk }, select: { riskNumber: true } }), `unknown risk "${x.risk}"`) : null;
     const rowVersionOf = async () => must(await db.exception.findUnique({ where: { id: created.id }, select: { rowVersion: true } }), "exception").rowVersion;
-    const created = await createExceptionDraft(requester, { title: x.title, categoryId: categoryId(x.cat), requestSource: risk ? "RISK_ASSESSMENT" : "BUSINESS_REQUEST", riskNumber: risk?.riskNumber }, now);
+    const created = await createExceptionDraft(
+      requester,
+      { title: x.title, categoryId: categoryId(x.cat), requestSource: risk ? "RISK_ASSESSMENT" : x.emergency ? "INCIDENT" : "BUSINESS_REQUEST", riskNumber: risk?.riskNumber, emergency: x.emergency ?? false },
+      now,
+    );
 
     const effective = new Date(now.getTime() + (x.startsInDays ?? 0) * DAY);
     const expiry = new Date(effective.getTime() + x.days * DAY);
@@ -592,13 +609,61 @@ export async function seedDemoExceptions(
       continue;
     }
 
-    const stopAfter = x.state === "concurred" ? 1 : x.state === "awaiting_tier" ? 2 : Infinity;
+    const reject = x.state === "rejected";
+    await decideSteps(created.id, x.title, x.state === "concurred" ? 1 : x.state === "awaiting_tier" ? 2 : Infinity, reject, now);
+    if (x.state !== "active") continue;
+
+    const today = new Date();
+    for (const step of x.then ?? []) {
+      counts[step] = (counts[step] ?? 0) + 1;
+      const rowVersion = await rowVersionOf();
+      if (step === "review") {
+        await recordExceptionReview(as("marcus"), created.id, {
+          rowVersion,
+          outcome: "CONTINUE",
+          notes: "Compensating controls checked against the monitoring evidence; remediation is on track.",
+        }, today);
+      } else if (step === "renew" || step === "renewal_pending") {
+        await startExceptionRenewal(requester, created.id, {
+          rowVersion,
+          justification: "The replacement has slipped beyond the current expiration date because of supplier lead times.",
+          progressSummary: "Replacement hardware is ordered and half of the affected sites are scheduled; compensating controls are unchanged.",
+        }, today);
+        const current = must(await db.exception.findUnique({ where: { id: created.id }, select: { currentExpirationDate: true } }), "exception");
+        const proposed = new Date(must(current.currentExpirationDate, "expiry").getTime() + 90 * DAY);
+        const renewal = await saveExceptionDraft(requester, created.id, { rowVersion: await rowVersionOf(), requestedExpirationDate: iso(proposed) }, today);
+        await submitException(requester, created.id, { rowVersion: renewal.rowVersion }, today);
+        await decideSteps(created.id, x.title, step === "renew" ? Infinity : 1, false, today);
+      } else if (step === "suspend") {
+        await suspendException(as("marcus"), created.id, { rowVersion, reason: "Monitoring of the compensating control stopped reporting; suspended until it is restored." }, today);
+      } else if (step === "closure_requested" || step === "closed") {
+        await requestExceptionClosure(as(x.owner), created.id, {
+          rowVersion,
+          summary: "The deviation has been remediated: the affected systems now meet the standard.",
+          evidence: "Change record CHG-DEMO-1042 (demo evidence)",
+        }, today);
+        if (step === "closed") {
+          await validateExceptionClosure(as("marcus"), created.id, {
+            rowVersion: await rowVersionOf(),
+            decision: "CLOSE",
+            note: "Verified the change record and a configuration scan of the affected systems.",
+          }, today);
+        }
+      } else {
+        await revokeException(as("dana"), created.id, { rowVersion, reason: "The compensating control was found ineffective in testing; the deviation must be remediated now." }, today);
+      }
+    }
+  }
+  return counts;
+
+  /** Decides pending steps with eligible demo approvers until `stopAfter` decisions; a retrospective review is left for a person. */
+  async function decideSteps(exceptionId: string, title: string, stopAfter: number, reject: boolean, now: Date) {
     let decided = 0;
     for (;;) {
-      const ex = must(await db.exception.findUnique({ where: { id: created.id }, select: { rowVersion: true, currentVersionId: true, requesterId: true, submittedById: true, assessment: { select: { assessorId: true } } } }), "exception");
+      const ex = must(await db.exception.findUnique({ where: { id: exceptionId }, select: { rowVersion: true, currentVersionId: true, requesterId: true, submittedById: true, assessment: { select: { assessorId: true } } } }), "exception");
       const pendingSteps = await db.exceptionApprovalStep.findMany({ where: { exceptionVersionId: must(ex.currentVersionId, "version"), status: "PENDING" }, orderBy: [{ sequence: "asc" }, { kind: "asc" }] });
       const step = pendingSteps[0];
-      if (!step || decided >= stopAfter) break;
+      if (!step || decided >= stopAfter || step.kind === "RETROSPECTIVE_REVIEW") break;
       const parties = new Set([ex.requesterId, ex.submittedById, ex.assessment?.assessorId]);
       const candidates = step.namedApproverId
         ? [keyOf(step.namedApproverId)]
@@ -607,16 +672,15 @@ export async function seedDemoExceptions(
           : step.eligibleRoles.includes("RISK_APPROVER")
             ? ["helen", "dana"]
             : ["dana"];
-      const approver = must(candidates.find((k) => !parties.has(as(k).userId)), `no eligible demo approver for ${x.title}`);
-      const reject = x.state === "rejected";
-      await decideExceptionStep(as(approver), created.id, {
+      const approver = must(candidates.find((k) => !parties.has(as(k).userId)), `no eligible demo approver for ${title}`);
+      await decideExceptionStep(as(approver), exceptionId, {
         stepId: step.id,
         versionId: step.exceptionVersionId,
         rowVersion: ex.rowVersion,
         decision: reject ? "REJECT" : "APPROVE",
         rationale: reject
           ? "Rejected: disabling security logging on a customer-facing API is not an acceptable trade for cost. Pursue sampling or tiered retention instead."
-          : step.kind === "RISK_ACCEPTANCE"
+          : step.kind === "RISK_ACCEPTANCE" || step.kind === "EMERGENCY_APPROVAL"
             ? "I accept the residual risk for the authorized period on the strength of the compensating controls and the exit plan."
             : "The compensating controls are proportionate and the exit plan is credible.",
       }, now);
@@ -624,5 +688,4 @@ export async function seedDemoExceptions(
       if (reject) break;
     }
   }
-  return counts;
 }

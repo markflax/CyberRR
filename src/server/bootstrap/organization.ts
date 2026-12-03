@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { recordAudit } from "@/server/audit/audit";
 import type { Db } from "@/server/db";
-import { DEFAULT_EXCEPTION_POLICY } from "@/server/domains/exception/policy";
+import { DEFAULT_EXCEPTION_POLICY, DEFAULT_POLICY_NAME } from "@/server/domains/exception/policy";
 import { DEFAULT_EXCEPTION_CATEGORIES } from "@/server/domains/exception/taxonomy";
 import { DEFAULT_BANDS, DEFAULT_IMPACT_LEVELS, DEFAULT_LIKELIHOOD_LEVELS } from "@/server/domains/scoring/engine";
 
@@ -164,7 +164,7 @@ export async function bootstrapOrganization(db: Db, options: BootstrapOptions) {
         status: "ACTIVE",
         isActive: true,
         policy: DEFAULT_EXCEPTION_POLICY,
-        changeSummary: "Initial default exception policy (exception-default-v1). Project defaults subject to organizational approval.",
+        changeSummary: `Initial default exception policy (${DEFAULT_POLICY_NAME}). Project defaults subject to organizational approval.`,
         effectiveFrom: now,
       },
     });

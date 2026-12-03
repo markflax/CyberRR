@@ -148,6 +148,9 @@ interface Props {
   policy: { name: string; version: number; maxDurationDays: Record<RatingKey, number> };
   initialValues: ExceptionWizardValues;
   initialServer: ExceptionDraftView;
+  /** Set while a renewal is being prepared: the new period starts the day after `extendsFrom`. */
+  renewal: { sequence: number; extendsFrom: string; startsOn: string } | null;
+  emergency: { maxHours: number } | null;
 }
 
 const STEPS = [
@@ -282,10 +285,10 @@ export function ExceptionWizard(props: Props) {
       {hint && <p className="hint">{hint}</p>}
     </div>
   );
-  const input = (key: Key, labelText: string, opts: { type?: string; hint?: string; placeholder?: string } = {}) => (
+  const input = (key: Key, labelText: string, opts: { type?: string; hint?: string; placeholder?: string; readOnly?: boolean } = {}) => (
     <div>
       <label className="label" htmlFor={key}>{labelText}</label>
-      <input id={key} type={opts.type ?? "text"} className="input" value={v[key] as string} placeholder={opts.placeholder} onChange={(e) => set(key, e.target.value as never)} />
+      <input id={key} type={opts.type ?? "text"} className="input" value={v[key] as string} placeholder={opts.placeholder} readOnly={opts.readOnly} aria-readonly={opts.readOnly} onChange={(e) => set(key, e.target.value as never)} />
       {opts.hint && <p className="hint">{opts.hint}</p>}
     </div>
   );
@@ -376,6 +379,24 @@ export function ExceptionWizard(props: Props) {
             <p className="font-semibold">Information requested{props.informationRequest.by ? ` by ${props.informationRequest.by}` : ""}</p>
             <p className="whitespace-pre-wrap">{props.informationRequest.question}</p>
             <p className="mt-1">Update the request and resubmit. If you change nothing material, review resumes where it stopped; otherwise a new version is created and approvals start again.</p>
+          </Alert>
+        )}
+
+        {props.renewal && (
+          <Alert tone="info">
+            <p className="font-semibold">Renewal {props.renewal.sequence}</p>
+            <p>
+              You are preparing a renewal. The current authorization still ends on {props.renewal.extendsFrom} and is not extended until the renewal is approved. Update anything that has changed, especially the
+              risk assessment, controls and remediation plan, and propose a new expiration date. The renewal period starts on {props.renewal.startsOn}, or on the approval date if that is later.
+            </p>
+          </Alert>
+        )}
+        {props.emergency && (
+          <Alert tone="warning">
+            <p className="font-semibold">Emergency exception</p>
+            <p>
+              Approved by the CISO alone, for at most {props.emergency.maxHours} hours, and followed by a mandatory retrospective review. It cannot be renewed; a longer need is a new, standard request.
+            </p>
           </Alert>
         )}
 
@@ -659,12 +680,12 @@ export function ExceptionWizard(props: Props) {
               <>
                 <Guidance>Every exception ends. Describe how the deviation will be remediated and request the period you need, no longer than the maximum for the residual rating.</Guidance>
                 <Alert tone="info">
-                  Maximum duration: {server.maxDurationDays != null ? `${server.maxDurationDays} days for a ${label(server.scores.residual.rating ?? "")} current residual rating` : "set once the current residual risk is rated"}
+                  Maximum duration: {props.emergency ? `${props.emergency.maxHours} hours for an emergency exception: the expiration date can be at most ${server.maxDurationDays ?? 0} days after the effective date` : server.maxDurationDays != null ? `${server.maxDurationDays} days for a ${label(server.scores.residual.rating ?? "")} current residual rating` : "set once the current residual risk is rated"}
                   {category?.maxDurationDays != null && ` (the ${category.name} category limits it to ${category.maxDurationDays} days)`}. {props.policy.name} v{props.policy.version}: Low {props.policy.maxDurationDays.LOW}, Moderate {props.policy.maxDurationDays.MODERATE}, High {props.policy.maxDurationDays.HIGH}, Critical {props.policy.maxDurationDays.CRITICAL} days. These are configurable defaults, not a framework requirement.
                 </Alert>
                 {textArea("exitStrategy", "Exit strategy", "Required. At least 20 characters.", 4)}
                 <div className="grid gap-3 md:grid-cols-3">
-                  {input("requestedEffectiveDate", "Requested effective date", { type: "date", hint: "Not in the past." })}
+                  {input("requestedEffectiveDate", "Requested effective date", props.renewal ? { type: "date", readOnly: true, hint: "Fixed for a renewal: the day after the current expiration date." } : { type: "date", hint: "Not in the past." })}
                   {input("requestedExpirationDate", "Requested expiration date", { type: "date" })}
                   {input("remediationTargetDate", "Remediation target date", { type: "date", hint: "On or before the expiration date." })}
                 </div>
@@ -755,7 +776,11 @@ export function ExceptionWizard(props: Props) {
                   </tbody>
                 </table>
                 <p className="text-muted">
-                  Submitting locks this version of the request and routes it for security concurrence and business risk acceptance, plus a further approver for High, Critical or out-of-tolerance risk. Nobody can approve a request they submitted, requested or assessed. The exception authorizes the deviation only once every approval is recorded and the effective date is reached.
+                  {props.emergency
+                    ? "Submitting locks this version of the request and routes it to the CISO for emergency approval. Nobody can approve a request they submitted, requested or assessed. A retrospective review follows approval; rejecting it revokes the exception."
+                    : props.renewal
+                      ? "Submitting locks this version as the renewal request and routes it for approval like the original, with CISO approval required from the third renewal. Nobody can approve a request they submitted, requested or assessed. The current authorization is unchanged until the renewal is approved."
+                      : "Submitting locks this version of the request and routes it for security concurrence and business risk acceptance, plus a further approver for High, Critical or out-of-tolerance risk. Nobody can approve a request they submitted, requested or assessed. The exception authorizes the deviation only once every approval is recorded and the effective date is reached."}
                 </p>
               </>
             )}
@@ -767,7 +792,7 @@ export function ExceptionWizard(props: Props) {
           {step < LAST && <button type="button" className="btn btn-primary" disabled={pending} onClick={() => go(step + 1)}>{pending ? "Saving…" : "Save and continue"}</button>}
           {step === LAST && (
             <button type="button" className="btn btn-primary" disabled={pending || server.issues.length > 0 || dirty} onClick={submit}>
-              {pending ? "Submitting…" : props.status === "INFORMATION_REQUIRED" ? "Resubmit" : "Submit for approval"}
+              {pending ? "Submitting…" : props.renewal ? "Submit renewal" : props.status === "INFORMATION_REQUIRED" ? "Resubmit" : "Submit for approval"}
             </button>
           )}
           <button type="button" className="btn" disabled={pending || !dirty} onClick={() => startTransition(async () => void (await save(step)))}>Save draft</button>

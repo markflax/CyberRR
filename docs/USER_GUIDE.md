@@ -156,9 +156,24 @@ after its expiration date, and the **Valid** badge says whether it authorizes th
 today. Accepting an exception does not change its appetite status and does not change any linked
 risk.
 
+**After approval.** The requester or exception owner can **Request renewal** before the exception
+expires: you explain why more time is needed and the progress made, update the request in the
+wizard and submit it; it is approved like the original (by the CISO from the third renewal) and
+the current authorization stays in force meanwhile. **Record review** records a periodic review
+(a Cyber Risk Manager, the CISO, or an analyst, business risk owner or control owner who is a
+party to the exception). **Request closure** says the deviation
+has been remediated, with evidence; a Cyber Risk Manager or the CISO who did not request it
+validates the closure or returns it. A Cyber Risk Manager or the CISO can **Suspend** and
+**Reinstate** an exception (its expiry does not move), and the CISO alone can **Revoke** it. An
+**emergency exception** (tick the box when creating it) is approved by the CISO alone for at most
+72 hours and then reviewed retrospectively; it cannot be renewed. The **Renewals and Reviews**
+tab shows the authorization periods, renewals and reviews.
+
 **Lists.** Exception Register (search, filters, CSV export), My Exceptions, My Approvals (steps
 waiting for you; the menu shows how many), Expiring Exceptions (next 30 days), Overdue Exceptions
-(expired), Risk Acceptance Records, and Audit History for oversight roles. The Governance
+(expired, or with a review overdue), Renewal Requests, Risk Acceptance Records, and Audit History
+for oversight roles. A risk whose linked exception carries more risk than the risk's own
+assessment shows a **Reassessment required** banner until it is reassessed. The Governance
 **Approvals** page links to My Approvals when exception steps are waiting for you.
 
 ## Working a treatment
@@ -258,6 +273,6 @@ System Administrators add people, change their roles and deactivate accounts her
 
 Importing risks from Excel or JSON, updating existing risks by import, shared saved views, notifications, adding a
 treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
-reports. For exceptions: renewal, suspension, revocation, closure, emergency exceptions, file
-upload, remediation plans and the overview dashboard. See
+reports. For exceptions: creating a risk from an exception, file upload, remediation plans,
+reminders and the overview dashboard. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

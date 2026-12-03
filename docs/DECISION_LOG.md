@@ -486,3 +486,75 @@ service or `exceptionFilterWhere`, would be wrong. The demo removal script must 
 exception's version references before deleting versions, and sets the status to Withdrawn to
 satisfy `Exception_authorized_requires_dates` while doing so; it runs as the migration role on
 demo organizations only.
+
+---
+
+## ADR-019: Exception lifecycle after authorization (Phase 2)
+
+**Status:** accepted
+
+**Context.** Phase 2 of the exception plan adds renewal, suspension, revocation, closure
+validation, the emergency path, periodic reviews and reassessment of linked risks. ADR-018's
+principles stand: approval is bound to a version, expiry is derived when read, no job runs, and
+an exception never changes a risk's scores.
+
+**Decisions.**
+
+1. **A renewal is a new approved version, not an extension.** Starting a renewal records the
+   justification and progress in `ExceptionRenewal` and makes the working copy editable; the
+   authorization is unchanged. Submission freezes a version with reason RENEWAL and routes it
+   like the original. Approval writes a new authorization period and a new acceptance record and
+   increments the renewal count; the first effective date, original expiration date and first
+   authorization time are kept. The renewed period starts the day after the previous expiry or,
+   after a lapse, on the approval date: a lapse is never backdated and the gap is audited.
+   `ExceptionPeriodTermination` records early ends instead of editing periods, so periods stay
+   append-only.
+2. **The working copy is edited in place during a renewal.** The exception row holds the content
+   being renewed, while the authorized content remains in the approved version (shown on the
+   Approvals tab and flagged on the detail page). The alternative, a separate renewal draft
+   table mirroring every exception field, doubles the schema and the wizard for little benefit.
+   A rejected or withdrawn renewal therefore leaves its edits in the working copy; this is listed
+   in KNOWN_LIMITATIONS.md.
+3. **Renewal escalation from the third renewal.** The policy's `renewalEscalation` narrows the
+   tier approver to the CISO, or adds a CISO tier step when none applies. Information requests
+   are refused on a renewal: an approver rejects with questions and a new renewal can be raised,
+   which keeps the renewal state machine small.
+4. **Emergency path.** An `emergency` flag set at creation routes to a single
+   EMERGENCY_APPROVAL step (CISO), limits the period to the policy's emergency hours (72 by
+   default, counted as the effective day plus `ceil(hours/24) − 1` days) and creates a
+   RETROSPECTIVE_REVIEW step on authorization. Rejecting the retrospective review revokes the
+   exception. The one-decision-per-person-per-version rule means the approver cannot review
+   their own emergency approval. Emergency exceptions cannot be renewed (service and database
+   check), and the flag is immutable once authorized (trigger).
+5. **Suspension keeps the expiry date.** A suspended exception is not valid and still expires by
+   date; reinstatement does not add time back. Revocation is CISO-only and terminates running or
+   future periods.
+6. **Closure needs independent validation.** The closure requester, the exception requester and
+   the exception owner cannot validate it, in the service and in a database check. While closure
+   is pending the exception keeps the validity it had; the previous status is stored so a
+   returned closure can restore it.
+7. **Reassessment is a flag, not a rescore.** When an exception is authorized, or a valid
+   exception is linked to a risk, a link whose risk is unassessed or has a lower approved
+   residual is flagged with a reason. Approving a new risk assessment clears the risk's flags.
+   The count shown on the risk page covers all links, including restricted exceptions, without
+   disclosing anything about them (as ADR-018 decision 8). Creating a draft risk from an
+   exception is deferred to the backlog.
+8. **Policy version 2 by migration.** The new policy fields (emergency approver and
+   retrospective roles, renewal escalation, non-waivable requirements) are optional in the
+   schema and required by `requirePhase2` where used. The migration supersedes each
+   organization's active version 1 and inserts version 2 as version 1 plus the new fields, so
+   decisions already taken stay attached to the version they were made under. The non-waivable
+   list is empty by default: which requirements are non-waivable is the organization's call.
+9. **Workflow version `exception-v2`.** New transitions are added to the pure table, including
+   EXPIRED → ACTIVE for a renewal approved after a lapse. Earlier audit events keep
+   `exception-v1`.
+
+**Alternatives not taken.** Automatic renewal or extension by an approver (rejected: the
+specification requires reassessment). Pausing the expiry clock during suspension (rejected: it
+would let an exception outlive its approved period without approval). Writing a provisional
+rating to linked risks (rejected: risk scores change only through approved assessment). A
+scheduled job for review reminders (rejected as in ADR-016; review overdue is derived when read).
+
+**Consequence.** More states read their validity from dates and stored fields together, so code
+must go through `effectiveStatus`, `isValidAuthorization` and the filter helpers. The demo
+removal script deletes renewals, reviews and period terminations before periods and versions.

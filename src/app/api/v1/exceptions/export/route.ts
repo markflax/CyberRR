@@ -10,7 +10,7 @@ const HEADER = [
   "Requester", "Exception owner", "Risk owner", "Business unit", "Region",
   "Inherent score", "Inherent rating", "Residual score", "Residual rating", "Appetite status",
   "Requested effective", "Requested expiration", "Approved effective", "Original expiration", "Current expiration",
-  "Renewals", "Linked risks", "Created", "Submitted",
+  "Renewals", "Linked risks", "Created", "Submitted", "Emergency", "Next review", "Review overdue",
 ];
 
 /** CSV export of the filtered exception register. Requires exception.export; the export itself is audited. */
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
         r.assessment?.inherentScore ?? null, r.assessment?.inherentRating ?? "UNASSESSED", r.assessment?.residualScore ?? null, r.assessment?.residualRating ?? "UNASSESSED",
         r.assessment?.appetiteStatus ?? "NOT_EVALUATED",
         day(r.requestedEffectiveDate), day(r.requestedExpirationDate), day(r.approvedEffectiveDate), day(r.originalExpirationDate), day(r.currentExpirationDate),
-        r.renewalCount, r._count.riskLinks, day(r.createdAt), day(r.submittedAt),
+        r.renewalCount, r._count.riskLinks, day(r.createdAt), day(r.submittedAt), r.emergency ? "Yes" : "No", day(r.nextReviewDate), r.reviewOverdue ? "Yes" : "No",
       ]),
     );
     return new Response(`\uFEFF${csv}`, {

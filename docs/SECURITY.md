@@ -51,7 +51,7 @@ has been performed.
   role and status changes need a reason and are audited; the administrator's authority is
   re-read under a lock inside the transaction. An administrator can still grant another person
   any role, including CISO; that is visible in audit history but not subject to a second approval.
-- Exceptions (see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)): seven `exception.*`
+- Exceptions (see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)): eleven `exception.*`
   permissions with record scope. Exceptions are Confidential by default; a person below that
   clearance sees only exceptions they are a party to (requester, a named owner, assessor). An
   exception the person may not see is reported as not found, including through risk links and
@@ -61,8 +61,17 @@ has been performed.
   than what they reviewed. Approvers can only shorten the period. Validity is derived from dates
   when read, so an expired exception is never shown as valid. Versions, decisions,
   authorization periods and acceptance records are append-only for the runtime role.
+- Exception lifecycle (ADR-019): a renewal is a new version approved like the original and never
+  extends the current authorization early or backdates a lapse; suspension and revocation make
+  an exception invalid immediately (revocation is CISO-only and terminates periods without
+  editing them); closure is validated by someone other than the closure requester, the
+  requester and the owner (service and database); an emergency exception is approved by the
+  CISO alone for at most 72 hours, cannot be renewed, and is revoked if its retrospective review
+  is rejected; the approver cannot also review it. Renewal escalation adds the CISO from the
+  third renewal. Period terminations and reviews are append-only for the runtime role.
 - A risk's Exceptions tab shows how many linked exceptions the person cannot see (ADR-018). It
-  reveals that they exist, not what they are, and only to someone who can see the risk.
+  reveals that they exist, not what they are, and only to someone who can see the risk. The
+  reassessment banner on a risk counts flags from all linked exceptions on the same basis.
 - Enforced in domain services for pages, server actions and API alike. The proxy only checks
   that a session exists.
 
@@ -127,5 +136,8 @@ has been performed.
 | Exception document references are unverified text | a reference can name any location; it is shown as plain text, never as a link, and nothing is fetched or checked |
 | Exception audit events hold justification and scope text | audit viewers (`audit.view`) see the content of exceptions above their clearance through event values, as with risk titles |
 | Demo exceptions carry backdated business dates | demo only; audit events record the real seed time; the demo banner labels the organization |
+| Closure evidence is an unverified reference | the validator is independent and must write what they checked, but the platform cannot confirm the remediation |
+| The emergency path concentrates approval in the CISO | limited to 72 hours, never renewed, audited, and followed by a retrospective review by a different person; a CISO who is also the requester cannot use it (segregation of duties) |
+| A rejected renewal leaves its edits in the working copy | the authorized content is kept in the approved version and the detail page says the working copy differs; decisions and acceptance records always reference the version |
 
 Report a suspected vulnerability to the repository owner. Do not put details in a public issue.

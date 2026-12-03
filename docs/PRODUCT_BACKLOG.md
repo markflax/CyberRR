@@ -41,8 +41,8 @@ L (a week or more). Nothing here has been started unless noted.
 | Item | Size |
 |---|---|
 | Formal risk acceptance: approver by level, conditions, expiry, renewal, expiring-acceptance metric | L |
-| Exceptions: Phase 1 done (request, assessment, separated approval, validity, acceptance records, register, risk links; see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)). Remaining phases, in order: | |
-| — E2 full lifecycle: renewal (a new version; never extends a current authorization; cumulative age kept), suspension, revocation, closure with independent validation, emergency path (72 hours, CISO, retrospective review), non-waivable requirements, periodic reviews, reassessment-required flag on linked risks, new Draft risk from an exception | L |
+| Exceptions: Phases 1 and 2 done (request, assessment, separated approval, validity, acceptance records, register, risk links; renewal, suspension, revocation, closure validation, emergency path, non-waivable requirements, periodic reviews, reassessment flags; see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)). Remaining, in order: | |
+| — E2 remainder: create a new Draft risk from an exception, prefilled and linked; a separate renewal draft so a rejected renewal leaves the working copy untouched | M |
 | — E3 evidence: document versions, upload with type and size checks, hashing, optional malware scanning, append-only comments | L |
 | — E4 compensating control testing history and remediation plans with tasks | L |
 | — E5 business-unit and regional scoping of exception access (D5) | M |
