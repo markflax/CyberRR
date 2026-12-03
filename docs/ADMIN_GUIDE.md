@@ -87,6 +87,13 @@ Auditor) downloads and prints versions. Nobody approves a statement they submitt
 it was last published. Attesting an ISO licence on a statement also needs `framework.import`. See
 [STATEMENT_OF_APPLICABILITY.md](STATEMENT_OF_APPLICABILITY.md).
 
+Assessment templates (ADR-035): every internal role holds `template.view` and can read templates,
+their versions and the preview; `template.manage` (CISO, Cyber Risk Manager, Compliance Manager)
+creates, clones, builds, submits and archives templates and keeps the question library;
+`template.approve` (CISO, Cyber Risk Manager) decides publication steps. Nobody approves a version
+they submitted or edited. Seeing or changing a question's control mappings also needs
+`control.view`. See [ASSESSMENT_TEMPLATES.md](ASSESSMENT_TEMPLATES.md).
+
 In the interface System Administrator is shown as "Platform administrator" and Security Analyst as "Risk analyst". The role keys, and so audit history, are unchanged.
 
 ### Access scope
@@ -195,6 +202,12 @@ last published. Existing organizations received it from the
 `20261216000100_statement_of_applicability` migration and new ones from bootstrap. A proposal may
 route only to roles holding `soa.approve` (CISO, Compliance Manager).
 
+Assessment template versions (G14) are a fourth record type, `TEMPLATE_VERSION`: one step
+approved by a CISO or cyber risk manager, excluding the submitter and everyone who edited the
+version. Existing organizations received it from the `20261217000100_assessment_templates`
+migration and new ones from bootstrap. A proposal may route only to roles holding
+`template.approve` (CISO, Cyber Risk Manager).
+
 ## Framework catalogs
 
 The public catalogs offered on **Framework Library** (NIST CSF 2.0, NIST SP 800-53 Rev. 5, GDPR,
@@ -274,7 +287,9 @@ reviewed, one failing and reviewed, which recorded a control deficiency with its
 action and a proposed classification, and one awaiting review), and a fictional Statement of
 Applicability on the shipped ISO/IEC 27001:2022 identifiers (all 93 entries decided, one
 organization control added, two risks linked, version 1 approved by the CISO, and one later draft
-change). The seed creates no
+change), and fictional assessment templates: the Enterprise cybersecurity starter with two
+questions mapped to controls, published as version 1 after approval by the CISO, the Ransomware
+readiness starter as a draft, and two question library items. The seed creates no
 notifications; run `npm run jobs:run` after seeding to create them. Demo exceptions are created through the services
 with an earlier date passed as "now", so their submitted, approved, effective and expiry dates
 can be in the past; their audit events carry the real seed time.
@@ -282,7 +297,7 @@ can be in the past; their audit events carry the real seed time.
 Removal deletes only organizations flagged `isDemo = true`, in one transaction, using the
 migration role. It deletes notifications with their deliveries, preferences, job runs and policy
 acknowledgement campaigns first; Statement of Applicability publications, entry evidence and risk
-links and entries before evidence links, and statements before framework applicability; control test results and deficiency details after the approval
+links and entries before evidence links, and statements before framework applicability; template content (control mappings, finding and scoring rules, conditions, questions, sections, with their content triggers suspended inside the transaction) and library questions before evidence links, and template versions and templates together with the record versions; control test results and deficiency details after the approval
 requests, and tests and test plans before treatment due-date changes; remediation dependencies, due-date changes and actions, then
 finding links and findings, after the approval requests; then evidence reviews and links, and clears assessed controls' library evidence, before the evidence itself; obligation deadlines and details; approval decisions, steps, runs and delegations, then policy applicability, control links, versions with their record versions together with control mappings (they reference each other's record versions), framework applicability, successions, requirements, versions and frameworks, policy documents and workflow definitions, after the exceptions that may name a policy version; exception records and inventory records before risks, controls and users, and access
 scope assignments before role assignments; to remove

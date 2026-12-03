@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 76 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 79 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
@@ -88,6 +88,17 @@ performed. A dependency audit runs in CI (see the gaps table).
   `framework.import`). Exports and printed pages apply the risk register's and the Evidence
   Library's visibility to linked risks and evidence and count, without naming, what the reader
   cannot see; each is audited. A statement link does not make a document visible to anyone.
+- Assessment templates (G14, ADR-035): `template.view` for every internal role, `template.manage`
+  (CISO, Cyber Risk Manager, Compliance Manager) and `template.approve` (CISO, Cyber Risk Manager);
+  no external role. Publication goes through the workflow engine and excludes the submitter and
+  every author of the version (its creator and everyone with an audited content edit of it). Only
+  a draft of an active template can change (service and a trigger on every content table); a
+  published version's content is immutable, and its page recomputes the hash of its rows against
+  the approved hash. Every builder edit carries the version's row version. Questions can only be
+  mapped to controls and copied from library questions of the same organization (service and
+  trigger); seeing or changing control mappings needs `control.view`. The runtime role cannot
+  delete or truncate templates, versions or library questions. Template conditions are data
+  evaluated by a pure function with a depth and size limit, never code.
 - Methodology and appetite: `methodology.edit` (CISO, Cyber Risk Manager) proposes; `methodology.approve`
   (CISO) decides. A proposer cannot decide their own change, in the service or in the database.
 - Each grant has a scope: any record, or only records where the user is a named party (owner,
@@ -351,6 +362,8 @@ performed. A dependency audit runs in CI (see the gaps table).
 | Workflow definition hashes are not recomputed by the database | the service writes the SHA-256 of the canonical JSON; the database checks its format only, so the migration role could store a definition whose hash does not match |
 | Statement of Applicability audit events hold entry values | audit viewers (`audit.view`) see the justifications, descriptions and owner ids entered on entries and the ids of linked risks and evidence; requirement titles and text from a framework catalog are never written to audit values |
 | A statement export differs between readers | linked risks and evidence the reader cannot see are counted rather than named, so two readers may hold different files for the same version; each export is audited with the version and content hash |
+| Template authors are read from the audit history | the approver exclusion covers the creator and everyone with an audited content edit of the version; a change made outside the application, by the migration role, would not be counted |
+| Starter templates are reviewed only by the adopting organization | the 18 starters are original writing labelled "Starter template, review before use" until published; the platform does not claim they meet any standard |
 | Reminders depend on an external schedule | if `npm run jobs:run` is not scheduled or fails, nobody is reminded of approvals, expiries or reviews; My Work and the derived states stay correct, and the Scheduled Jobs page shows when it last ran |
 | Control test independence is checked against the current operator | a control whose operator changes after a test was recorded keeps that test; the reviewer check uses the operator at review time, and the result records tester and reviewer |
 | Test working papers are an unverified reference | the reviewer must write what they checked, but the platform cannot confirm the papers exist; evidence library items are not attached to tests yet |

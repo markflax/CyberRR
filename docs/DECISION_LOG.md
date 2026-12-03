@@ -1776,3 +1776,98 @@ difference from the last one. Not built: carrying decisions forward to a new fra
 statements for other frameworks, review-date reminders, saved views for statements and test
 results per entry. No notifications leave the machine (`NOTIFY_EMAIL_ENABLED` and
 `NOTIFY_TEAMS_ENABLED` stay off) and the server action body limit stays at 2 MB.
+
+## ADR-035: Assessment templates and builder (platform phase G14)
+
+**Status:** accepted. Implements G14 of the platform plan (sections 4.1 and G14). Details in
+[ASSESSMENT_TEMPLATES.md](ASSESSMENT_TEMPLATES.md).
+
+**Context.** Blade 1 (Automated Risk Assessments) needs questionnaires before assessments can be
+run (G15). A template must be reproducible: an assessment answered against version 3 has to be
+read against exactly the questions, conditions and scoring that were approved as version 3.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261217000000_assessment_template_enums` adds `AssessmentType`,
+   `TemplateStatus`, `TemplateVersionStatus`, `QuestionType`, `QuestionRuleKind`, the `TEMPLATE`
+   identifier counter and the `TEMPLATE_VERSION` workflow record type (kept on rollback, like
+   earlier enum migrations). `20261217000100_assessment_templates` adds `AssessmentTemplate`,
+   `TemplateVersion`, `TemplateSection`, `Question`, `QuestionRule`, `ScoringRule`, `FindingRule`,
+   `QuestionControlMapping` and `QuestionLibraryItem`, the nullable `RecordVersion.templateVersionId`
+   and `WorkflowInstance.templateVersionId`, a fourth arc on the record version and workflow
+   instance subject checks, triggers, revoked privileges, and the default publication definition
+   for every existing organization. No existing row changes meaning. The rollback drops all of it
+   and restores the G13 subject checks.
+2. **A version's rows are its content, frozen on publication.** Sections, questions and rules are
+   rows of the version, not a JSON copy. One trigger function on all six content tables refuses
+   inserts, updates and deletes unless the version is a draft of an active template in the same
+   organization, and a trigger on the version allows only draft → in review → draft or published →
+   superseded, with publication fields set once. Approval binds the run to a record version and
+   its hash (ADR-026); the version page recomputes the hash of its rows and shows whether it still
+   matches. The service refuses the same edits first, with a message naming what to do instead.
+3. **One evaluator for preview and server.** Conditions, cycle detection, required questions and
+   scoring are pure functions in `src/lib/template-logic.ts`, outside `src/server`, so the browser
+   preview and the server import the same code. A condition is a tree of `all`, `any` and `not`
+   over clauses (question, comparison, value), at most four levels and twenty clauses. A comparison
+   on an unanswered question is false; only "not answered" holds. A hidden question's answer is
+   dropped, so nothing that depends on it is asked. A condition that would close a cycle, refers
+   to its own question or names an unknown question or option is refused when it is set, and a
+   version with a cycle cannot be submitted.
+4. **Scoring rule `weighted-average-v1`.** Each scored question gives 0 to 100 (yes/no values,
+   per-option scores, with several choices added and capped at 100, or number bands); the template score
+   is the weighted average of the scored questions that are asked and answered, with one decimal.
+   It is null, never zero, when nothing scored is answered, and lists its inputs. It is a template
+   score, not a risk rating; G17 links assessments to the risk scoring model.
+5. **Follow-ups are conditional questions.** A follow-up records its parent and starts with a
+   condition on it (asked on "No" for a yes/no question, otherwise when answered); it cannot lose
+   that condition. Removing a question that another question's condition, follow-up or finding
+   rule refers to is refused rather than cascading.
+6. **Publication through the workflow engine; authors from the audit history.** The default
+   definition is one step for a CISO or cyber risk manager (`template.approve`), excluding the
+   submitter and every author of the version: its creator and everyone with an audited content
+   edit carrying that version's id. Submitting content identical to the published version is
+   refused. Approval publishes the version and supersedes the previous one in the same
+   transaction; a return or withdrawal takes it back to draft.
+7. **New versions, clones and archive.** A new version copies the latest published one into a
+   draft, keeping keys, rules, control mappings and library links; only one draft or version in
+   review exists per template (partial unique index). A clone is a new template whose version 1
+   copies a published or superseded version and records it (`clonedFromVersionId`,
+   `basedOnVersionId`); the source lists its clones. Archiving needs a reason, is permanent and is
+   refused while a version is in review; an archived template keeps its versions readable and
+   clonable but takes no new version or edit.
+8. **Every edit carries the version's row version.** Builder edits are small, separate actions;
+   each checks and increments the version's row version, so two people editing one draft cannot
+   overwrite each other silently.
+9. **Starter templates.** Eighteen starters, one per assessment type except third-party (G23, with
+   the vendor questionnaires) and threat scenario (G35), are original writing kept in code. Adding
+   one creates a draft with the label "Starter template, review before use" until a version is
+   published; a unit test checks that each is ready to publish and names no licensed questionnaire
+   or standard.
+10. **Question library by copy.** Library questions are copied into a draft with a link to the
+    item; editing or retiring the item changes no template. Retired items are not offered.
+11. **Controls in templates follow control visibility.** Mapping or seeing a question's controls
+    needs `control.view`; others see a count. Finding rules are stored and previewed but create
+    nothing until G16.
+12. **Three permissions (79).** `template.view` for every internal role, `template.manage` for the
+    CISO, cyber risk manager and compliance manager, `template.approve` for the CISO and cyber risk
+    manager. External roles get none.
+13. **Navigation.** The Automated Risk Assessments group is created with its ten tabs; Assessment
+    Templates (`template.view`) and Assessment Builder (`template.manage`) are enabled, the other
+    eight stay disabled until their phases. A template has Overview, Versions, Approval and History
+    tabs (ADR-011). Publication steps appear on Approvals, in My Work and in the in-app reminders.
+14. **Builder without drag and drop.** Sections and questions move with Up and Down buttons that
+    work from the keyboard and have labels naming what they move; no drag-and-drop library is
+    added. Each question opens in a disclosure with its own forms.
+
+**Alternatives not taken.** Storing published content as one JSON document (the rows would then
+need a second, divergent shape for editing). Evaluating conditions only on the server (the
+preview would round-trip on every answer). Cascading removal of dependent questions. Recomputing
+scores of earlier versions. A drag-and-drop library. Shipping a third-party questionnaire before
+the vendor phases.
+
+**Consequence.** G15 can start assessments against a published template version and read its
+questions, conditions and scoring exactly as approved. Not built: answering assessments, applying
+finding rules, branching to sections, per-question guidance by role, translation, import and
+export of templates, and saved views for templates. No notifications leave the machine
+(`NOTIFY_EMAIL_ENABLED` and `NOTIFY_TEAMS_ENABLED` stay off) and the server action body limit stays
+at 2 MB.

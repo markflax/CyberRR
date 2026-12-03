@@ -583,3 +583,34 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 - A statement cannot be deleted or archived. An organization control can be removed from the
   working copy with a reason; Annex A entries cannot.
 - The demo statement appears only after the demo organization is removed and re-seeded.
+
+## Assessment templates and builder (G14)
+
+- **Templates do not run assessments yet.** Nothing can be answered against a published version
+  until G15; the preview answers questions in the browser and stores nothing.
+- Finding rules are authored and previewed only. No finding, risk or remediation is created from
+  them until G16.
+- The template score (`weighted-average-v1`) is a questionnaire score from 0 to 100, not a risk
+  rating, and is not linked to the risk scoring model until G17.
+- Conditions decide whether a single question is asked or required. Whole sections cannot be
+  shown or hidden, and there is no skip logic beyond question conditions.
+- Starter templates are original content written for the platform and have not been reviewed
+  against any standard or by a regulator. They are labelled "Starter template, review before use"
+  until published. No third-party (G23) or threat scenario (G35) starter is shipped.
+- Templates cannot be imported or exported, translated, or given guidance per role. Templates have
+  no saved views, register filters, register export, comments or global search, and are not in the
+  shared related-records panels.
+- Archiving is permanent; an archived template can only be cloned.
+- File attachment and evidence requirement questions record nothing in G14: the preview treats
+  them as provided. Uploading against them arrives with assessments (G15).
+- Authors excluded from approval are read from the audit history. A change made outside the
+  application, by the migration role, would not be counted.
+- Reordering uses Up and Down buttons; there is no drag and drop.
+- Library questions are copied into templates, so improving a library question does not update
+  templates that already use it.
+- No reminders leave the machine: publication steps are reminded in the application only, and
+  `NOTIFY_EMAIL_ENABLED` and `NOTIFY_TEAMS_ENABLED` stay off.
+- The Automated Risk Assessments group shows eight disabled tabs (Overview, All Assessments,
+  Assessment Campaigns, Quantitative Analysis, Scheduled Assessments, Assessment Findings,
+  Assessment History, Configuration) until their phases.
+- The demo templates appear only after the demo organization is removed and re-seeded.

@@ -633,6 +633,34 @@ certification.**
   internal audit) download a version as CSV or open its printable page. Risks and evidence you
   cannot see are counted, not named. Every export and print is recorded in the audit history.
 
+## Assessment templates
+
+**Automated Risk Assessments → Assessment Templates** lists the questionnaires assessments will
+use (assessments themselves arrive in a later phase). Details are in
+[ASSESSMENT_TEMPLATES.md](ASSESSMENT_TEMPLATES.md).
+
+- **Start a template.** People who manage templates (CISO, Cyber Risk Manager, Compliance
+  Manager) create one from scratch or add one of the 18 **starter templates**. A starter is
+  labelled "Starter template, review before use" until a version of it is published: read and
+  adapt it before relying on it.
+- **Build it.** **Automated Risk Assessments → Assessment Builder** opens drafts. Add sections and
+  questions (yes or no, single or multiple choice, free text, number, percentage, date, file
+  attachment, evidence requirement), mark questions mandatory, give them a weight, and open
+  **Edit Q…** on a question to set when it is asked or required, add a follow-up, set scoring,
+  add finding rules or map controls. **Up** and **Down** move sections and questions and work
+  from the keyboard. If someone else saved a change first, reload and try again.
+- **Preview.** **Preview** on a version answers the questions in your browser: it shows which
+  questions are asked, which required ones are missing, the score and the inputs behind it
+  ("not scored" when nothing scored is answered), and the findings the answers would raise.
+  Nothing you enter is saved.
+- **Publish.** **Submit for publication** lists what still needs attention. A CISO or cyber risk
+  manager who did not submit or edit the version approves it on **Approvals**; it then never
+  changes. To change a published template, **Start a new version**. **Clone** copies a published
+  version into a new template, and both show the link.
+- **Archive.** Archiving is permanent; an archived template can still be read and cloned.
+- **Question library.** Reusable questions, copied into templates. Changing or retiring a library
+  question does not change templates that already use it.
+
 ## Position Snapshots
 
 Open **Position Snapshots** (CISO and cyber risk manager). Enter a unique label and choose
@@ -677,7 +705,8 @@ treatment outside an assessment, formal risk acceptance with expiry outside exce
 reports. For evidence: removing a link, and a report of stored files no document uses. For policies: retiring a document and bulk approval. Delegation of risk and exception approvals. For exceptions: reports. For findings: findings generated automatically by
 assessments, dismissing a finding, comments, global search, and remediation reminders. For the Statement of
 Applicability: frameworks other than ISO/IEC 27001, carrying decisions to a new framework version,
-and review-date reminders. See
+and review-date reminders. For assessment templates: answering assessments, applying finding
+rules, conditions on whole sections, and importing or exporting templates. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## Control testing
