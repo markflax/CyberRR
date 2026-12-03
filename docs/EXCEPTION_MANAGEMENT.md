@@ -20,15 +20,16 @@ in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). The decisions behind the design
 | API | `src/app/api/v1/exceptions` (list) and `exceptions/export` (CSV) |
 | Service | `src/server/domains/exception/service.ts` |
 | Pure rules | `lifecycle.ts`, `rules.ts`, `routing.ts`, `policy.ts`, `filters.ts`, `taxonomy.ts` in the same folder |
+| Metrics and overview | `metrics.ts` (registered exception metrics and the overview charts, ADR-029) |
 | Reassessment flags | `reassessment.ts` (cleared from the risk assessment service on approval) |
 | Authorization | `canViewException`, `canOnException`, `requireOnException`, `exceptionVisibilityWhere`, `exceptionApprovalBlocker` in `src/server/authz/authorize.ts` |
 | Demo data | `prisma/demo-exceptions.ts` |
 
-Navigation: **Risk Management → Exception Management** expands to Exception Register, Create
-Exception, My Exceptions, My Approvals (with a count of steps waiting for the signed-in person),
+Navigation: **Risk Management → Exception Management** expands to Exception Overview, Exception
+Register, Create Exception, My Exceptions, My Approvals (with a count of steps waiting for the signed-in person),
 Expiring Exceptions, Overdue Exceptions, Renewal Requests, Risk Acceptance Records and Audit
-History. Overview, Compensating Controls, Remediation Plans, Reports and Analytics and
-Administration are defined but hidden until built (ADR-011).
+History. Compensating Controls, Remediation Plans, Reports and Analytics and Administration are
+defined but hidden until built (ADR-011).
 
 ## Lifecycle
 
@@ -315,9 +316,22 @@ audited, formula-safe). The other lists are the register with a fixed filter:
 | Risk Acceptance Records | every acceptance record the person can see |
 
 The register also filters on Emergency and Periodic review (overdue), and from links on
-"expired or review overdue" and "linked risk needs reassessment". The CSV export adds Emergency,
+"expired or review overdue" and "linked risk needs reassessment". Links from the overview add
+filters shown as removable chips: legal entity, geography, awaiting a decision, crown jewel
+scope, SOX relevant, residual likelihood and impact, request, authorization start, approval and
+closure date ranges (whole UTC days), approved at least once, ever authorized, renewed at least
+n times, and closure outcome (after validation, on time, after expiry). The CSV export adds Emergency,
 Next review and Review overdue columns.
 | Audit History | audit events for exception records (requires `audit.view`) |
+
+## Overview
+
+`/exceptions/overview` (requires `exception.view`) shows 19 registered metrics and the charts the
+exception dashboard specification calls for, each linked to the register rows it counts, with
+global filters. Active authorizations are counted apart from requests, expired, closed and
+rejected exceptions; ratios show their numerator and denominator; figures without a data source
+yet are listed as unavailable. Definitions and the reconciliation rule are in
+[METRICS_AND_DASHBOARDS.md](METRICS_AND_DASHBOARDS.md).
 
 ## Access
 
@@ -424,7 +438,7 @@ audit events record the real seed time. `npm run db:remove-demo` removes them.
 ## Not built yet
 
 Control testing; remediation plans and tasks; creating a draft risk
-from an exception; the overview dashboard and charts; email and Teams reminders (in-app
+from an exception; reports and figures as of a past date; email and Teams reminders (in-app
 reminders for expiry, reviews and approval targets arrived with G6; statuses are still derived when
 read); administration of the exception routing policy and
 categories (the exception policy versions are fixed; the Policy Library of G5 holds the governed
@@ -440,7 +454,7 @@ phases, and the exception module is their first consumer (see
 |---|---|
 | E4 control testing, remediation plans | G11 (findings and remediation actions), G12 (control testing) |
 | E5 business-unit and regional scoping | G1 (delivered, ADR-022) |
-| E6 overview, saved views, snapshots and as-of validity, reports, My Work widget | G2 (saved views, delivered), G6 (My Work, delivered), G8, G27, G32 |
+| E6 overview, saved views, snapshots and as-of validity, reports, My Work widget | G2 (saved views, delivered), G6 (My Work, delivered), G8 (overview, delivered, ADR-029), G27, G32 |
 | E7 notifications, reminders, scheduled sweep | G6 (delivered: in-app reminders; there is no sweep, because statuses are derived) |
 | E8 policy and category administration | after G5 (delivered: the Policy Library and the approval engine, ADR-026) and G10 |
 | E9 integrations, AI, audit hash chain, hardening | G20, G36 to G38, G41 |

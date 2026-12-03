@@ -369,6 +369,46 @@ in G21); what they check is unchanged.
   header-less requests, and sends `no-store`.
 - No existing test was changed.
 
+## Metric registry, global filters and charts (platform phase G8)
+
+- `tests/unit/metric-registry.test.ts`: the 15 risk metric keys in order and the pinned metrics
+  version `1fdc3e248840`; what changes a version (calculation, filters, measure, date range) and
+  what does not (label, definition); unique keys and every metric filter, ratio numerator and
+  date range parsing with its register's schema; the exception metric set, its groups and its
+  unavailable list; the filter bar controls per domain; the exception overview navigation item
+  with `exception.view`. Global filters: preset periods and explicit dates as UTC days, refusals
+  (inverted range, unknown period or severity, oversized id), the mapping of every dimension to
+  the risk and exception registers, "not applied" when a domain cannot use a dimension, when a
+  figure fixes it to another value and when a figure is a position today or has its own period,
+  and the page-level summary. The new exception register filters as where clauses (undecided
+  requests, crown jewel, SOX, residual cells, UTC day ranges, closure outcomes, approvals,
+  authorizations, renewals) and their refusals. Month and age buckets, and the chart scales
+  (steps, axes, clamping, bands, stacks, label thinning).
+- `tests/integration/metric-registry.test.ts`: the generic reconciliation. It seeds a copy of
+  the demo organization with `seedDemoOrganization` under its own slug and e-mail domain, then for
+  every registered domain and metric checks that the value (or a ratio's numerator and
+  denominator, or an average's population) equals the row count of the register view its link
+  opens, read through the register's list service: as the risk manager, a read-only user and a
+  user limited to one business unit, and with severity, business unit with a period, owner, and a
+  date range with severity applied. Ratios and averages equal their parts. Every linked chart
+  value on the exception overview, and every heat map cell and category figure on the executive
+  dashboard, also equals its drill-down. The hidden-by-access count stays organization-wide under
+  filters. Refusals: a user without the view permission (overview, evaluation, counting,
+  dashboard), invalid global and register filters, and another organization (all figures empty,
+  and an id from the demo copy selecting nothing).
+- `tests/e2e/metric-registry.spec.ts`: a risk manager opens the exception overview from the menu,
+  clicks four count tiles, a ratio's numerator and denominator, and a status bar, and each time the
+  register shows the same number of rows; opens a chart's table fallback; sees unavailable metrics
+  listed as unavailable. With severity and a period applied, a figure defined by its own severity
+  and a point-in-time figure say what they did not apply, and the drill-down carries the filters.
+  On the executive dashboard there is no date control, a business-unit filter carries into the
+  drill-down with the same count, and a date range in the address is reported as not applied.
+  Reads only, so it can be rerun. There is no browser test of a person without `exception.view`,
+  because every demo persona has it; the integration and unit tests cover the refusal and the
+  menu entry.
+- The demo seed's body moved from `prisma/seed.ts` to `prisma/demo-organization.ts` unchanged,
+  with the organization name, slug and e-mail domain as parameters. No existing test was changed.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
@@ -398,12 +438,12 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 655 passed, 0 failed, 29 files |
-| Vitest, integration | 373 passed, 0 failed, 19 files |
-| Playwright with installed Chrome | 34 passed, 0 failed |
+| Vitest, unit | 683 passed, 0 failed, 30 files |
+| Vitest, integration | 382 passed, 0 failed, 20 files |
+| Playwright with installed Chrome | 37 passed, 0 failed |
 | `next build` | succeeded |
 
-Counts are from platform phase G7 (global search, ADR-028), which added `tests/unit/global-search.test.ts`, `tests/integration/global-search.test.ts` and `tests/e2e/global-search.spec.ts` and changed no existing test. Platform phase G6 (scheduler, notifications and My Work, ADR-027) added `tests/unit/my-work.test.ts`, `tests/integration/my-work.test.ts` and `tests/e2e/my-work.spec.ts`. Platform phase G5 (workflow and approval engine with the Policy Library, ADR-026) added `tests/unit/workflow-definition.test.ts`, `tests/unit/policy-library.test.ts`, `tests/integration/policy-library.test.ts` and `tests/e2e/policy-library.spec.ts` (described in the G5 section above) and changed `authz.test.ts`, `saved-view.test.ts` and `db-protections.test.ts` for the new permissions, register and protections; none was loosened. Platform phase G4 (shared evidence library, ADR-025) added `tests/unit/evidence-library.test.ts` (classification floor, expiry boundaries, review blocker, completeness by role, library filters and saved views), `tests/integration/evidence-library.test.ts` (catalog and numbering, reuse across two controls and an exception, refused links without access to either side, wrong organization, scope and clearance, stale `rowVersion`, the hidden-link count, export, download IDOR, reviewer separation of duties in the service and the database, append-only reviews, the expiry boundary, library evidence on assessed controls, the classification floor, frozen documents, and the rollback with record preservation) and `tests/e2e/evidence-library.spec.ts` (upload once, link to a second control and an exception, review by someone else; a read-only user without export). It changed `authz.test.ts` to state the new evidence grants exactly, `exception-authz.test.ts` for the owner clause in the evidence filter, and `saved-view.test.ts` and `governance.test.ts` for the evidence register and library evidence on assessed controls; none was loosened. Platform phase G3 (organization context and inventory, ADR-024) added `tests/unit/inventory.test.ts`, `tests/integration/inventory.test.ts`, `tests/integration/organization.test.ts` and `tests/e2e/inventory.spec.ts`. Platform phase G2 (shared record kit, ADR-023) added `tests/unit/record-kit.test.ts`, `tests/integration/record-kit.test.ts` and `tests/e2e/record-kit.spec.ts` and extended `saved-view.test.ts`. Platform phase G0 added `docs-consistency.test.ts` with 6 tests and no application code. The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
+Counts are from platform phase G8 (metric registry, global filters and charts, ADR-029), which added `tests/unit/metric-registry.test.ts`, `tests/integration/metric-registry.test.ts` and `tests/e2e/metric-registry.spec.ts` and changed no existing test. Platform phase G7 (global search, ADR-028) added `tests/unit/global-search.test.ts`, `tests/integration/global-search.test.ts` and `tests/e2e/global-search.spec.ts` and changed no existing test. Platform phase G6 (scheduler, notifications and My Work, ADR-027) added `tests/unit/my-work.test.ts`, `tests/integration/my-work.test.ts` and `tests/e2e/my-work.spec.ts`. Platform phase G5 (workflow and approval engine with the Policy Library, ADR-026) added `tests/unit/workflow-definition.test.ts`, `tests/unit/policy-library.test.ts`, `tests/integration/policy-library.test.ts` and `tests/e2e/policy-library.spec.ts` (described in the G5 section above) and changed `authz.test.ts`, `saved-view.test.ts` and `db-protections.test.ts` for the new permissions, register and protections; none was loosened. Platform phase G4 (shared evidence library, ADR-025) added `tests/unit/evidence-library.test.ts` (classification floor, expiry boundaries, review blocker, completeness by role, library filters and saved views), `tests/integration/evidence-library.test.ts` (catalog and numbering, reuse across two controls and an exception, refused links without access to either side, wrong organization, scope and clearance, stale `rowVersion`, the hidden-link count, export, download IDOR, reviewer separation of duties in the service and the database, append-only reviews, the expiry boundary, library evidence on assessed controls, the classification floor, frozen documents, and the rollback with record preservation) and `tests/e2e/evidence-library.spec.ts` (upload once, link to a second control and an exception, review by someone else; a read-only user without export). It changed `authz.test.ts` to state the new evidence grants exactly, `exception-authz.test.ts` for the owner clause in the evidence filter, and `saved-view.test.ts` and `governance.test.ts` for the evidence register and library evidence on assessed controls; none was loosened. Platform phase G3 (organization context and inventory, ADR-024) added `tests/unit/inventory.test.ts`, `tests/integration/inventory.test.ts`, `tests/integration/organization.test.ts` and `tests/e2e/inventory.spec.ts`. Platform phase G2 (shared record kit, ADR-023) added `tests/unit/record-kit.test.ts`, `tests/integration/record-kit.test.ts` and `tests/e2e/record-kit.spec.ts` and extended `saved-view.test.ts`. Platform phase G0 added `docs-consistency.test.ts` with 6 tests and no application code. The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
 unit tests for the file policy, scanner protocol, Markdown renderer, cross-site check and
 evidence rules (and evidence cases in `exception-authz.test.ts` and `db-protections.test.ts`),
 the integration file `evidence.test.ts` (files, refused files, scanner stubs, hash tamper

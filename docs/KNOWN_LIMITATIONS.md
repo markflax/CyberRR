@@ -59,6 +59,32 @@ Stated plainly so that nobody relies on something that is not there.
   integration test checks it.
 - Several metrics called for in the specification are listed on the dashboard as unavailable
   because nothing produces their data yet.
+
+## Metrics, global filters and charts (G8)
+
+- Global filters take one value per dimension (one business unit, one owner). Control domain,
+  framework, vendor tier, assessment type and remediation status are not in the filter bar
+  because their modules do not exist yet.
+- The executive dashboard's figures are all positions today, so it offers no date range; a date
+  range in its address is reported as not applied. On the exception overview a date range applies
+  only to the closure rate, the approval turnaround and the request trend.
+- The exception overview counts only the exceptions the reader may see and, unlike the executive
+  dashboard, does not say how many are hidden. Today every internal role sees every exception
+  within its clearance and scope; restricted exceptions and business-unit scoping can make the
+  figures smaller than the organization's.
+- Figures are worked out from today's data. "Valid on a past date" and status trends need
+  reporting snapshots (G27); the request trend counts requests by the date they were created,
+  which does not change later.
+- The approval turnaround uses each exception's latest approval (a renewal replaces the first)
+  and counts calendar time, not working days. The average age counts from the first
+  authorization start, across renewals.
+- The exception overview's charts are read on every page view; there is no caching. Each chart
+  value is one count query, so a large register makes the page slower (not measured beyond the
+  demo data).
+- Chart values with no register filter that can show them (exceptions with no business unit or
+  no region) are shown without a link.
+- Position snapshots record the risk figures without global filters, and do not record the
+  exception figures.
 - Treatments are created only by approving an assessment; one cannot be added to a risk
   directly, and its action text and owner cannot be edited afterwards.
 - All demo records were created at seed time, so the demo shows no overdue reviews or treatments
@@ -299,7 +325,7 @@ Phases 1 to 3 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MAN
 - Policy v1 and the categories are fixed; there is no administration screen. Approval routing
   has no privacy, legal, compliance, finance or committee steps.
 - Access is by role, clearance and party. Business-unit and regional scoping is not built (D5).
-- No overview dashboard, charts, reports, snapshots or
+- The exception overview (G8) shows today's position; there are no reports, snapshots or
   "valid on date D" history view. Expiring and overdue lists reflect today only.
 - Approvers are reminded of waiting and overdue steps in-app when the scheduled job runs. Target
   dates for approval steps are shown, not enforced.

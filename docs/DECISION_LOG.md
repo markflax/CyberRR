@@ -1269,3 +1269,66 @@ filter in its owning service; duplicating it in SQL would let the two drift).
 every record; global search then fails, so the application must be rolled back with it. A new
 record type joins search by adding the column in a migration and implementing its adapter's
 `search`.
+
+## ADR-029: Metric registry, global filters and an SVG chart kit (platform phase G8)
+
+**Status:** accepted. Implements section 5.9 of the platform plan; folds exception phase E6 (the
+exception dashboard) into the platform. Details in [METRICS_AND_DASHBOARDS.md](METRICS_AND_DASHBOARDS.md).
+
+**Context.** Until G8 the executive dashboard's 15 figures were defined in the dashboard module,
+each as a risk register filter, and position snapshots compared figures only when a version over
+those definitions matched. The plan asks every domain to register its metrics with a definition,
+a calculation and a drill-down filter in its own register's schema, a generic test that every
+metric equals its drill-down count, one schema of global filters mapped to each domain with
+filters that cannot apply reported as "not applied", an SVG chart kit with table fallbacks that
+never relies on colour alone, and the exception overview at `/exceptions/overview`.
+
+**Decisions.**
+
+1. **A figure is a register view.** Every registered metric is a count, a ratio of two counts or
+   an average over one, of a register filter applied through that register's own schema, query
+   and visibility (`riskScopeWhere`, `exceptionScopeWhere`). No metric has its own query. This
+   makes reconciliation true by construction and lets one generic test check it.
+2. **Domain modules, one registry.** Each domain defines its metrics in `domains/<domain>/metrics.ts`
+   with `defineMetricDomain`, typed by its own filter schema, and `platform/metrics/registry.ts`
+   lists the domains. The platform code knows nothing about risks or exceptions.
+3. **The risk metrics move unchanged.** Same keys, order, filters and calculation text, so the
+   version stays `1fdc3e248840` and existing snapshots still compare. The version formula is
+   unchanged for count metrics; ratio, average and date-range metrics also include those fields.
+   Labels and definitions stay outside the version, as before.
+4. **Ratios and averages show their parts.** A ratio carries its numerator and denominator, each
+   a register link; a ratio of an empty population is null and shown as "—", not 0%. An average
+   carries its population, counted by the same read that sums the quantity.
+5. **Global filters map per domain, explicitly.** Each domain answers every dimension: a register
+   filter, or a reason it does not apply. A dimension is not applied when the domain cannot use
+   it, when the figure fixes the same filter to another value, or (for the date range) when the
+   figure is a position today. Tiles and the filter bar show what was not applied and why. Pages
+   offer only the controls their figures can use. Dimensions for modules not yet built (control
+   domain, framework, vendor tier, assessment type, remediation status) are left out of the schema
+   until those modules exist.
+6. **Register filters added, not metric-only predicates.** The exception metrics needed filters
+   the register lacked (closure outcome, renewals, date ranges, crown jewel, SOX and others). They
+   were added to the register's schema, where clause and chips, so every drill-down is a register
+   view a person can open, save and export.
+7. **Server-rendered SVG, no chart library.** Five components (bar, stacked bar, trend line, aging
+   buckets, matrix) with pure scale functions. Value labels as text, a pattern per series and
+   band initials in the matrix, links on every value, and a table fallback. Tailwind fill and
+   stroke classes, so no inline styles. No client JavaScript.
+8. **Reconciliation against a copy of the demo data.** The demo seed's body moved to
+   `prisma/demo-organization.ts` (`seedDemoOrganization`), which the integration test calls with
+   its own slug and e-mail domain. The test walks every registered domain and metric, and every
+   linked chart value and dashboard heat-map and category figure, as three kinds of user and with
+   global filters. The copy's personas are deactivated after seeding so the development sign-in
+   used by the browser tests lists only the real demo.
+9. **No audit, no new permission.** Dashboards read; reads of figures are not audited, as for
+   the existing dashboard. The overview needs `exception.view` (permissions stay at 53).
+
+**Alternatives not taken.** A chart library such as Recharts or Chart.js (a client bundle, inline
+styles under the CSP, and an ADR-level dependency for five simple charts). Metric-specific SQL
+(fast, but each figure could drift from its drill-down). A single global filter applied
+regardless of domain (a filter silently ignored by some figures). Counting hidden exceptions on
+the overview (left for G28, where every dashboard gets the same disclosure).
+
+**Consequence.** A new domain joins every dashboard by registering metrics; the reconciliation
+test covers it once its register is added to the test's map, which the type requires. A new global
+dimension must be answered by every domain before it compiles.

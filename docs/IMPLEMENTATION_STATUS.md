@@ -16,8 +16,9 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G5: workflow and approval engine, with the Policy Library | delivered: approval definitions as versioned data changed by proposal and approval (`/admin/workflows`), immutable record versions with SHA-256, approval runs and steps with SLA and escalation shown, append-only decisions bound to the record version and hash, segregation of duties in the service, engine and database, material change invalidating open steps; the Policy Library (`/policies`) with documents, versions, approval, publication, control links, evidence on a version, and exceptions naming the published version they deviate from (ADR-026, [POLICY_LIBRARY.md](POLICY_LIBRARY.md)) |
 | G6: scheduler, notifications and My Work | delivered: `npm run jobs:run` run by an external scheduler under the service identity `scheduler` (actor type System in the audit history), advisory-locked and idempotent, with `Job` and `JobRun` and a Scheduled Jobs page; read-only job context that cannot change records or decide; in-app notifications with dedupe keys, inbox, preferences and the menu badge; reminders for approvals waiting and past SLA (risk, exception and policy, including escalation), exception expiry and reviews, evidence expiry, policy reviews and acknowledgements; policy acknowledgement campaigns; approval delegation used for policy approvals with segregation of duties in the service and database; My Work replacing My Workspace at `/workspace`; email and Teams adapters behind flags that are off (ADR-027) |
 | G7: global search | delivered: generated full-text search vectors with GIN indexes on risks, exceptions, controls, policies, evidence, assets and business processes; injection-safe query parsing; search through each record registry adapter with that type's own visibility (hidden and other-organization records never returned or counted); evidence documents as a registry record type; `POST /api/v1/search`; a keyboard-accessible command palette (Ctrl+K) for pages and records, replacing the risk-only header search; not audited and the query not logged (ADR-028) |
-| G8: metric registry and global filters | next |
-| G9 to G41 | not started; see section 8 of the plan |
+| G8: metric registry, global filters, chart kit and exception overview | delivered: metrics registered per domain with definition, calculation, source, period and a drill-down in the register's own filter schema; the 15 risk metrics moved unchanged (version `1fdc3e248840`); 19 exception metrics including ratios with numerator and denominator and averages with their population; global filter bar (date range, business unit, legal entity, geography, risk category, severity, owner) mapped per domain with "not applied" shown; SVG chart kit with table fallbacks; `/exceptions/overview` in the menu; generic reconciliation test over a copy of the demo data (ADR-029, [METRICS_AND_DASHBOARDS.md](METRICS_AND_DASHBOARDS.md)) |
+| G9: control library v2 and Blade 3 navigation | next |
+| G10 to G41 | not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -48,7 +49,8 @@ folded into the platform plan.
 | Treatment progress | start, report complete with evidence reference, independent validation or rejection, cancel with reason, change due date with reason (original kept); segregation of duties (service and database); risk lifecycle follows its treatments; rating never changed |
 | Close and reopen | CISO closes from Monitoring with a reason (not the owner, no unfinished treatments); CISO or risk manager reopens into Assessment; closed risks kept and excluded from open-risk counts |
 | Approval | submit, approve, return; CISO required for Critical or outside tolerance; segregation of duties (service and database) |
-| Dashboard | 15 drill-down metrics with definitions, three heat maps, unavailable metrics listed as such |
+| Dashboard | 15 drill-down metrics with definitions, three heat maps and a category breakdown, unavailable metrics listed as such; a global filter bar (business unit, legal entity, geography, risk category, severity, owner) applied to every figure and carried into every link, with filters a figure cannot use shown as not applied |
+| Exception overview | `/exceptions/overview` (`exception.view`): 19 registered exception metrics (position, exposure, rates and timing; ratios with numerator and denominator, averages with their population), charts by status, by month requested, by business unit and residual rating, by age, by residual likelihood and impact, by geography and by category, each with links and a table fallback; global filters including a date range; unavailable metrics listed as such. See [METRICS_AND_DASHBOARDS.md](METRICS_AND_DASHBOARDS.md) |
 | Assessment history | prior approved assessments superseded and retained; no recalculation on methodology change |
 | Audit history | append-only events for every mutation and export; actor type (person, system or integration) and service identity; viewer with an actor filter; database protection |
 | Scheduler and notifications | `npm run jobs:run` (reminders job), Scheduled Jobs page (`job.view`), in-app inbox at `/notifications` with preferences, bell badge; email and Teams adapters off by default (see [MY_WORK_AND_NOTIFICATIONS.md](MY_WORK_AND_NOTIFICATIONS.md)) |
@@ -94,7 +96,7 @@ folded into the platform plan.
 
 The remaining exception management phases are folded into the platform plan (section 6.1 of
 [GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md)): control testing and remediation to G11 and G12,
-business-unit scoping to G1, overview dashboard and reports to G8 and G27 to G32,
+business-unit scoping to G1, overview dashboard to G8 (delivered) and reports to G27 to G32,
 notifications and scheduled processing to G6 (delivered), integrations and AI to G20 and G36 to G38.
 
 Not started: control testing, evidence on modules other than controls, assessed controls and

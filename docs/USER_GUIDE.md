@@ -39,6 +39,39 @@ Shows the current position of the register. Each tile is a count of risks.
 - Metrics that have no data source yet are listed as unavailable with the reason. They are not
   shown as zero.
 - "No approved assessment" counts risks whose exposure is unknown. They are not low risks.
+- The filter bar narrows every figure to a business unit, legal entity, geography, risk category,
+  severity (residual rating) or owner. Select **Apply filters**; the tiles, heat maps and the
+  category table change, and selecting any of them opens the register with the same filters. A
+  tile that cannot use a filter says so (for example "Critical residual" with severity High), and
+  the bar lists filters no figure on the page can use. **Clear** removes them. A filtered
+  dashboard is a link you can bookmark or share; the person opening it sees only what they may.
+- The warning about risks hidden by your access counts the whole register, whatever filters you
+  apply.
+
+## Exception Overview
+
+Under **Risk Management → Exception Management → Exception Overview**, for anyone who can view
+exceptions. Every figure counts only the exceptions you may see, works out status from today's
+date, and opens the register showing exactly those exceptions.
+
+- **Authorization position**: active (valid today), requests awaiting a decision, renewals
+  awaiting a decision, expired and not resolved, expiring in 30 days, periodic review overdue.
+- **Exposure of active exceptions**: critical and high residual, outside appetite and outside
+  tolerance, emergency, crown jewel scope, SOX relevant, and exceptions whose linked risk needs
+  reassessment.
+- **Rates and timing**: closed on time, renewed at least once, renewed more than once, average age
+  and average approval turnaround. A rate shows its numerator and denominator, and each opens its
+  own list; a rate with nothing to count shows "—", not 0%. An average shows how many exceptions
+  it covers.
+- **Charts**: by status, requests by month, active exceptions by business unit and residual
+  rating, by age, by residual likelihood and impact, by geography and by category. Select a bar,
+  point, segment or marker to open its exceptions, or **Show as a table** for the numbers.
+- **Filters**: as on the executive dashboard, plus a period or dates. The date range applies to
+  the closure rate (closure date), the approval turnaround (approval date) and the request trend
+  (request date); every other figure is today's position and says the date range is not applied.
+  Risk category does not apply to exceptions, which have their own categories.
+- Figures that cannot be calculated yet (compensating control failures, remediation completion,
+  validity on a past date, a breakdown by policy) are listed as unavailable, not as zero.
 
 ## Cyber Risk Register
 
@@ -464,5 +497,5 @@ Importing risks or assets from Excel or JSON, updating existing risks or assets 
 importing business processes, deleting organization structure entries, shared saved views (views are personal), email and Teams notifications (built, not enabled), adding a
 treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
 reports. For evidence: removing a link, and a report of stored files no document uses. For policies: retiring a document and bulk approval. Delegation of risk and exception approvals. For exceptions: creating a risk from an exception, remediation plans
-and the overview dashboard. See
+and reports. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
