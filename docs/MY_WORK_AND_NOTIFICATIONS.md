@@ -23,9 +23,11 @@ whether or not the scheduler has run.
 | Approval delegations | Delegations I gave or received (upcoming, in force, or ended or revoked in the last 30 days), and the form to delegate | `policy.approve`, or anyone who has received one |
 | My remediation actions | Remediation actions I own that are not finished (overdue first, then by due date), and actions reported complete that I may validate (never one I own or reported) | `finding.view` |
 | My findings | Open findings I own, with the number past their target date | `finding.view` |
+| My control tests | My draft tests, and tests awaiting a review I may give (never my own or of a control I operate), oldest submission first (G12) | `control.test` or `control.reviewTest` |
 
-Evidence requests, questionnaires and tests due join My Work when those modules are built. No
-reminders are sent for remediation actions or findings yet (G11, ADR-032).
+Evidence requests and questionnaires join My Work when those modules are built. No reminders are
+sent for remediation actions, findings or control tests yet (G11, ADR-032; G12, ADR-033); tests
+due by plan are shown on the control testing overview.
 
 ## Notifications
 

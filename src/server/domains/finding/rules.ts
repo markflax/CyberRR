@@ -6,7 +6,8 @@ import { UNFINISHED_REMEDIATION } from "@/server/domains/remediation/rules";
  *
  * - A finding starts Open. Adding its first remediation action moves it to In Remediation.
  * - It is closed by a person, with a reason, once every remediation action is validated or
- *   cancelled. Closing never closes, accepts or changes a linked risk.
+ *   cancelled and, for a control deficiency that requires a retest, once a later reviewed test has
+ *   found the control effective (G12). Closing never closes, accepts or changes a linked risk.
  * - A closed finding can be reopened with a reason; it returns to In Remediation when it still has
  *   unfinished actions, otherwise to Open.
  */
@@ -28,8 +29,9 @@ export function statusAfterActionAdded(current: FindingStatus): { status: Findin
 }
 
 /** Why the finding cannot be closed now, or null. */
-export function findingCloseBlocker(current: FindingStatus, actionStatuses: readonly RemediationStatus[]): string | null {
+export function findingCloseBlocker(current: FindingStatus, actionStatuses: readonly RemediationStatus[], retestPending = false): string | null {
   if (current === "CLOSED") return "The finding is already closed.";
+  if (retestPending) return "This control deficiency requires a retest. It can be closed once a later reviewed test finds the control effective.";
   const unfinished = actionStatuses.filter((s) => UNFINISHED_REMEDIATION.includes(s)).length;
   if (unfinished > 0) {
     return `${unfinished} remediation action${unfinished === 1 ? " is" : "s are"} not yet validated or cancelled. Finish or cancel ${unfinished === 1 ? "it" : "them"} before closing the finding.`;

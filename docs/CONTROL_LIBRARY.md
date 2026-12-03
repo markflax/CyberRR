@@ -108,10 +108,14 @@ item whose children are the blade's tabs (plan section 7). Enabled now:
 | Evidence Library | `/evidence` | `evidence.view` |
 | Policy Exceptions | `/policies/exceptions` | `exception.view` |
 | Change History | `/controls/history` | `audit.view` |
+| Overview | `/controls/overview` | `control.view` (G12) |
+| Control Testing | `/controls/tests` | `control.view` (G12) |
+| Control Deficiencies | `/controls/deficiencies` | `finding.view` (G12) |
 
-Overview, Framework Library, Framework Mapping, Statement of Applicability, Control Assessments,
-Control Testing, Control Deficiencies and Compliance Obligations are disabled until the phases
-that build them (G10, G12, G13, G15), following ADR-011. Addresses did not change.
+Framework Library, Framework Mapping and Compliance Obligations arrived with G10. Statement of
+Applicability and Control Assessments stay disabled until the phases that build them (G13, G15),
+following ADR-011. Addresses did not change. A control's detail page gains **Testing** and
+**Deficiencies** tabs (G12); see [CONTROL_TESTING.md](CONTROL_TESTING.md).
 
 - **Policy Exceptions** is the exception register with one filter fixed: exceptions that name a
   library policy version they deviate from (`deviatesFromPolicy`). Exceptions that only mention a

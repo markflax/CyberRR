@@ -9,6 +9,7 @@ import { getContext } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
 import { submissionIssues } from "@/server/domains/assessment/rules";
 import { factsOf, getAssessmentWorkspace } from "@/server/domains/assessment/service";
+import { latestResultsForControls } from "@/server/domains/controltest/service";
 import { listControlEvidenceChoices } from "@/server/domains/evidence/service";
 import { todayUtc } from "@/server/validation";
 
@@ -43,6 +44,10 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
   const { definition, previousApproved, controls, people, appetite } = workspace as Required<typeof workspace>;
   const s = (value: string | null) => value ?? "";
   const evidenceChoices = await listControlEvidenceChoices(ctx, controls.map((c) => c.id), risk.classification);
+  const latest = await latestResultsForControls(ctx, [...new Set([...controls.map((c) => c.id), ...draft.controls.map((c) => c.controlId)])]);
+  const latestTests = Object.fromEntries(
+    [...latest].map(([id, t]) => [id, { testNumber: t.testNumber, design: t.design, operating: t.operating, overall: t.overall, reviewedAt: t.reviewedAt.toISOString(), ruleVersion: t.ruleVersion }]),
+  );
   const selectedEvidence = Object.fromEntries(draft.controls.filter((c) => c.evidenceId && c.evidence).map((c) => [c.evidenceId, c.evidence?.evidenceNumber ?? ""]));
 
   return (
@@ -60,6 +65,8 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
         controlsLibrary={controls}
         evidenceChoices={evidenceChoices}
         selectedEvidence={selectedEvidence}
+        latestTests={latestTests}
+        controlTestCheck={draft.controlTestCheck}
         people={people}
         previous={
           previousApproved
@@ -91,6 +98,7 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
             operatingEffectiveness: c.operatingEffectiveness,
             evidenceReference: s(c.evidenceReference),
             evidenceId: s(c.evidenceId),
+            testOverrideRationale: s(c.testOverrideRationale),
           })),
           residualLikelihood: draft.residualLikelihood,
           residualImpact: draft.residualImpact,
@@ -121,7 +129,7 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
           targetScore: draft.targetScore,
           targetRating: draft.targetRating,
           appetite: { status: appetite.status, explanation: appetite.explanation },
-          issues: submissionIssues(factsOf(draft), todayUtc()),
+          issues: submissionIssues(factsOf(draft, latest), todayUtc()),
         }}
       />
     </>

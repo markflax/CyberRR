@@ -524,6 +524,31 @@ export async function lockControlForEvidence(tx: Tx, ctx: RequestContext, contro
   return findControlForEvidence(tx, ctx, { id: controlId });
 }
 
+const CONTROL_TESTING_SELECT = {
+  id: true,
+  organizationId: true,
+  controlCode: true,
+  name: true,
+  ownerId: true,
+  operatorId: true,
+  implementationStatus: true,
+  testingFrequency: true,
+  compensatedBy: { select: { compensatingControl: { select: { controlCode: true, name: true } } }, orderBy: { createdAt: "asc" } },
+} satisfies Prisma.ControlSelect;
+export type TestingControlRecord = Prisma.ControlGetPayload<{ select: typeof CONTROL_TESTING_SELECT }>;
+
+/** A control with what control testing needs (operator, owner, compensating controls), for the control testing domain. Not found unless the caller holds `control.view`. */
+export async function findControlForTesting(db: Db | Tx, ctx: RequestContext, where: { id: string } | { controlCode: string }): Promise<TestingControlRecord> {
+  const found = await findControlForEvidence(db, ctx, where);
+  return db.control.findUniqueOrThrow({ where: { id: found.id }, select: CONTROL_TESTING_SELECT });
+}
+
+/** Locks the control row for the rest of the transaction and re-reads it, so its operator cannot change under a review. */
+export async function lockControlForTesting(tx: Tx, ctx: RequestContext, controlId: string): Promise<TestingControlRecord> {
+  await lockControl(tx, ctx, controlId);
+  return findControlForTesting(tx, ctx, { id: controlId });
+}
+
 // ───────────────────────────── Detail ─────────────────────────────
 
 const CONTROL_DETAIL_INCLUDE = {

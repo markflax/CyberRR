@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import type { FindingStatus } from "@/generated/prisma/enums";
 import { diff, recordAudit } from "@/server/audit/audit";
 import {
   can,
@@ -20,7 +21,7 @@ import { statusAfterActionAdded } from "@/server/domains/finding/rules";
 import { remediationFilterSchema, remediationListQuerySchema, type RemediationFilters } from "@/server/domains/finding/schemas";
 import { findVisibleFinding, lockVisibleFinding } from "@/server/domains/finding/service";
 import { allocateIdentifier } from "@/server/domains/ids";
-import { parse, toDate, todayUtc } from "@/server/validation";
+import { isoDay, parse, toDate, todayUtc } from "@/server/validation";
 import {
   dependencyBlocker,
   dueDateChangeBlocker,
@@ -133,6 +134,61 @@ const estimate = (n: number | undefined) => (n === undefined ? null : n.toFixed(
 
 export type RemediationParent = { findingId: string } | { exceptionId: string };
 
+type ParentAudit = { recordType: "Finding" | "Exception"; recordId: string; recordLabel: string };
+
+/** Moves a finding to In Remediation when an action is added to it, audited. Refuses a closed finding. */
+async function advanceFinding(tx: Tx, ctx: RequestContext, finding: { id: string; findingNumber: string; status: FindingStatus }) {
+  const next = statusAfterActionAdded(finding.status);
+  if ("blocker" in next) throw workflow(next.blocker);
+  if (next.status === finding.status) return;
+  await tx.finding.update({ where: { id: finding.id }, data: { status: next.status, rowVersion: { increment: 1 } } });
+  await recordAudit(tx, ctx, {
+    action: "finding.status_changed",
+    recordType: "Finding",
+    recordId: finding.id,
+    recordLabel: finding.findingNumber,
+    previousValues: { status: finding.status },
+    newValues: { status: next.status, cause: "remediation action added" },
+  });
+}
+
+async function insertAction(
+  tx: Tx,
+  ctx: RequestContext,
+  link: { findingId: string } | { exceptionId: string },
+  parentAudit: ParentAudit,
+  fields: { title: string; description: string | null; ownerId: string; dueDate: Date; estimatedCost: string | null; estimatedRiskReduction: string | null },
+  now: Date,
+) {
+  const actionNumber = await allocateIdentifier(tx, ctx.organizationId, "REMEDIATION", now);
+  const action = await tx.remediationAction.create({
+    data: {
+      organizationId: ctx.organizationId,
+      actionNumber,
+      ...link,
+      title: fields.title,
+      description: fields.description,
+      ownerId: fields.ownerId,
+      originalDueDate: fields.dueDate,
+      currentDueDate: fields.dueDate,
+      estimatedCost: fields.estimatedCost,
+      estimatedRiskReduction: fields.estimatedRiskReduction,
+      createdById: ctx.userId,
+    },
+  });
+  const values = {
+    title: action.title,
+    ownerId: action.ownerId,
+    originalDueDate: isoDay(fields.dueDate),
+    parent: parentAudit.recordLabel,
+    ...(fields.estimatedCost !== null ? { estimatedCost: fields.estimatedCost } : {}),
+    ...(fields.estimatedRiskReduction ? { estimatedRiskReduction: fields.estimatedRiskReduction } : {}),
+  };
+  await recordAudit(tx, ctx, { action: "remediation.created", recordType: "RemediationAction", recordId: action.id, recordLabel: actionNumber, newValues: values });
+  await recordAudit(tx, ctx, { action: `${parentAudit.recordType === "Finding" ? "finding" : "exception"}.remediation_added`, ...parentAudit, newValues: { actionId: action.id, actionNumber } });
+  return action;
+}
+
 export async function createRemediationAction(ctx: RequestContext, parent: RemediationParent, raw: unknown, now: Date = new Date()) {
   const db = getDb();
   if ("findingId" in parent) await findVisibleFinding(db, ctx, { id: parent.findingId });
@@ -145,23 +201,11 @@ export async function createRemediationAction(ctx: RequestContext, parent: Remed
   await assertOwner(db, ctx, input.ownerId);
 
   return db.$transaction(async (tx) => {
-    let parentAudit: { recordType: string; recordId: string; recordLabel: string };
+    let parentAudit: ParentAudit;
     let link: { findingId: string } | { exceptionId: string };
     if ("findingId" in parent) {
       const finding = await lockVisibleFinding(tx, ctx, parent.findingId);
-      const next = statusAfterActionAdded(finding.status);
-      if ("blocker" in next) throw workflow(next.blocker);
-      if (next.status !== finding.status) {
-        await tx.finding.update({ where: { id: finding.id }, data: { status: next.status, rowVersion: { increment: 1 } } });
-        await recordAudit(tx, ctx, {
-          action: "finding.status_changed",
-          recordType: "Finding",
-          recordId: finding.id,
-          recordLabel: finding.findingNumber,
-          previousValues: { status: finding.status },
-          newValues: { status: next.status, cause: "remediation action added" },
-        });
-      }
+      await advanceFinding(tx, ctx, finding);
       parentAudit = { recordType: "Finding", recordId: finding.id, recordLabel: finding.findingNumber };
       link = { findingId: finding.id };
     } else {
@@ -171,35 +215,48 @@ export async function createRemediationAction(ctx: RequestContext, parent: Remed
       parentAudit = { recordType: "Exception", recordId: ex.id, recordLabel: ex.exceptionNumber };
       link = { exceptionId: ex.id };
     }
-
-    const actionNumber = await allocateIdentifier(tx, ctx.organizationId, "REMEDIATION", now);
-    const action = await tx.remediationAction.create({
-      data: {
-        organizationId: ctx.organizationId,
-        actionNumber,
-        ...link,
+    return insertAction(
+      tx,
+      ctx,
+      link,
+      parentAudit,
+      {
         title: input.title,
         description: input.description ?? null,
         ownerId: input.ownerId,
-        originalDueDate: dueDate,
-        currentDueDate: dueDate,
+        dueDate,
         estimatedCost: estimate(input.estimatedCost),
         estimatedRiskReduction: input.estimatedRiskReduction ?? null,
-        createdById: ctx.userId,
       },
-    });
-    const values = {
-      title: action.title,
-      ownerId: action.ownerId,
-      originalDueDate: input.dueDate,
-      parent: parentAudit.recordLabel,
-      ...(input.estimatedCost !== undefined ? { estimatedCost: estimate(input.estimatedCost) } : {}),
-      ...(input.estimatedRiskReduction ? { estimatedRiskReduction: input.estimatedRiskReduction } : {}),
-    };
-    await recordAudit(tx, ctx, { action: "remediation.created", recordType: "RemediationAction", recordId: action.id, recordLabel: actionNumber, newValues: values });
-    await recordAudit(tx, ctx, { action: `${parentAudit.recordType === "Finding" ? "finding" : "exception"}.remediation_added`, ...parentAudit, newValues: { actionId: action.id, actionNumber } });
-    return action;
+      now,
+    );
   });
+}
+
+/**
+ * The remediation action of a new control deficiency (G12), inside the reviewer's transaction and
+ * under `control.reviewTest`: the reviewer names the owner and due date when concluding the test.
+ * Same rules and audit as an action added by hand.
+ */
+export async function addDeficiencyRemediation(
+  tx: Tx,
+  ctx: RequestContext,
+  finding: { id: string; findingNumber: string; status: FindingStatus },
+  action: { title: string; description: string; ownerId: string; dueDate: Date },
+  now: Date,
+) {
+  const dueIssue = initialDueDateBlocker(action.dueDate, todayUtc(now));
+  if (dueIssue) throw validation("Some fields need attention.", [{ path: "remediationDueDate", message: dueIssue }]);
+  await assertOwner(tx, ctx, action.ownerId);
+  await advanceFinding(tx, ctx, finding);
+  return insertAction(
+    tx,
+    ctx,
+    { findingId: finding.id },
+    { recordType: "Finding", recordId: finding.id, recordLabel: finding.findingNumber },
+    { title: action.title, description: action.description, ownerId: action.ownerId, dueDate: action.dueDate, estimatedCost: null, estimatedRiskReduction: null },
+    now,
+  );
 }
 
 export async function updateRemediationAction(ctx: RequestContext, actionId: string, raw: unknown) {

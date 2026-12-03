@@ -279,9 +279,9 @@ Stated plainly so that nobody relies on something that is not there.
   does not narrow the library. "Where it applies" describes the control, not who may read it.
 - Where a control applies is recorded by hand. No entries means not recorded; nothing infers it
   from linked risks, assets or policies, and the SoA (G13) does not exist yet.
-- Compensating controls are a recorded relationship only. They do not change any assessment, are
-  not tested (control testing is G12) and are not used in the exception compensating controls
-  step, which still names library controls on its own.
+- Compensating controls are a recorded relationship only. They do not change any assessment and
+  are not used in the exception compensating controls step, which still names library controls on
+  its own. A control deficiency records them as a snapshot when it is found (G12).
 - Policy links are made only from the policy. The control shows them read-only.
 - Bulk owner reassignment is the only bulk action. Selections are per page (no "select all
   matching"), up to 100 controls, and the operator or business owner cannot be reassigned in bulk.
@@ -352,9 +352,9 @@ Stated plainly so that nobody relies on something that is not there.
   closed with a reason. Pending validation is shown on each action, not on the finding.
 - A finding moves to In Remediation when its first action is added; it does not move back on its
   own, and closing is always a person's decision once every action is validated or cancelled.
-- Control Testers and auditors cannot record findings yet; control test findings arrive with G12
-  and audit findings with G30. A control deficiency has no deficiency detail (affected frameworks,
-  SOX classification, retest requirement) until G12.
+- Control Testers and auditors cannot record findings by hand; control test deficiencies are
+  created by a reviewed failing test (G12) and audit findings arrive with G30. A control deficiency
+  recorded by hand (G11) has no deficiency detail; only those created by a reviewed test do.
 - Remediation actions belong to a finding or an exception. Risk treatments stay on their risks and
   are not listed in the Remediation register; vendor and audit-request remediation arrives with
   their phases.
@@ -527,3 +527,30 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
   investigated.
 - ESLint 9 is reported as deprecated by npm.
 - TLS interception on the build machine required `NODE_USE_SYSTEM_CA=1`.
+
+## Control testing and deficiencies (G12)
+
+- No reminders are sent for due or overdue tests, tests awaiting review or deficiencies awaiting
+  classification; My Work and the overview show them. `NOTIFY_EMAIL_ENABLED` and
+  `NOTIFY_TEAMS_ENABLED` stay off.
+- Working papers are a text reference. Evidence library items cannot be attached to a test yet,
+  and nothing checks that the reference exists.
+- A reviewed test cannot be reopened or corrected; a mistaken conclusion is answered by a new test.
+  A cancelled test stays in the register.
+- Independence is checked against the control's operator at the time of recording and of review.
+  A control's operator who changes later does not invalidate earlier tests.
+- Continuous and event-driven controls cannot have a test plan; they can be tested outside a plan,
+  which never moves a schedule. A plan has a single planned tester and no sampling helper.
+- The overall result is a project default rule (`effectiveness-rollup-v1`); it is not configurable
+  yet. Partially effective counts as a failure and creates a deficiency.
+- Affected requirements and compensating controls are snapshots taken when the deficiency is
+  found; mappings approved later are not added to it.
+- The exception flag from a failed required compensating control stays after a passing retest;
+  whether the exception remains acceptable is a person's decision. Exceptions that are closed,
+  rejected, revoked or withdrawn are not flagged.
+- The risk wizard's contradiction check applies to drafts started after G12 only, and only to an
+  assertion of Effective against a newer Ineffective conclusion (not Partially effective). Older
+  drafts show the newest test but are not checked.
+- Control tests and deficiencies are not record registry types yet: they are not in global search,
+  have no comments and are not in the shared related-records panels.
+- The demo test data appears only after the demo organization is removed and re-seeded.

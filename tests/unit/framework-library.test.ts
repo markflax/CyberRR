@@ -75,7 +75,7 @@ const details = (overrides: Partial<ImportDetails> = {}): ImportDetails => ({
 });
 
 describe("framework permissions", () => {
-  it("adds six framework permissions, 62 in total then and 68 since G11 added six findings permissions", () => {
+  it("adds six framework permissions, 62 in total then, 68 since G11 added six findings permissions and 72 since G12 added four control testing permissions", () => {
     expect(PERMISSIONS.filter((p) => p.startsWith("framework."))).toEqual([
       "framework.view",
       "framework.import",
@@ -84,7 +84,7 @@ describe("framework permissions", () => {
       "framework.approveMapping",
       "framework.export",
     ]);
-    expect(PERMISSIONS).toHaveLength(68);
+    expect(PERMISSIONS).toHaveLength(72);
   });
 
   it("lets exactly the roles that can read controls read the library, and no external role", () => {

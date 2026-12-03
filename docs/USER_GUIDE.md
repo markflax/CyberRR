@@ -436,9 +436,9 @@ The sidebar group **Policy and Control Mapping** holds the policy, control, fram
 work. Its tabs are Policy Library, Control Library, Framework Library, Framework Mapping, Evidence
 Library, Policy Exceptions (exceptions that name a library policy they deviate from), Compliance
 Obligations and Change History (the audit history of controls, policies, evidence, frameworks,
-mappings and obligations, for roles that can read audit history). The other tabs of this area
-(statement of applicability, control testing and assessments, deficiencies) appear when they are
-built.
+mappings and obligations, for roles that can read audit history), Overview, Control Testing and
+Control Deficiencies (G12). The statement of applicability and control assessments tabs appear
+when they are built.
 
 ## Control Library
 
@@ -636,3 +636,21 @@ treatment outside an assessment, formal risk acceptance with expiry outside exce
 reports. For evidence: removing a link, and a report of stored files no document uses. For policies: retiring a document and bulk approval. Delegation of risk and exception approvals. For exceptions: reports. For findings: findings generated automatically by
 assessments, dismissing a finding, comments, global search, and remediation reminders. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+
+## Control testing
+
+**Policy and Control Mapping → Control Testing** lists control tests. A control owner or
+compliance manager sets a control's **test plan** from the control's Testing tab (frequency,
+procedure, population, sampling, design and/or operation, first due date, planned tester). A
+control tester records a test (**Record test**, or from the plan), concludes design and operation
+(Effective, Partially effective, Ineffective, Not tested) and submits it. Someone else with the
+review right (internal audit, compliance) reviews it: a passing test is concluded, a failing test
+records a **control deficiency** finding with a remediation action, or the test is returned to
+the tester. The person who operates a control cannot test or review it, and the tester cannot
+review their own test.
+
+**Control Deficiencies** lists the deficiency findings; the finding page shows the deficiency
+panel where the classification is proposed and finalized. **Overview** shows tests due, overdue
+and awaiting review, separate design and operation results (untested controls are counted as not
+tested, never as effective) and open deficiencies. **My Work** shows **My control tests**. Details
+are in [CONTROL_TESTING.md](CONTROL_TESTING.md).

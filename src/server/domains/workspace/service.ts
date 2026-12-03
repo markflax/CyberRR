@@ -4,6 +4,7 @@ import { listMyDelegations } from "@/server/domains/delegation/service";
 import { listMyEvidenceDeadlines } from "@/server/domains/evidence/service";
 import { listMyExceptionApprovalSteps, listMyExceptionDeadlines } from "@/server/domains/exception/service";
 import { listMyNotifications } from "@/server/domains/notification/service";
+import { listMyControlTests } from "@/server/domains/controltest/service";
 import { listMyFindings } from "@/server/domains/finding/service";
 import { listMyMappingApprovals } from "@/server/domains/framework/mapping";
 import { listMyAcknowledgements, listMyPolicyApprovals, listMyPolicyReviews } from "@/server/domains/policy/service";
@@ -118,12 +119,12 @@ export type Workspace = Awaited<ReturnType<typeof getWorkspace>>;
  * for the person: approvals from every approval source (risk assessments, exception steps, policy
  * steps and control mapping steps), their exceptions' deadlines, evidence they are responsible for that is expiring, policy
  * reviews and acknowledgements, findings they own, remediation actions they own or may validate
- * (G11), their approval delegations and their unread notifications. Each
+ * (G11), control tests they are drafting or may review (G12), their approval delegations and their unread notifications. Each
  * list is read from the service that owns it, under the same access rules as that module's pages.
  * Like the workspace it changes nothing.
  */
 export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
-  const [risk, exceptionApprovals, policyApprovals, mappingApprovals, exceptions, evidence, policyReviews, acknowledgements, findings, remediation, delegations, notifications] = await Promise.all([
+  const [risk, exceptionApprovals, policyApprovals, mappingApprovals, exceptions, evidence, policyReviews, acknowledgements, findings, remediation, controlTests, delegations, notifications] = await Promise.all([
     can(ctx, "risk.view") ? getWorkspace(ctx, now) : Promise.resolve(null),
     listMyExceptionApprovalSteps(ctx),
     listMyPolicyApprovals(ctx, now),
@@ -134,6 +135,7 @@ export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
     listMyAcknowledgements(ctx, now, WORKSPACE_LIST_LIMIT),
     listMyFindings(ctx, WORKSPACE_LIST_LIMIT),
     listMyRemediation(ctx, WORKSPACE_LIST_LIMIT, now),
+    listMyControlTests(ctx, WORKSPACE_LIST_LIMIT),
     listMyDelegations(ctx, now),
     listMyNotifications(ctx, { show: "unread" }),
   ]);
@@ -161,6 +163,7 @@ export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
     acknowledgements,
     findings: can(ctx, "finding.view") ? findings : null,
     remediation: can(ctx, "finding.view") ? remediation : null,
+    controlTests: can(ctx, "control.test") || can(ctx, "control.reviewTest") ? controlTests : null,
     delegations,
     notifications: { unread: notifications.unread, rows: notifications.rows.slice(0, 5) },
   };

@@ -154,4 +154,16 @@ from findings or exceptions and their exception links stay. See
 See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md): findings are not record registry types (no
 global search, comments or shared related-records panels); no Proposed or Dismissed finding status
 and no finding-level Pending Validation; no remediation on risks, vendors or audit requests; no
-reminders for overdue actions; control testers and auditors cannot record findings.
+reminders for overdue actions; auditors cannot record findings, and control testers record
+deficiencies only through a reviewed failing test.
+
+## Control deficiencies from control testing (G12)
+
+A reviewed control test that fails creates a finding of kind control deficiency with source
+control test, linked to the control, and a deficiency detail: the test, the affected framework
+requirements and compensating controls as snapshots, whether a retest is required, and the
+proposed and final classification (deficiency, significant deficiency, material weakness). The
+finding page shows this in a **Control deficiency** panel. Such a finding keeps its kind, source,
+reference and control link; it cannot be closed while a required retest has not passed; the
+classification is finalized by someone with `control.classifyDeficiency` (CISO, internal auditor) other than the tester, with a
+rationale, and never changes afterwards. See [CONTROL_TESTING.md](CONTROL_TESTING.md).

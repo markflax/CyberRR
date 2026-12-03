@@ -25,6 +25,7 @@ import { listControlMappings } from "@/server/domains/framework/mapping";
 import { getEvidenceFormOptions, getEvidenceWorkspace, listLinkableEvidence } from "@/server/domains/evidence/service";
 import { listAssetChoices } from "@/server/domains/inventory/service";
 import { listRecordTimeline } from "@/server/platform/comments/service";
+import { ControlDeficienciesTab, ControlTestingTab } from "../_components/TestingTabs";
 import { CONTROL_TABS } from "../tabs";
 
 type Props = { params: Promise<{ controlCode: string }>; searchParams: Promise<{ tab?: string }> };
@@ -79,6 +80,8 @@ export default async function ControlDetailPage({ params, searchParams }: Props)
       {tab === "overview" && <OverviewTab detail={detail} />}
       {tab === "relationships" && <RelationshipsTab detail={detail} ctx={ctx} />}
       {tab === "evidence" && <EvidenceTab detail={detail} ctx={ctx} />}
+      {tab === "testing" && <ControlTestingTab ctx={ctx} controlId={control.id} controlCode={control.controlCode} />}
+      {tab === "deficiencies" && <ControlDeficienciesTab ctx={ctx} controlCode={control.controlCode} />}
       {tab === "history" && <ActivityPanel record={{ type: "CONTROL", id: control.id }} timeline={await listRecordTimeline(ctx, { type: "CONTROL", id: control.id })} title="History" />}
     </>
   );

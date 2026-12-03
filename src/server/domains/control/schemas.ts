@@ -140,4 +140,6 @@ export const CHANGE_HISTORY_RECORD_TYPES = [
   "ControlRequirementMapping",
   "FrameworkMapping",
   "ObligationDetail",
+  "ControlTest",
+  "ControlTestRegister",
 ] as const;

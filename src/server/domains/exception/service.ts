@@ -109,7 +109,10 @@ const DETAIL_INCLUDE = {
     orderBy: [{ excluded: "asc" }, { kind: "asc" }, { identifier: "asc" }],
     include: { asset: { select: { ...ASSET_ACCESS_SELECT, id: true, assetNumber: true, name: true, status: true } } },
   },
-  controls: { include: { control: { select: { id: true, controlCode: true, name: true } } }, orderBy: { control: { controlCode: "asc" } } },
+  controls: {
+    include: { control: { select: { id: true, controlCode: true, name: true } }, failedTest: { select: { testNumber: true } } },
+    orderBy: { control: { controlCode: "asc" } },
+  },
   documents: { include: { createdBy: PERSON }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
   evidenceLinks: { where: { evidence: { supersededAt: null, versions: { some: {} } } }, select: { role: true } },
   riskLinks: {
@@ -467,9 +470,14 @@ export async function saveExceptionDraft(ctx: RequestContext, exceptionId: strin
       });
     }
     if (input.controls !== undefined) {
+      const failures = new Map(
+        (await tx.exceptionControl.findMany({ where: { exceptionId: current.id, failedTestId: { not: null } }, select: { controlId: true, failedTestId: true, testFailureFlaggedAt: true } })).map((f) => [f.controlId, f]),
+      );
       await tx.exceptionControl.deleteMany({ where: { exceptionId: current.id } });
       await tx.exceptionControl.createMany({
         data: input.controls.map((c) => ({
+          failedTestId: failures.get(c.controlId)?.failedTestId ?? null,
+          testFailureFlaggedAt: failures.get(c.controlId)?.testFailureFlaggedAt ?? null,
           exceptionId: current.id,
           controlId: c.controlId,
           status: c.status,
@@ -1546,6 +1554,61 @@ async function flagReassessment(tx: Tx, ctx: RequestContext, ex: Pick<ExceptionD
       });
     }
   }
+}
+
+/**
+ * A reviewed control test found a control deficient (G12). Every open exception that relies on the
+ * control as a required compensating control records the failed test, and each of its linked risks
+ * is flagged for reassessment. Runs in the reviewer's transaction, under `control.reviewTest`: the
+ * flag follows from the test, not from the reviewer's access to the exception. Nothing about the
+ * exception's approval, status or scores changes. Returns the exception numbers flagged.
+ */
+export async function flagFailedCompensatingControl(tx: Tx, ctx: RequestContext, failure: { controlId: string; controlCode: string; testId: string; testNumber: string }, now: Date): Promise<string[]> {
+  const rows = await tx.exceptionControl.findMany({
+    where: { controlId: failure.controlId, required: true, exception: { organizationId: ctx.organizationId, status: { notIn: [...TERMINAL] } } },
+    select: {
+      id: true,
+      exception: {
+        select: {
+          id: true,
+          exceptionNumber: true,
+          riskLinks: { select: { id: true, reassessmentRequired: true, risk: { select: { id: true, riskNumber: true } } } },
+        },
+      },
+    },
+    orderBy: { exception: { exceptionNumber: "asc" } },
+  });
+  const reason = `Required compensating control ${failure.controlCode} was found deficient by reviewed test ${failure.testNumber}.`;
+  for (const row of rows) {
+    const ex = row.exception;
+    await tx.exceptionControl.update({ where: { id: row.id }, data: { failedTestId: failure.testId, testFailureFlaggedAt: now } });
+    await recordAudit(tx, ctx, {
+      action: "exception.control_test_failed",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      newValues: { controlCode: failure.controlCode, testNumber: failure.testNumber, risksFlagged: ex.riskLinks.filter((l) => !l.reassessmentRequired).length },
+      rationale: reason,
+    });
+    for (const link of ex.riskLinks) {
+      if (link.reassessmentRequired) continue;
+      await tx.exceptionRiskLink.update({ where: { id: link.id }, data: { reassessmentRequired: true, reassessmentReason: reason, reassessmentFlaggedAt: now } });
+      for (const [recordType, recordId, recordLabel] of [
+        ["Exception", ex.id, ex.exceptionNumber],
+        ["Risk", link.risk.id, link.risk.riskNumber],
+      ] as const) {
+        await recordAudit(tx, ctx, {
+          action: recordType === "Risk" ? "risk.reassessment_flagged" : "exception.reassessment_flagged",
+          recordType,
+          recordId,
+          recordLabel,
+          newValues: { exceptionNumber: ex.exceptionNumber, riskNumber: link.risk.riskNumber, reassessmentRequired: true },
+          rationale: reason,
+        });
+      }
+    }
+  }
+  return rows.map((r) => r.exception.exceptionNumber);
 }
 
 // ───────────────────────────── Renewal ─────────────────────────────

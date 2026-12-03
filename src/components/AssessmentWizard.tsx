@@ -23,6 +23,16 @@ interface ControlRow {
   operatingEffectiveness: string;
   evidenceReference: string;
   evidenceId: string;
+  testOverrideRationale: string;
+}
+
+interface LatestTest {
+  testNumber: string;
+  design: string;
+  operating: string;
+  overall: string;
+  reviewedAt: string;
+  ruleVersion: string;
 }
 
 export interface WizardValues {
@@ -68,6 +78,10 @@ interface Props {
   evidenceChoices: Record<string, { id: string; evidenceNumber: string; title: string }[]>;
   /** Evidence numbers of items already selected, which may no longer be offered (for example superseded). */
   selectedEvidence: Record<string, string>;
+  /** The newest reviewed control test of each control, by control id (G12). */
+  latestTests: Record<string, LatestTest>;
+  /** Whether this draft is checked against reviewed control tests at submission. False for drafts started before G12. */
+  controlTestCheck: boolean;
   people: { id: string; name: string; title: string | null }[];
   previous: { version: number; approvedAt: string | null; inherentScore: number | null; inherentRating: RatingKey | null; residualScore: number | null; residualRating: RatingKey | null; targetScore: number | null; targetRating: RatingKey | null } | null;
   initialValues: WizardValues;
@@ -141,7 +155,7 @@ export function AssessmentWizard(props: Props) {
       inherentLikelihoodRationale: v.inherentLikelihoodRationale,
       inherentImpactRatings: Object.entries(v.impactRatings).map(([dimension, level]) => ({ dimension, level })),
       inherentImpactRationale: v.inherentImpactRationale,
-      controls: v.controls.map((c) => ({ ...c, evidenceId: c.evidenceId || null })),
+      controls: v.controls.map((c) => ({ ...c, evidenceId: c.evidenceId || null, testOverrideRationale: c.testOverrideRationale || null })),
       residualLikelihood: v.residualLikelihood,
       residualImpact: v.residualImpact,
       residualRationale: v.residualRationale,
@@ -343,7 +357,7 @@ export function AssessmentWizard(props: Props) {
                               set(
                                 "controls",
                                 e.target.checked
-                                  ? [...v.controls, { controlId: c.id, designEffectiveness: "NOT_TESTED", operatingEffectiveness: "NOT_TESTED", evidenceReference: "", evidenceId: "" }]
+                                  ? [...v.controls, { controlId: c.id, designEffectiveness: "NOT_TESTED", operatingEffectiveness: "NOT_TESTED", evidenceReference: "", evidenceId: "", testOverrideRationale: "" }]
                                   : v.controls.filter((x) => x.controlId !== c.id),
                               )
                             }
@@ -360,22 +374,42 @@ export function AssessmentWizard(props: Props) {
 
             {step === 7 && (
               <>
-                <Guidance>Judge design (would it work if operated as intended?) and operation (is it actually working?) separately. Any assertion of Effective or Partially effective must identify the evidence relied on. Use Not tested or Insufficient evidence when you do not know.</Guidance>
+                <Guidance>Judge design (would it work if operated as intended?) and operation (is it actually working?) separately. Any assertion of Effective or Partially effective must identify the evidence relied on. Use Not tested or Insufficient evidence when you do not know. The newest independently reviewed test of each control is shown beside your assertion; asserting Effective where that test concluded Ineffective needs a written reason.</Guidance>
                 {v.controls.length === 0 ? (
                   <Alert tone="info">No controls were selected in step 6. Without an effective control, residual risk cannot be rated below inherent risk unless an override rationale is given.</Alert>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse">
                       <thead>
-                        <tr>{["Control", "Design effectiveness", "Operating effectiveness", "Supporting evidence"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+                        <tr>{["Control", "Newest reviewed test", "Design effectiveness", "Operating effectiveness", "Supporting evidence"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
                       </thead>
                       <tbody>
                         {v.controls.map((row, idx) => {
                           const c = props.controlsLibrary.find((x) => x.id === row.controlId);
                           const update = (changes: Partial<ControlRow>) => set("controls", v.controls.map((x, j) => (j === idx ? { ...x, ...changes } : x)));
+                          const t = props.latestTests[row.controlId];
+                          const testIneffective = !!t && (t.design === "INEFFECTIVE" || t.operating === "INEFFECTIVE");
                           return (
                             <tr key={row.controlId}>
                               <th scope="row" className="td text-left font-normal"><span className="font-mono text-xs text-muted">{c?.controlCode}</span> {c?.name}</th>
+                              <td className="td text-sm" data-testid={`latest-test-${c?.controlCode ?? row.controlId}`}>
+                                {t ? (
+                                  <>
+                                    <Link className="link font-mono text-xs" href={`/controls/tests/${t.testNumber}`}>{t.testNumber}</Link>
+                                    <p>Design: {label(t.design)}</p>
+                                    <p>Operation: {label(t.operating)}</p>
+                                    <p className="text-xs text-muted">Reviewed {fmtDate(t.reviewedAt)}</p>
+                                  </>
+                                ) : (
+                                  <span className="text-muted">Not tested</span>
+                                )}
+                                {props.controlTestCheck && testIneffective && (
+                                  <div className="mt-1">
+                                    <label className="label" htmlFor={`override-${row.controlId}`}>If you assert Effective, why it stands</label>
+                                    <textarea id={`override-${row.controlId}`} rows={2} className="input" value={row.testOverrideRationale} onChange={(e) => update({ testOverrideRationale: e.target.value })} />
+                                  </div>
+                                )}
+                              </td>
                               <td className="td">
                                 <select aria-label={`Design effectiveness of ${c?.name}`} className="input" value={row.designEffectiveness} onChange={(e) => update({ designEffectiveness: e.target.value })}>
                                   {EFFECTIVENESS.map((s) => <option key={s} value={s}>{label(s)}</option>)}
