@@ -14,8 +14,9 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G3: organization context and inventory | delivered: organization structure administration, asset and business process inventory with crown jewels, data classification, owners, scope and provenance, asset CSV import, risk to asset and process links, process to asset links, exception scope items pointing at assets (ADR-024) |
 | G4: shared evidence library | delivered: evidence on library controls and on assessed controls next to exception evidence, EVD numbers and catalog fields, review by someone other than the uploader (append-only), expiry derived when read, classification floor on linking, Evidence Library register and document page with hidden-link count, reuse across records, library evidence in the assessment wizard, completeness by required role, control detail page (ADR-025, [EVIDENCE_LIBRARY.md](EVIDENCE_LIBRARY.md)) |
 | G5: workflow and approval engine, with the Policy Library | delivered: approval definitions as versioned data changed by proposal and approval (`/admin/workflows`), immutable record versions with SHA-256, approval runs and steps with SLA and escalation shown, append-only decisions bound to the record version and hash, segregation of duties in the service, engine and database, material change invalidating open steps; the Policy Library (`/policies`) with documents, versions, approval, publication, control links, evidence on a version, and exceptions naming the published version they deviate from (ADR-026, [POLICY_LIBRARY.md](POLICY_LIBRARY.md)) |
-| G6: scheduler, notifications and My Work | next |
-| G7 to G41 | not started; see section 8 of the plan |
+| G6: scheduler, notifications and My Work | delivered: `npm run jobs:run` run by an external scheduler under the service identity `scheduler` (actor type System in the audit history), advisory-locked and idempotent, with `Job` and `JobRun` and a Scheduled Jobs page; read-only job context that cannot change records or decide; in-app notifications with dedupe keys, inbox, preferences and the menu badge; reminders for approvals waiting and past SLA (risk, exception and policy, including escalation), exception expiry and reviews, evidence expiry, policy reviews and acknowledgements; policy acknowledgement campaigns; approval delegation used for policy approvals with segregation of duties in the service and database; My Work replacing My Workspace at `/workspace`; email and Teams adapters behind flags that are off (ADR-027) |
+| G7: global search | next |
+| G8 to G41 | not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -26,7 +27,7 @@ folded into the platform plan.
 |---|---|
 | Application shell | authenticated layout, navigation with unbuilt modules hidden and expandable groups shown by permission, breadcrumbs |
 | Authentication | next-auth sessions; development sign-in outside production |
-| Authorization | 22 roles, 52 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets and business processes |
+| Authorization | 22 roles, 53 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets and business processes |
 | Organization hierarchy | legal entities, regions, business units as risk, exception and inventory attributes and filters; administered at `/admin/organization` (create, rename, place a business unit in a legal entity and region; reason required; names unique ignoring case; audited; no deletion) |
 | Asset inventory | `/inventory/assets`: register with filters (kind, data classification, status, owner, business unit, region, crown jewels only), saved views, column chooser and CSV export; create, edit with concurrency check, retire and reactivate with reason (no deletion); detail page with related risks, business processes and exceptions (hidden ones counted), comments and history; CSV import with check, all-or-nothing import and provenance |
 | Business processes | `/inventory/processes`: register, saved views, export; create, edit, retire and reactivate; stated criticality and recovery time and point objectives; link and unlink the assets a process depends on |
@@ -47,13 +48,16 @@ folded into the platform plan.
 | Approval | submit, approve, return; CISO required for Critical or outside tolerance; segregation of duties (service and database) |
 | Dashboard | 15 drill-down metrics with definitions, three heat maps, unavailable metrics listed as such |
 | Assessment history | prior approved assessments superseded and retained; no recalculation on methodology change |
-| Audit history | append-only events for every mutation and export; viewer; database protection |
+| Audit history | append-only events for every mutation and export; actor type (person, system or integration) and service identity; viewer with an actor filter; database protection |
+| Scheduler and notifications | `npm run jobs:run` (reminders job), Scheduled Jobs page (`job.view`), in-app inbox at `/notifications` with preferences, bell badge; email and Teams adapters off by default (see [MY_WORK_AND_NOTIFICATIONS.md](MY_WORK_AND_NOTIFICATIONS.md)) |
+| Approval delegation | policy approvals only; at most 90 days; revocable by either person; both recorded on the decision; excluded parties and earlier deciders refused on both sides, in the service and the database |
+| Policy acknowledgement | campaigns on the version in force by audience role and due date; one-time acknowledgement from My Work or the policy page; progress and outstanding names for managers; closed with a reason or by publishing a new version |
 | Import | CSV of risks and of assets: template, line-by-line check of every row, all-or-nothing import, file hash guard against changed or repeated files, imported risks Draft and unassessed, batch record and audit events |
 | Methodology and appetite change | propose a scoring change (labels, definitions, three thresholds) or an appetite statement (enterprise or per category); a different person approves or rejects (CISO only); activation supersedes the one in force; the preview of an appetite change is simulated and writes nothing; database checks on status, separation of duties and one active or pending per scope |
 | Position snapshots | on-demand capture of the dashboard figures and every non-archived risk, in one repeatable-read transaction with its audit event; append-only for the runtime role; list, detail, comparison of two snapshots or a snapshot with the current register; metrics compared only when computed with the same definitions; capture refused when the caller cannot see the whole register |
 | Saved views | on the risk, exception, asset, business process and evidence registers: a person saves the register's filters, sort order and columns under a name (up to 25 per register, unique per register ignoring case), applies it with one click, and deletes it; private to its owner; creating and deleting are audited; a stored view is validated again with its register's rules when read and applying it runs the register query under the caller's own access |
 | Shared record kit | record registry and access dispatcher for risks, exceptions, assets, business processes, controls and assessed controls (evidence, comments and related records go through it); shared comments with corrections; standard detail tabs checked in code; shared header, tabs, related-records and activity panels; shared filter panel, results table, column chooser (columns kept in the address and in saved views) and export button; the exception Related Records tab hides risks the viewer cannot see and counts them |
-| My Workspace | `/workspace`, open to every role that can view the register: my risks (owner, sponsor or risk manager; open risks only; unassessed and outside-appetite counts), my assessments (in progress, awaiting approval, returned), my approvals (waiting for my decision, using the approval rule including segregation of duties; submitted by me), my treatments (owned and unfinished with overdue and due-soon marking; completed work waiting for my validation, excluding work I own or reported); each list shows 25 rows and the full count; reads only through domain services |
+| My Work | `/workspace` (My Workspace before G6), open to everyone signed in: notification summary; my approvals from every source (risk assessments, exception steps with their SLA, policy steps including escalated and delegated ones); policy acknowledgements; exception deadlines (expiring, expired, review due); evidence expiring; policy reviews due; approval delegations; and, with `risk.view`, the earlier lists: my risks (owner, sponsor or risk manager; open risks only; unassessed and outside-appetite counts), my assessments (in progress, awaiting approval, returned), my approvals (waiting for my decision, using the approval rule including segregation of duties; submitted by me), my treatments (owned and unfinished with overdue and due-soon marking; completed work waiting for my validation, excluding work I own or reported); each list shows 25 rows and the full count; reads only through domain services |
 | Exception management (Phase 1) | see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md): request from scratch or from a risk; seven-step guided form with saved drafts and live submission checks shared with the server; four independently assessed positions scored by the engine; compensating controls from the library; immutable versions with SHA-256; routed approval (security concurrence, then acceptance by the named risk owner with a tier approver by rating or tolerance); segregation of duties and one decision per person per version (service and database); information requests and resubmission; rejection and withdrawal; no backdating; validity and expiry derived from dates when read; authorization periods and risk acceptance records (append-only); register with filters, sort, paging and CSV export; My Exceptions, My Approvals with a navigation count, Expiring, Overdue, Risk Acceptance Records and exception audit history; Exceptions tab and Request exception action on risks; 19 default categories with 4 subcategories and policy v1 for every organization |
 | Exception management (Phase 2) | renewal as a new approved version (no automatic extension, no backdating after a lapse, history and cumulative age kept, CISO escalation from the third renewal) with a Renewal Requests list; suspension and reinstatement (expiry unchanged); revocation by the CISO with period termination; closure with independent validation (service and database); emergency path (CISO-only approval, 72-hour limit, mandatory retrospective review that revokes on rejection, no renewal); periodic reviews with review-overdue status and filters; reassessment flags on linked risks, cleared by an approved risk assessment; non-waivable requirements in the policy (empty by default); policy v2 and workflow `exception-v2` |
 | Exception management (Phase 3) | evidence on exceptions in a shared, subject-agnostic library (see [ADR-020](DECISION_LOG.md)): upload of PDF, PNG, JPEG, Word, Excel, PowerPoint and text files up to 10 MiB checked by content, SHA-256 on every file and verified on download, optional ClamAV scanning (off by default, fail closed), notes in a safe Markdown subset and external links, immutable versions with a change note, classification per version that cannot fall, required flag, legal hold and retention date, supersede with reason, completeness of the category's required documentation, evidence frozen on terminal exceptions, append-only comments; every mutation and download audited; cross-site check on every mutating API route |
@@ -62,7 +66,7 @@ folded into the platform plan.
 | User administration | add users, change roles, deactivate and reactivate; reason required; no self-change; authority re-checked inside the transaction; audited |
 | Organization bootstrap | `npm run org:bootstrap` creates a real organization and its first administrator in one transaction |
 | Database protection check | the application refuses to serve if audit triggers, integrity constraints or audit privilege restrictions are missing |
-| Demo data | fictional enterprise, 54 risks and 26 exceptions (including renewed, renewal pending, suspended, closure pending, closed, revoked and emergency examples), 10 assets and 4 business processes marked as simulated, with 17 links to risks, 5 control evidence documents (3 reviewed, 1 expired, 1 also supporting an exception), 4 policy documents (2 in force, 1 waiting for the CISO's approval, 1 draft), created through domain services; removal script |
+| Demo data | fictional enterprise, 54 risks and 26 exceptions (including renewed, renewal pending, suspended, closure pending, closed, revoked and emergency examples), 10 assets and 4 business processes marked as simulated, with 17 links to risks, 5 control evidence documents (3 reviewed, 1 expired, 1 also supporting an exception), 4 policy documents (2 in force, 1 waiting for the CISO's approval, 1 draft), an acknowledgement campaign on the policy in force and a planned delegation of the risk approver's policy approvals, created through domain services; removal script |
 
 ## Delivered, not verified
 
@@ -90,11 +94,11 @@ folded into the platform plan.
 The remaining exception management phases are folded into the platform plan (section 6.1 of
 [GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md)): control testing and remediation to G11 and G12,
 business-unit scoping to G1, overview dashboard and reports to G8 and G27 to G32,
-notifications and scheduled processing to G6, integrations and AI to G20 and G36 to G38.
+notifications and scheduled processing to G6 (delivered), integrations and AI to G20 and G36 to G38.
 
 Not started: control testing, evidence on modules other than controls, assessed controls and
 exceptions (each later module adds its own subject), framework mapping in the product, POA&M,
-configurable workflow for records other than policies, notifications, indicators, integrations, incident materiality,
+configurable workflow for records other than policies, outbound email and Teams (built, off until approved), indicators, integrations, incident materiality,
 quantification, board reporting, and the five platform blades (assessments, third-party risk,
 policy and control mapping, dashboards and reporting, AI and analytics).
 
@@ -164,6 +168,16 @@ with no Policy Library link. Apply them with `npm run db:deploy` and regenerate 
 unique indexes and revoked privileges are present. The demo policies appear only after the demo
 organization is removed and re-seeded, which needs the owner's approval; without it the Policy
 Library is empty.
+
+The G6 migrations (`20261210000000_audit_actor_type`, `20261210000100_jobs_notifications`,
+`20261210000200_policy_acknowledgement`, `20261210000300_approval_delegation_use`) are additive:
+existing audit events become person events (`USER`), existing decisions were taken on the
+decider's own authority, and the `reminders` job is installed enabled. Apply them with
+`npm run db:deploy` and regenerate the client with `npm run db:generate`; the protections check
+refuses requests until the new triggers, checks, unique indexes and revoked privileges are
+present. Nobody receives reminders until an operator schedules `npm run jobs:run`
+([ADMIN_GUIDE.md](ADMIN_GUIDE.md)). The demo acknowledgement campaign and delegation appear only
+after the demo organization is removed and re-seeded, which needs the owner's approval.
 
 ## Repository
 

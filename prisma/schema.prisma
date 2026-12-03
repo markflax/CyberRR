@@ -266,65 +266,71 @@ model Organization {
   baseCurrency String   @default("USD") @db.Char(3)
   createdAt    DateTime @default(now()) @db.Timestamptz(6)
 
-  legalEntities           LegalEntity[]
-  regions                 Region[]
-  businessUnits           BusinessUnit[]
-  users                   User[]
-  roleAssignments         RoleAssignment[]
-  userScopeAssignments    UserScopeAssignment[]
-  categories              RiskCategory[]
-  counters                IdCounter[]
-  scoringModels           ScoringModel[]
-  scoringVersions         ScoringModelVersion[]
-  appetiteStatements      AppetiteStatement[]
-  risks                   Risk[]
-  assessments             RiskAssessment[]
-  controls                Control[]
-  riskControls            RiskControl[]
-  treatments              RiskTreatment[]
-  treatmentDueDateChanges TreatmentDueDateChange[]
-  approvals               ApprovalRequest[]
-  importBatches           ImportBatch[]
-  positionSnapshots       PositionSnapshot[]
-  positionSnapshotRisks   PositionSnapshotRisk[]
-  savedViews              SavedView[]
-  exceptionCategories     ExceptionCategory[]
-  exceptionPolicyVersions ExceptionPolicyVersion[]
-  exceptions              Exception[]
-  exceptionVersions       ExceptionVersion[]
-  exceptionRiskLinks      ExceptionRiskLink[]
-  exceptionApprovalSteps  ExceptionApprovalStep[]
-  exceptionDecisions      ExceptionApprovalDecision[]
-  riskAcceptanceRecords   RiskAcceptanceRecord[]
-  exceptionPeriods        ExceptionAuthorizationPeriod[]
-  exceptionRenewals       ExceptionRenewal[]
-  exceptionReviews        ExceptionReview[]
-  exceptionTerminations   ExceptionPeriodTermination[]
-  storedFiles             StoredFile[]
-  fileBlobs               FileBlob[]
-  fileScanResults         FileScanResult[]
-  evidence                Evidence[]
-  evidenceVersions        EvidenceVersion[]
-  evidenceLinks           EvidenceLink[]
-  evidenceReviews         EvidenceReview[]
-  comments                Comment[]
-  assets                  Asset[]
-  businessProcesses       BusinessProcess[]
-  processAssets           ProcessAsset[]
-  riskAssets              RiskAsset[]
-  riskProcesses           RiskProcess[]
-  auditEvents             AuditEvent[]
-  workflowDefinitions     WorkflowDefinitionVersion[]
-  recordVersions          RecordVersion[]
-  workflowInstances       WorkflowInstance[]
-  approvalSteps           ApprovalStep[]
-  approvalDecisions       ApprovalDecision[]
-  approvalDelegations     ApprovalDelegation[]
-  policyDocuments         PolicyDocument[]
-  policyVersions          PolicyVersion[]
-  policyVersionUnits      PolicyVersionBusinessUnit[]
-  policyVersionRegions    PolicyVersionRegion[]
-  policyControls          PolicyControl[]
+  legalEntities            LegalEntity[]
+  regions                  Region[]
+  businessUnits            BusinessUnit[]
+  users                    User[]
+  roleAssignments          RoleAssignment[]
+  userScopeAssignments     UserScopeAssignment[]
+  categories               RiskCategory[]
+  counters                 IdCounter[]
+  scoringModels            ScoringModel[]
+  scoringVersions          ScoringModelVersion[]
+  appetiteStatements       AppetiteStatement[]
+  risks                    Risk[]
+  assessments              RiskAssessment[]
+  controls                 Control[]
+  riskControls             RiskControl[]
+  treatments               RiskTreatment[]
+  treatmentDueDateChanges  TreatmentDueDateChange[]
+  approvals                ApprovalRequest[]
+  importBatches            ImportBatch[]
+  positionSnapshots        PositionSnapshot[]
+  positionSnapshotRisks    PositionSnapshotRisk[]
+  savedViews               SavedView[]
+  exceptionCategories      ExceptionCategory[]
+  exceptionPolicyVersions  ExceptionPolicyVersion[]
+  exceptions               Exception[]
+  exceptionVersions        ExceptionVersion[]
+  exceptionRiskLinks       ExceptionRiskLink[]
+  exceptionApprovalSteps   ExceptionApprovalStep[]
+  exceptionDecisions       ExceptionApprovalDecision[]
+  riskAcceptanceRecords    RiskAcceptanceRecord[]
+  exceptionPeriods         ExceptionAuthorizationPeriod[]
+  exceptionRenewals        ExceptionRenewal[]
+  exceptionReviews         ExceptionReview[]
+  exceptionTerminations    ExceptionPeriodTermination[]
+  storedFiles              StoredFile[]
+  fileBlobs                FileBlob[]
+  fileScanResults          FileScanResult[]
+  evidence                 Evidence[]
+  evidenceVersions         EvidenceVersion[]
+  evidenceLinks            EvidenceLink[]
+  evidenceReviews          EvidenceReview[]
+  comments                 Comment[]
+  assets                   Asset[]
+  businessProcesses        BusinessProcess[]
+  processAssets            ProcessAsset[]
+  riskAssets               RiskAsset[]
+  riskProcesses            RiskProcess[]
+  auditEvents              AuditEvent[]
+  workflowDefinitions      WorkflowDefinitionVersion[]
+  recordVersions           RecordVersion[]
+  workflowInstances        WorkflowInstance[]
+  approvalSteps            ApprovalStep[]
+  approvalDecisions        ApprovalDecision[]
+  approvalDelegations      ApprovalDelegation[]
+  policyDocuments          PolicyDocument[]
+  policyVersions           PolicyVersion[]
+  policyVersionUnits       PolicyVersionBusinessUnit[]
+  policyVersionRegions     PolicyVersionRegion[]
+  policyControls           PolicyControl[]
+  jobRuns                  JobRun[]
+  notifications            Notification[]
+  notificationDeliveries   NotificationDelivery[]
+  notificationPreferences  UserNotificationPreference[]
+  acknowledgementCampaigns PolicyAcknowledgementCampaign[]
+  policyAcknowledgements   PolicyAcknowledgement[]
 }
 
 model LegalEntity {
@@ -397,89 +403,95 @@ model User {
   scopeAssignments     UserScopeAssignment[] @relation("ScopeAssignee")
   scopeAssignmentsMade UserScopeAssignment[] @relation("ScopeAssigner")
 
-  ownedRisks                  Risk[]                       @relation("RiskOwner")
-  sponsoredRisks              Risk[]                       @relation("RiskSponsor")
-  managedRisks                Risk[]                       @relation("RiskManager")
-  assignedAssessments         Risk[]                       @relation("RiskAssessor")
-  identifiedRisks             Risk[]                       @relation("RiskIdentifiedBy")
-  createdRisks                Risk[]                       @relation("RiskCreatedBy")
-  assessments                 RiskAssessment[]             @relation("AssessmentAssessor")
-  submittedAssessments        RiskAssessment[]             @relation("AssessmentSubmitter")
-  approvedAssessments         RiskAssessment[]             @relation("AssessmentApprover")
-  treatmentPlans              RiskAssessment[]             @relation("AssessmentTreatmentOwner")
+  ownedRisks                  Risk[]                          @relation("RiskOwner")
+  sponsoredRisks              Risk[]                          @relation("RiskSponsor")
+  managedRisks                Risk[]                          @relation("RiskManager")
+  assignedAssessments         Risk[]                          @relation("RiskAssessor")
+  identifiedRisks             Risk[]                          @relation("RiskIdentifiedBy")
+  createdRisks                Risk[]                          @relation("RiskCreatedBy")
+  assessments                 RiskAssessment[]                @relation("AssessmentAssessor")
+  submittedAssessments        RiskAssessment[]                @relation("AssessmentSubmitter")
+  approvedAssessments         RiskAssessment[]                @relation("AssessmentApprover")
+  treatmentPlans              RiskAssessment[]                @relation("AssessmentTreatmentOwner")
   ownedControls               Control[]
   ownedTreatments             RiskTreatment[]
-  completedTreatments         RiskTreatment[]              @relation("TreatmentCompletedBy")
-  validatedTreatments         RiskTreatment[]              @relation("TreatmentValidatedBy")
+  completedTreatments         RiskTreatment[]                 @relation("TreatmentCompletedBy")
+  validatedTreatments         RiskTreatment[]                 @relation("TreatmentValidatedBy")
   treatmentDueDateChanges     TreatmentDueDateChange[]
   importBatches               ImportBatch[]
-  positionSnapshotsCaptured   PositionSnapshot[]           @relation("SnapshotCapturedBy")
+  positionSnapshotsCaptured   PositionSnapshot[]              @relation("SnapshotCapturedBy")
   savedViews                  SavedView[]
-  exceptionsRequested         Exception[]                  @relation("ExceptionRequester")
-  exceptionsOwned             Exception[]                  @relation("ExceptionOwner")
-  exceptionsBusinessOwned     Exception[]                  @relation("ExceptionBusinessOwner")
-  exceptionsRiskOwned         Exception[]                  @relation("ExceptionRiskOwner")
-  exceptionsTechnicalOwned    Exception[]                  @relation("ExceptionTechnicalOwner")
-  exceptionsControlOwned      Exception[]                  @relation("ExceptionControlOwner")
-  exceptionsSubmitted         Exception[]                  @relation("ExceptionSubmitter")
-  exceptionsInfoRequested     Exception[]                  @relation("ExceptionInformationRequester")
+  exceptionsRequested         Exception[]                     @relation("ExceptionRequester")
+  exceptionsOwned             Exception[]                     @relation("ExceptionOwner")
+  exceptionsBusinessOwned     Exception[]                     @relation("ExceptionBusinessOwner")
+  exceptionsRiskOwned         Exception[]                     @relation("ExceptionRiskOwner")
+  exceptionsTechnicalOwned    Exception[]                     @relation("ExceptionTechnicalOwner")
+  exceptionsControlOwned      Exception[]                     @relation("ExceptionControlOwner")
+  exceptionsSubmitted         Exception[]                     @relation("ExceptionSubmitter")
+  exceptionsInfoRequested     Exception[]                     @relation("ExceptionInformationRequester")
   exceptionAssessments        ExceptionRiskAssessment[]
   exceptionVersionsCreated    ExceptionVersion[]
   exceptionRiskLinks          ExceptionRiskLink[]
   exceptionDocuments          ExceptionDocument[]
   exceptionStepsNamed         ExceptionApprovalStep[]
-  exceptionDecisions          ExceptionApprovalDecision[]  @relation("ExceptionDecider")
+  exceptionDecisions          ExceptionApprovalDecision[]     @relation("ExceptionDecider")
   riskAcceptances             RiskAcceptanceRecord[]
-  exceptionsSuspended         Exception[]                  @relation("ExceptionSuspender")
-  exceptionsRevoked           Exception[]                  @relation("ExceptionRevoker")
-  exceptionsClosureRequested  Exception[]                  @relation("ExceptionClosureRequester")
-  exceptionsClosureValidated  Exception[]                  @relation("ExceptionClosureValidator")
+  exceptionsSuspended         Exception[]                     @relation("ExceptionSuspender")
+  exceptionsRevoked           Exception[]                     @relation("ExceptionRevoker")
+  exceptionsClosureRequested  Exception[]                     @relation("ExceptionClosureRequester")
+  exceptionsClosureValidated  Exception[]                     @relation("ExceptionClosureValidator")
   exceptionRenewals           ExceptionRenewal[]
   exceptionReviews            ExceptionReview[]
   exceptionPeriodTerminations ExceptionPeriodTermination[]
-  evidenceCreated             Evidence[]                   @relation("EvidenceCreatedBy")
-  evidenceSuperseded          Evidence[]                   @relation("EvidenceSupersededBy")
+  evidenceCreated             Evidence[]                      @relation("EvidenceCreatedBy")
+  evidenceSuperseded          Evidence[]                      @relation("EvidenceSupersededBy")
   evidenceVersionsCreated     EvidenceVersion[]
   evidenceLinked              EvidenceLink[]
-  evidenceOwned               Evidence[]                   @relation("EvidenceOwner")
-  evidenceReviewed            EvidenceReview[]             @relation("EvidenceReviewer")
-  evidenceReviewsOfUploads    EvidenceReview[]             @relation("EvidenceReviewUploader")
+  evidenceOwned               Evidence[]                      @relation("EvidenceOwner")
+  evidenceReviewed            EvidenceReview[]                @relation("EvidenceReviewer")
+  evidenceReviewsOfUploads    EvidenceReview[]                @relation("EvidenceReviewUploader")
   filesUploaded               StoredFile[]
   comments                    Comment[]
-  approvalsRequested          ApprovalRequest[]            @relation("ApprovalRequester")
-  approvalsDecided            ApprovalRequest[]            @relation("ApprovalDecider")
+  approvalsRequested          ApprovalRequest[]               @relation("ApprovalRequester")
+  approvalsDecided            ApprovalRequest[]               @relation("ApprovalDecider")
   auditEvents                 AuditEvent[]
-  methodologyCreated          ScoringModelVersion[]        @relation("MethodologyCreated")
-  methodologyApproved         ScoringModelVersion[]        @relation("MethodologyApproved")
-  methodologyRejected         ScoringModelVersion[]        @relation("MethodologyRejected")
-  appetiteCreated             AppetiteStatement[]          @relation("AppetiteCreated")
-  appetiteApproved            AppetiteStatement[]          @relation("AppetiteApproved")
-  appetiteRejected            AppetiteStatement[]          @relation("AppetiteRejected")
-  assetsBusinessOwned         Asset[]                      @relation("AssetBusinessOwner")
-  assetsTechnicalOwned        Asset[]                      @relation("AssetTechnicalOwner")
-  assetsCreated               Asset[]                      @relation("AssetCreatedBy")
-  assetsRetired               Asset[]                      @relation("AssetRetiredBy")
-  processesOwned              BusinessProcess[]            @relation("ProcessOwner")
-  processesCreated            BusinessProcess[]            @relation("ProcessCreatedBy")
-  processesRetired            BusinessProcess[]            @relation("ProcessRetiredBy")
+  methodologyCreated          ScoringModelVersion[]           @relation("MethodologyCreated")
+  methodologyApproved         ScoringModelVersion[]           @relation("MethodologyApproved")
+  methodologyRejected         ScoringModelVersion[]           @relation("MethodologyRejected")
+  appetiteCreated             AppetiteStatement[]             @relation("AppetiteCreated")
+  appetiteApproved            AppetiteStatement[]             @relation("AppetiteApproved")
+  appetiteRejected            AppetiteStatement[]             @relation("AppetiteRejected")
+  assetsBusinessOwned         Asset[]                         @relation("AssetBusinessOwner")
+  assetsTechnicalOwned        Asset[]                         @relation("AssetTechnicalOwner")
+  assetsCreated               Asset[]                         @relation("AssetCreatedBy")
+  assetsRetired               Asset[]                         @relation("AssetRetiredBy")
+  processesOwned              BusinessProcess[]               @relation("ProcessOwner")
+  processesCreated            BusinessProcess[]               @relation("ProcessCreatedBy")
+  processesRetired            BusinessProcess[]               @relation("ProcessRetiredBy")
   processAssetsLinked         ProcessAsset[]
   riskAssetsLinked            RiskAsset[]
   riskProcessesLinked         RiskProcess[]
-  workflowDefinitionsCreated  WorkflowDefinitionVersion[]  @relation("WorkflowDefinitionCreated")
-  workflowDefinitionsApproved WorkflowDefinitionVersion[]  @relation("WorkflowDefinitionApproved")
-  workflowDefinitionsRejected WorkflowDefinitionVersion[]  @relation("WorkflowDefinitionRejected")
+  workflowDefinitionsCreated  WorkflowDefinitionVersion[]     @relation("WorkflowDefinitionCreated")
+  workflowDefinitionsApproved WorkflowDefinitionVersion[]     @relation("WorkflowDefinitionApproved")
+  workflowDefinitionsRejected WorkflowDefinitionVersion[]     @relation("WorkflowDefinitionRejected")
   recordVersionsCreated       RecordVersion[]
   workflowsSubmitted          WorkflowInstance[]
   approvalDecisions           ApprovalDecision[]
-  delegationsGiven            ApprovalDelegation[]         @relation("DelegationDelegator")
-  delegationsReceived         ApprovalDelegation[]         @relation("DelegationDelegate")
-  delegationsCreated          ApprovalDelegation[]         @relation("DelegationCreatedBy")
-  policiesOwned               PolicyDocument[]             @relation("PolicyOwner")
-  policiesCreated             PolicyDocument[]             @relation("PolicyCreatedBy")
-  policyVersionsCreated       PolicyVersion[]              @relation("PolicyVersionCreatedBy")
-  policyVersionsEdited        PolicyVersion[]              @relation("PolicyVersionEditedBy")
-  policyVersionsPublished     PolicyVersion[]              @relation("PolicyVersionPublishedBy")
+  delegationsGiven            ApprovalDelegation[]            @relation("DelegationDelegator")
+  delegationsReceived         ApprovalDelegation[]            @relation("DelegationDelegate")
+  delegationsCreated          ApprovalDelegation[]            @relation("DelegationCreatedBy")
+  policiesOwned               PolicyDocument[]                @relation("PolicyOwner")
+  policiesCreated             PolicyDocument[]                @relation("PolicyCreatedBy")
+  policyVersionsCreated       PolicyVersion[]                 @relation("PolicyVersionCreatedBy")
+  policyVersionsEdited        PolicyVersion[]                 @relation("PolicyVersionEditedBy")
+  policyVersionsPublished     PolicyVersion[]                 @relation("PolicyVersionPublishedBy")
   policyControlsLinked        PolicyControl[]
+  decisionsOnBehalf           ApprovalDecision[]              @relation("DecisionOnBehalfOf")
+  notifications               Notification[]
+  notificationPreferences     UserNotificationPreference[]
+  campaignsLaunched           PolicyAcknowledgementCampaign[] @relation("CampaignLaunchedBy")
+  campaignsClosed             PolicyAcknowledgementCampaign[] @relation("CampaignClosedBy")
+  policyAcknowledgements      PolicyAcknowledgement[]
 
   @@index([organizationId, isActive])
 }
@@ -2263,6 +2275,13 @@ model ExceptionReview {
 // ───────────────────────────── Audit ─────────────────────────────
 
 /// Append-only. See prisma/migrations/*_audit_protection for the enforcing triggers.
+/// Who performed an audited action. A system or integration actor has a service identity and no person.
+enum ActorType {
+  USER
+  SYSTEM
+  INTEGRATION
+}
+
 model AuditEvent {
   id                String       @id @default(cuid())
   organizationId    String
@@ -2282,6 +2301,9 @@ model AuditEvent {
   approvalReference String?
   sourceSystem      String       @default("platform")
   correlationId     String?
+  /// Who acted: a person (USER, with actorId) or a named service (SYSTEM or INTEGRATION, with serviceIdentity). AI never acts.
+  actorType         ActorType    @default(USER)
+  serviceIdentity   String?
 
   @@index([organizationId, occurredAt])
   @@index([organizationId, recordType, recordId, occurredAt])
@@ -2456,6 +2478,11 @@ model ApprovalDecision {
   submittedById    String
   excludedPartyIds String[]
   decidedAt        DateTime             @default(now()) @db.Timestamptz(6)
+  /// Set when the decider acted under a delegation (G6): the person whose authority was used.
+  onBehalfOfId     String?
+  onBehalfOf       User?                @relation("DecisionOnBehalfOf", fields: [onBehalfOfId], references: [id])
+  delegationId     String?
+  delegation       ApprovalDelegation?  @relation(fields: [delegationId], references: [id])
 
   @@unique([instanceId, decidedById])
 }
@@ -2481,6 +2508,8 @@ model ApprovalDelegation {
   revokedAt        DateTime?           @db.Timestamptz(6)
   revokedById      String?
   revocationReason String?
+
+  decisions ApprovalDecision[]
 
   @@index([organizationId, delegateId])
 }
@@ -2564,12 +2593,13 @@ model PolicyVersion {
   updatedAt               DateTime            @updatedAt @db.Timestamptz(6)
   rowVersion              Int                 @default(0)
 
-  businessUnits  PolicyVersionBusinessUnit[]
-  regions        PolicyVersionRegion[]
-  recordVersions RecordVersion[]             @relation("PolicyRecordVersions")
-  instances      WorkflowInstance[]
-  evidenceLinks  EvidenceLink[]
-  exceptions     Exception[]
+  businessUnits            PolicyVersionBusinessUnit[]
+  regions                  PolicyVersionRegion[]
+  recordVersions           RecordVersion[]                 @relation("PolicyRecordVersions")
+  instances                WorkflowInstance[]
+  evidenceLinks            EvidenceLink[]
+  exceptions               Exception[]
+  acknowledgementCampaigns PolicyAcknowledgementCampaign[]
 
   @@unique([policyDocumentId, versionNumber])
   @@index([organizationId, status])
@@ -2615,4 +2645,156 @@ model PolicyControl {
 
   @@id([policyDocumentId, controlId])
   @@index([controlId])
+}
+
+// ───────────────────────────── Scheduler and notifications (G6, ADR-027) ─────────────────────────────
+
+enum JobRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+/// A job the scheduler CLI (`npm run jobs:run`) can run. Platform-wide; installed by migration.
+model Job {
+  key         String   @id
+  label       String
+  description String
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  runs JobRun[]
+}
+
+/// One run of a job for one organization. Records facts; a job never decides anything.
+model JobRun {
+  id             String       @id @default(cuid())
+  jobKey         String
+  job            Job          @relation(fields: [jobKey], references: [key])
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  status         JobRunStatus @default(RUNNING)
+  startedAt      DateTime     @default(now()) @db.Timestamptz(6)
+  finishedAt     DateTime?    @db.Timestamptz(6)
+  /// The time the run evaluated rules for (normally the start time).
+  asOf           DateTime     @db.Timestamptz(6)
+  summary        Json?
+  errorMessage   String?
+  correlationId  String
+
+  notifications Notification[]
+
+  @@index([organizationId, jobKey, startedAt])
+}
+
+enum NotificationChannel {
+  EMAIL
+  TEAMS
+}
+
+enum NotificationDeliveryStatus {
+  SENT
+  FAILED
+}
+
+/// An in-app notification for one person. The dedupe key (rule, subject and window) makes each
+/// reminder unique per recipient, so running a job again creates nothing new.
+model Notification {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  recipientId    String
+  recipient      User         @relation(fields: [recipientId], references: [id])
+  ruleKey        String
+  dedupeKey      String
+  title          String
+  body           String
+  href           String
+  subjectType    String
+  subjectId      String
+  dueOn          DateTime?    @db.Date
+  jobRunId       String?
+  jobRun         JobRun?      @relation(fields: [jobRunId], references: [id])
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  readAt         DateTime?    @db.Timestamptz(6)
+
+  deliveries NotificationDelivery[]
+
+  @@unique([recipientId, dedupeKey])
+  @@index([organizationId, recipientId, readAt])
+}
+
+/// An attempt to send a notification outside the platform. Only made for channels enabled on the
+/// installation (off until approved, decision M10).
+model NotificationDelivery {
+  id             String                     @id @default(cuid())
+  organizationId String
+  organization   Organization               @relation(fields: [organizationId], references: [id])
+  notificationId String
+  notification   Notification               @relation(fields: [notificationId], references: [id])
+  channel        NotificationChannel
+  status         NotificationDeliveryStatus
+  attempts       Int                        @default(1)
+  lastAttemptAt  DateTime                   @default(now()) @db.Timestamptz(6)
+  errorMessage   String?
+
+  @@unique([notificationId, channel])
+}
+
+/// A person's choice for one notification rule. No row means the defaults (in-app on, others off).
+model UserNotificationPreference {
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId         String
+  user           User         @relation(fields: [userId], references: [id])
+  ruleKey        String
+  inApp          Boolean      @default(true)
+  email          Boolean      @default(false)
+  teams          Boolean      @default(false)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+
+  @@id([userId, ruleKey])
+}
+
+// ───────────────────────────── Policy acknowledgement (G6, ADR-027) ─────────────────────────────
+
+/// A request that the people in an audience acknowledge a published policy version by a due date.
+model PolicyAcknowledgementCampaign {
+  id              String        @id @default(cuid())
+  organizationId  String
+  organization    Organization  @relation(fields: [organizationId], references: [id])
+  policyVersionId String
+  policyVersion   PolicyVersion @relation(fields: [policyVersionId], references: [id])
+  /// Roles whose holders are asked. Empty means everyone who can see the policy.
+  audienceRoles   RoleKey[]
+  message         String?
+  dueOn           DateTime      @db.Date
+  launchedById    String
+  launchedBy      User          @relation("CampaignLaunchedBy", fields: [launchedById], references: [id])
+  launchedAt      DateTime      @default(now()) @db.Timestamptz(6)
+  closedAt        DateTime?     @db.Timestamptz(6)
+  closedById      String?
+  closedBy        User?         @relation("CampaignClosedBy", fields: [closedById], references: [id])
+  closeReason     String?
+  rowVersion      Int           @default(0)
+
+  acknowledgements PolicyAcknowledgement[]
+
+  @@index([organizationId, policyVersionId])
+}
+
+/// One person asked to acknowledge a campaign's policy version, and when they did.
+model PolicyAcknowledgement {
+  id             String                        @id @default(cuid())
+  organizationId String
+  organization   Organization                  @relation(fields: [organizationId], references: [id])
+  campaignId     String
+  campaign       PolicyAcknowledgementCampaign @relation(fields: [campaignId], references: [id])
+  userId         String
+  user           User                          @relation(fields: [userId], references: [id])
+  assignedAt     DateTime                      @default(now()) @db.Timestamptz(6)
+  acknowledgedAt DateTime?                     @db.Timestamptz(6)
+
+  @@unique([campaignId, userId])
+  @@index([organizationId, userId, acknowledgedAt])
 }

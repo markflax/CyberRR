@@ -29,6 +29,10 @@ document explains the model; it does not repeat every column.
 | `20261209000000_policy_enums` | `WorkflowRecordType` (`POLICY_VERSION`), `WorkflowInstanceStatus`, `ApprovalStepStatus`, `ApprovalDecisionKind`, `PolicyDocumentType` and `PolicyVersionStatus` types; `CounterKind` value `POLICY` and `EvidenceSubjectType` value `POLICY_VERSION`. Separate because new enum values cannot be used in the transaction that adds them. Rollback: none (enum values are left in place; unused) |
 | `20261209000100_workflow_engine` | workflow and approval engine (G5, ADR-026): `WorkflowDefinitionVersion`, `RecordVersion`, `WorkflowInstance`, `ApprovalStep`, `ApprovalDecision`, `ApprovalDelegation`, with the checks, triggers and privilege restrictions listed below; every existing organization receives the default policy approval definition (version 1, active). Rollback SQL: `prisma/rollback/20261209000100_workflow_engine.sql` |
 | `20261209000200_policy_library` | Policy Library (G5, ADR-026): `PolicyDocument`, `PolicyVersion`, `PolicyVersionBusinessUnit`, `PolicyVersionRegion`, `PolicyControl`; `policyVersionId` arcs on `RecordVersion`, `WorkflowInstance` and `EvidenceLink`; `Exception.deviatedPolicyVersionId` (nullable, starts empty); the checks and triggers listed below. Rollback SQL: `prisma/rollback/20261209000200_policy_library.sql` |
+| `20261210000000_audit_actor_type` | `ActorType` (`USER`, `SYSTEM`, `INTEGRATION`); `AuditEvent.actorType` (default `USER`, so existing events are person events) and `serviceIdentity`; check `AuditEvent_actor_consistent` (G6, ADR-027) |
+| `20261210000100_jobs_notifications` | scheduler and notifications (G6, ADR-027): `Job` (with the `reminders` job installed), `JobRun`, `Notification`, `NotificationDelivery`, `UserNotificationPreference`, the enums `JobRunStatus`, `NotificationChannel` and `NotificationDeliveryStatus`, the checks, triggers and unique indexes listed below, and privilege restriction (no INSERT, UPDATE or DELETE on `Job`; no DELETE or TRUNCATE on the others) |
+| `20261210000200_policy_acknowledgement` | `PolicyAcknowledgementCampaign` and `PolicyAcknowledgement` with their check, triggers, unique index and privilege restriction (G6) |
+| `20261210000300_approval_delegation_use` | `ApprovalDecision.onBehalfOfId` and `delegationId`, check `ApprovalDecision_delegation_segregation_of_duties`, partial unique index `ApprovalDecision_one_per_authority_per_run`, and the decision trigger extended for delegation (G6) |
 
 ## Entities
 
@@ -54,7 +58,10 @@ Organization ─┬─ LegalEntity
               ├─ PolicyDocument ─┬─ PolicyVersion ─┬─ PolicyVersionBusinessUnit · PolicyVersionRegion
               │                  │                 └─ RecordVersion ── WorkflowInstance ── ApprovalStep ── ApprovalDecision
               │                  └─ PolicyControl ── Control
-              ├─ ApprovalDelegation (recorded; used from G6)
+              ├─ ApprovalDelegation ── ApprovalDecision (decided on the delegator's behalf)
+              ├─ PolicyAcknowledgementCampaign (of a published PolicyVersion) ── PolicyAcknowledgement ── User
+              ├─ Job (global) ── JobRun ── Notification ── NotificationDelivery
+              ├─ UserNotificationPreference
               ├─ Comment (exclusive-arc subject: Risk, Exception, Asset or BusinessProcess)
               ├─ Asset (owners, business unit, legal entity, region, provenance)
               ├─ BusinessProcess ── ProcessAsset ── Asset
@@ -131,12 +138,19 @@ Organization ─┬─ LegalEntity
 | `WorkflowInstance` | one approval run: the definition version and record version it was routed with, status (in progress, approved, returned, withdrawn), submitter, excluded party ids, completion time; subject arc `policyVersionId`, one run in progress per policy version |
 | `ApprovalStep` | one routed step of a run: stage and key, labels, eligible roles, escalation roles, record version and hash, status (waiting, pending, approved, returned, invalidated), SLA due time, decision time |
 | `ApprovalDecision` | the decision on a step: approve or return, rationale, the record version and hash decided, the decider, and the run's submitter and excluded parties copied for the database check. One per step and one per person per run; insert-only for the runtime role |
-| `ApprovalDelegation` | a time-boxed delegation of approval from one person to another, with reason. Recorded with its checks; not used for decisions until G6 |
+| `ApprovalDelegation` | a time-boxed delegation of policy approvals from one person to another, with reason and revocation. A decision taken under it names the delegator (`onBehalfOfId`) and the delegation |
 | `PolicyDocument` | a governed document: number (`POL-YYYY-NNNN`), title, type, owner, classification, creator, `rowVersion` |
 | `PolicyVersion` | one version of a document: number, status (draft, in review, approved, published, superseded), text, change summary, effective and review dates, approval authority (a role), audience, the approved record version, approval, publication and supersession times, creator and last editor, `rowVersion`. One open and one published per document |
 | `PolicyVersionBusinessUnit`, `PolicyVersionRegion` | the business units and regions a version applies to; none means all. Fixed once the version leaves draft |
 | `PolicyControl` | a library control that implements a document: who linked it and when |
-| `AuditEvent` | append-only history |
+| `PolicyAcknowledgementCampaign` | a request to acknowledge a published version: audience roles (none means everyone who can see it), due day, message, who launched and closed it and why, `rowVersion` |
+| `PolicyAcknowledgement` | one person asked in a campaign: when asked and when acknowledged |
+| `Job` | an installed scheduled job (`reminders`): label, description, enabled. Installed by migration |
+| `JobRun` | one run of a job for one organization: status (running, succeeded, failed), start, finish, the as-of time, counts (`summary`), error, correlation id |
+| `Notification` | an in-app reminder for one person: rule, dedupe key (unique per recipient), title and text (identifiers and dates only), link, subject, due day, the run that created it, read time |
+| `NotificationDelivery` | an email or Teams copy of a notification: status, attempts, last attempt, error (HTTP status only) |
+| `UserNotificationPreference` | a person's choice per rule: in-app, email, Teams |
+| `AuditEvent` | append-only history; the actor is a person (`actorId`) or a named service (`actorType` `SYSTEM` or `INTEGRATION` with `serviceIdentity`) |
 
 ## Enumerations
 
@@ -156,7 +170,8 @@ and `ExceptionTerminationReason`. The evidence layer adds `EvidenceContentKind`,
 `SIMULATED`, `AI_DRAFT`; the service refuses `AI_DRAFT` on inventory records). The workflow engine adds `WorkflowRecordType`,
 `WorkflowInstanceStatus`, `ApprovalStepStatus` and `ApprovalDecisionKind`; the Policy Library adds
 `PolicyDocumentType` and `PolicyVersionStatus`, the `CounterKind` value `POLICY` and the
-`EvidenceSubjectType` value `POLICY_VERSION`.
+`EvidenceSubjectType` value `POLICY_VERSION`. The scheduler adds `ActorType`, `JobRunStatus`,
+`NotificationChannel` (`EMAIL`, `TEAMS`) and `NotificationDeliveryStatus`.
 
 `AcceptanceStatus` and `MonitoringStatus` are set on approval (an Accept strategy marks the risk
 as requiring formal acceptance) but have no workflow of their own yet; formal acceptance
@@ -243,6 +258,14 @@ records arrive in Phase 2.
 | A policy number has its published form; a version's review date is after its effective date; text is bounded; approval, publication and supersession are recorded with their status; one open and one published version per document; only allowed status changes; content cannot change once approved; applicability rows change only while the version is a draft | checks `PolicyDocument_number_format`, `PolicyVersion_review_after_effective`, `PolicyVersion_text_bounded`, `PolicyVersion_lifecycle_recorded`, partial unique indexes `PolicyVersion_one_open_per_document`, `PolicyVersion_one_published_per_document`, triggers `policy_version_integrity`, `policy_version_business_unit_integrity`, `policy_version_region_integrity` |
 | An exception names only a published policy version of its organization; policy controls, record versions and evidence links stay in their organization | triggers `exception_deviated_policy_version`, `policy_control_same_organization`, `record_version_same_organization`, `evidence_link_same_organization` |
 | Evidence is attached to a policy version only before it is approved | trigger `evidence_link_same_organization` |
+| A person's audit event names no service; a service's names no person and has a short identity | check `AuditEvent_actor_consistent` |
+| A job run gets an outcome once, from running, with its finish time (and an error when failed) | check `JobRun_outcome_recorded`, trigger `job_run_integrity` |
+| A notification has a title, text, a relative link and a dedupe key; it stays in its recipient's organization; only its read time can be set, once; one per recipient and dedupe key | check `Notification_content_valid`, trigger `notification_integrity`, unique index `Notification_recipientId_dedupeKey_key` |
+| A delivery records its outcome and stays with its notification's organization; one per notification and channel | check `NotificationDelivery_outcome_recorded`, trigger `notification_delivery_same_organization`, unique index `NotificationDelivery_notificationId_channel_key` |
+| A preference names a rule key in the expected form, for a person of its organization | check `UserNotificationPreference_rule_format`, trigger `user_notification_preference_same_organization` |
+| A campaign is launched only on a published version, open, and afterwards can only be closed, once, with a reason; an acknowledgement is created unacknowledged while its campaign is open, and set once while it is open; one per person per campaign | check `PolicyAcknowledgementCampaign_closure_recorded`, triggers `policy_acknowledgement_campaign_integrity`, `policy_acknowledgement_integrity`, unique index `PolicyAcknowledgement_campaignId_userId_key` |
+| A decision under a delegation names both the delegator and the delegation; the delegator is not the decider, the submitter or an excluded party; the delegator holds an eligible role, the delegation is in force at the decision time and names the decider; nobody's authority decides two steps of a run | check `ApprovalDecision_delegation_segregation_of_duties`, unique index `ApprovalDecision_one_per_authority_per_run`, trigger `approval_decision_integrity` |
+| The runtime role cannot add, change or delete jobs, or delete job runs, notifications, deliveries, preferences, campaigns or acknowledgements | privileges revoked from `crip_app`; checked at start-up |
 | Band ranges valid; tolerance not below appetite; levels positive; counters non-negative | check constraints |
 
 Limitation: the table owner or a superuser can disable triggers. Audit history is

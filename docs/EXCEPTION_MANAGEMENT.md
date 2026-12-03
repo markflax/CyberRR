@@ -424,8 +424,9 @@ audit events record the real seed time. `npm run db:remove-demo` removes them.
 ## Not built yet
 
 Control testing; remediation plans and tasks; creating a draft risk
-from an exception; the overview dashboard and charts; notifications, reminders and scheduled
-processing (statuses are derived when read); administration of the exception routing policy and
+from an exception; the overview dashboard and charts; email and Teams reminders (in-app
+reminders for expiry, reviews and approval targets arrived with G6; statuses are still derived when
+read); administration of the exception routing policy and
 categories (the exception policy versions are fixed; the Policy Library of G5 holds the governed
 documents an exception deviates from, not the exception routing policy); framework mapping; integrations; AI
 assistance; PDF and Excel export. Saved views and a column choice for the exception register
@@ -439,7 +440,7 @@ phases, and the exception module is their first consumer (see
 |---|---|
 | E4 control testing, remediation plans | G11 (findings and remediation actions), G12 (control testing) |
 | E5 business-unit and regional scoping | G1 (delivered, ADR-022) |
-| E6 overview, saved views, snapshots and as-of validity, reports, My Workspace widget | G2 (saved views, delivered), G6, G8, G27, G32 |
-| E7 notifications, reminders, scheduled sweep | G6 |
+| E6 overview, saved views, snapshots and as-of validity, reports, My Work widget | G2 (saved views, delivered), G6 (My Work, delivered), G8, G27, G32 |
+| E7 notifications, reminders, scheduled sweep | G6 (delivered: in-app reminders; there is no sweep, because statuses are derived) |
 | E8 policy and category administration | after G5 (delivered: the Policy Library and the approval engine, ADR-026) and G10 |
 | E9 integrations, AI, audit hash chain, hardening | G20, G36 to G38, G41 |

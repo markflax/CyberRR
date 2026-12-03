@@ -20,6 +20,11 @@ export interface RequestContext {
   name: string;
   email: string;
   correlationId: string;
+  /**
+   * Set when a scheduled job reads one person's work under that person's access rules (ADR-027).
+   * Such a context never changes anything: every audited change refuses it.
+   */
+  readOnly?: true;
 }
 
 /** The fields of a risk that authorization decisions depend on. */
@@ -444,7 +449,7 @@ export interface PolicyAccessFields {
 export const POLICY_ACCESS_SELECT = { organizationId: true, classification: true, ownerId: true, createdById: true } as const;
 
 /** The owner and the creator of a policy document are its parties. */
-export function isPolicyParty(ctx: RequestContext, p: PolicyAccessFields): boolean {
+export function isPolicyParty(ctx: Pick<RequestContext, "userId">, p: PolicyAccessFields): boolean {
   return p.ownerId === ctx.userId || p.createdById === ctx.userId;
 }
 
@@ -453,8 +458,8 @@ export function isPolicyParty(ctx: RequestContext, p: PolicyAccessFields): boole
  * documents, like library controls, so business unit, legal entity and region limits do not narrow
  * them (ADR-026).
  */
-export function canViewPolicy(ctx: RequestContext, p: PolicyAccessFields): boolean {
-  if (p.organizationId !== ctx.organizationId || !can(ctx, "policy.view")) return false;
+export function canViewPolicy(ctx: Pick<RequestContext, "userId" | "organizationId" | "roles">, p: PolicyAccessFields): boolean {
+  if (p.organizationId !== ctx.organizationId || grantScope(ctx.roles, "policy.view") === null) return false;
   return isPolicyParty(ctx, p) || visibleClassifications(ctx.roles).includes(p.classification);
 }
 

@@ -273,7 +273,7 @@ in G21); what they check is unchanged.
   for a policy with and without the CISO step, a role fact naming no approving role, dropped
   conditional stages and a route with no step, and every kind of condition; required fields on
   entering a state; excluded parties; why a person may not decide a step; SLA due times.
-- `tests/unit/policy-library.test.ts`: the 52 permissions and the holders of each `policy.*` and
+- `tests/unit/policy-library.test.ts`: the six policy permissions and the holders of each `policy.*` and
   `workflow.*` permission, approval authorities equal to the `policy.approve` holders, the
   navigation items shown only to holders; policy visibility (clearance, owner and author, same
   organization), party-scoped management and the equivalent query filter; submission rules
@@ -308,6 +308,39 @@ in G21); what they check is unchanged.
   authority; the risk manager publishes it; an exception names the published version in wizard
   step 2, and the policy lists the exception; the history shows each step.
 
+## Scheduler, notifications and My Work (platform phase G6)
+
+- `tests/unit/my-work.test.ts`: due windows (upcoming, due, overdue) and dedupe keys per rule,
+  subject and window; unique items; notification text holding identifiers and dates only;
+  preference defaults and overrides; delegation period, overlap and state rules; `stepAuthority`
+  for an own role, a delegated role, an excluded delegate or delegator and an earlier decider on
+  either side; campaign due dates and audiences; 53 permissions and the holders of `job.view`; the
+  navigation shown only to holders; the email and Teams adapters with a fake `fetch` (off by
+  default, incomplete settings, token caching, payloads, errors that carry no secret).
+- `tests/integration/my-work.test.ts`: the reminders job creates one notification per item as the
+  `SYSTEM` actor and nothing new when run again; two concurrent runs serialize; organization
+  isolation; a rule turned off creates nothing; an abandoned run is closed as failed; the job's
+  read-only context cannot decide or mark anything, and an outsider gets none; exception expiry is
+  derived with no job run, and the job then reminds; delegation (a decision on behalf of the
+  delegator with both recorded and audited, an excluded delegator refused in the service and by
+  the CHECK, revoked and future delegations unused, refusals for overlaps, length, self and wrong
+  role, and the decision trigger); acknowledgement campaigns (launch, acknowledge once, refusals,
+  what managers and readers see, the reminder, close with a stale `rowVersion` refused, nothing
+  after close, closed when a new version is published, database protections); notification
+  privacy, read once with audit, mark all, preference refusal, the runtime role unable to change
+  or delete notifications or jobs, and the actor CHECK on `AuditEvent`; who may see My Work and the
+  Scheduled Jobs page; rollback of the four G6 migrations and re-apply.
+- `tests/e2e/my-work.spec.ts`: a policy submitted for approval appears in the approver's My Work
+  before the job runs; the job creates the notification once (a second run creates none); the bell
+  badge, opening the notification marks it read; the Scheduled Jobs page for an administrator and
+  not for a read-only user; the job's run in the audit viewer filtered by actor type; a policy manager asks read-only users to acknowledge the demo policy, a reader
+  acknowledges it, and the manager sees progress (each run first closes the open campaign the seed or an earlier run left, because the test database persists); a delegation created (invalid dates shown as
+  an error first), listed and revoked from My Work.
+- `tests/unit/policy-library.test.ts` no longer asserts the total of 52 permissions; G6 adds
+  `job.view`, and the total is asserted in `my-work.test.ts`. `tests/e2e/workspace.spec.ts` looks
+  for "My Work" instead of "My Workspace" because the page was renamed. Neither change loosens what
+  is checked.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
@@ -337,12 +370,12 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 607 passed, 0 failed, 27 files |
-| Vitest, integration | 339 passed, 0 failed, 17 files |
-| Playwright with installed Chrome | 29 passed, 0 failed |
+| Vitest, unit | 646 passed, 0 failed, 28 files |
+| Vitest, integration | 362 passed, 0 failed, 18 files |
+| Playwright with installed Chrome | 32 passed, 0 failed |
 | `next build` | succeeded |
 
-Counts are from platform phase G5 (workflow and approval engine with the Policy Library, ADR-026), which added `tests/unit/workflow-definition.test.ts`, `tests/unit/policy-library.test.ts`, `tests/integration/policy-library.test.ts` and `tests/e2e/policy-library.spec.ts` (described in the G5 section above) and changed `authz.test.ts`, `saved-view.test.ts` and `db-protections.test.ts` for the new permissions, register and protections; none was loosened. Platform phase G4 (shared evidence library, ADR-025) added `tests/unit/evidence-library.test.ts` (classification floor, expiry boundaries, review blocker, completeness by role, library filters and saved views), `tests/integration/evidence-library.test.ts` (catalog and numbering, reuse across two controls and an exception, refused links without access to either side, wrong organization, scope and clearance, stale `rowVersion`, the hidden-link count, export, download IDOR, reviewer separation of duties in the service and the database, append-only reviews, the expiry boundary, library evidence on assessed controls, the classification floor, frozen documents, and the rollback with record preservation) and `tests/e2e/evidence-library.spec.ts` (upload once, link to a second control and an exception, review by someone else; a read-only user without export). It changed `authz.test.ts` to state the new evidence grants exactly, `exception-authz.test.ts` for the owner clause in the evidence filter, and `saved-view.test.ts` and `governance.test.ts` for the evidence register and library evidence on assessed controls; none was loosened. Platform phase G3 (organization context and inventory, ADR-024) added `tests/unit/inventory.test.ts`, `tests/integration/inventory.test.ts`, `tests/integration/organization.test.ts` and `tests/e2e/inventory.spec.ts`. Platform phase G2 (shared record kit, ADR-023) added `tests/unit/record-kit.test.ts`, `tests/integration/record-kit.test.ts` and `tests/e2e/record-kit.spec.ts` and extended `saved-view.test.ts`. Platform phase G0 added `docs-consistency.test.ts` with 6 tests and no application code. The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
+Counts are from platform phase G6 (scheduler, notifications and My Work, ADR-027), which added `tests/unit/my-work.test.ts`, `tests/integration/my-work.test.ts` and `tests/e2e/my-work.spec.ts`. Platform phase G5 (workflow and approval engine with the Policy Library, ADR-026) added `tests/unit/workflow-definition.test.ts`, `tests/unit/policy-library.test.ts`, `tests/integration/policy-library.test.ts` and `tests/e2e/policy-library.spec.ts` (described in the G5 section above) and changed `authz.test.ts`, `saved-view.test.ts` and `db-protections.test.ts` for the new permissions, register and protections; none was loosened. Platform phase G4 (shared evidence library, ADR-025) added `tests/unit/evidence-library.test.ts` (classification floor, expiry boundaries, review blocker, completeness by role, library filters and saved views), `tests/integration/evidence-library.test.ts` (catalog and numbering, reuse across two controls and an exception, refused links without access to either side, wrong organization, scope and clearance, stale `rowVersion`, the hidden-link count, export, download IDOR, reviewer separation of duties in the service and the database, append-only reviews, the expiry boundary, library evidence on assessed controls, the classification floor, frozen documents, and the rollback with record preservation) and `tests/e2e/evidence-library.spec.ts` (upload once, link to a second control and an exception, review by someone else; a read-only user without export). It changed `authz.test.ts` to state the new evidence grants exactly, `exception-authz.test.ts` for the owner clause in the evidence filter, and `saved-view.test.ts` and `governance.test.ts` for the evidence register and library evidence on assessed controls; none was loosened. Platform phase G3 (organization context and inventory, ADR-024) added `tests/unit/inventory.test.ts`, `tests/integration/inventory.test.ts`, `tests/integration/organization.test.ts` and `tests/e2e/inventory.spec.ts`. Platform phase G2 (shared record kit, ADR-023) added `tests/unit/record-kit.test.ts`, `tests/integration/record-kit.test.ts` and `tests/e2e/record-kit.spec.ts` and extended `saved-view.test.ts`. Platform phase G0 added `docs-consistency.test.ts` with 6 tests and no application code. The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
 unit tests for the file policy, scanner protocol, Markdown renderer, cross-site check and
 evidence rules (and evidence cases in `exception-authz.test.ts` and `db-protections.test.ts`),
 the integration file `evidence.test.ts` (files, refused files, scanner stubs, hash tamper

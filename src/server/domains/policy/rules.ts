@@ -137,3 +137,22 @@ export function submissionProblems(definition: WorkflowDefinition, src: PolicyCo
 export function reviewOverdue(reviewDate: Date | null, today: Date): boolean {
   return reviewDate !== null && reviewDate < today;
 }
+
+/** Furthest due date an acknowledgement campaign may set, in days from today. */
+export const CAMPAIGN_MAX_DAYS = 365;
+
+/** Why a campaign due date is refused, or null. It is after today and within a year. */
+export function campaignDueProblem(dueOn: Date, today: Date): string | null {
+  const days = Math.round((dueOn.getTime() - today.getTime()) / 86_400_000);
+  if (days < 1) return "The due date must be after today.";
+  if (days > CAMPAIGN_MAX_DAYS) return `The due date must be within ${CAMPAIGN_MAX_DAYS} days.`;
+  return null;
+}
+
+/** Whether a person with these roles is in a campaign's audience. No audience roles means everyone. */
+export function inAudience(roles: readonly string[], audienceRoles: readonly string[]): boolean {
+  return audienceRoles.length === 0 || roles.some((r) => audienceRoles.includes(r));
+}
+
+/** Days before the next review date that the owner is reminded and My Work lists the document. */
+export const POLICY_REVIEW_SOON_DAYS = 30;

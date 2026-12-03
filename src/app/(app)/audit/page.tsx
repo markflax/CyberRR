@@ -3,7 +3,7 @@ import { AuditHistory, type Params } from "@/components/AuditHistory";
 
 export const metadata: Metadata = { title: "Audit history" };
 
-const RECORD_TYPES = ["Risk", "RiskAssessment", "ApprovalRequest", "RiskTreatment", "Control", "AssessmentControl", "Evidence", "EvidenceLibrary", "Exception", "ExceptionRegister", "PolicyDocument", "PolicyVersion", "PolicyLibrary", "WorkflowDefinitionVersion", "RiskRegister", "ImportBatch", "User"];
+const RECORD_TYPES = ["Risk", "RiskAssessment", "ApprovalRequest", "RiskTreatment", "Control", "AssessmentControl", "Evidence", "EvidenceLibrary", "Exception", "ExceptionRegister", "PolicyDocument", "PolicyVersion", "PolicyLibrary", "WorkflowDefinitionVersion", "ApprovalDelegation", "Notification", "JobRun", "RiskRegister", "ImportBatch", "User"];
 
 export default function AuditPage({ searchParams }: { searchParams: Promise<Params> }) {
   return (

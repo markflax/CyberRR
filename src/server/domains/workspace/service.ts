@@ -1,14 +1,20 @@
-import { requirePermission, type RequestContext } from "@/server/authz/authorize";
+import { can, requirePermission, type RequestContext } from "@/server/authz/authorize";
 import { listMyApprovals, listMyAssessments } from "@/server/domains/assessment/service";
+import { listMyDelegations } from "@/server/domains/delegation/service";
+import { listMyEvidenceDeadlines } from "@/server/domains/evidence/service";
+import { listMyExceptionApprovalSteps, listMyExceptionDeadlines } from "@/server/domains/exception/service";
+import { listMyNotifications } from "@/server/domains/notification/service";
+import { listMyAcknowledgements, listMyPolicyApprovals, listMyPolicyReviews } from "@/server/domains/policy/service";
 import { listMyRisks } from "@/server/domains/risk/service";
 import { listMyTreatments } from "@/server/domains/treatment/service";
 import { todayUtc } from "@/server/validation";
 import { assessmentGroup, dueState, partyRolesOn } from "./rules";
 
 /**
- * My Workspace (backlog item 8): what the signed-in person has to do, in four lists: risks they
- * are named on, assessments they are working on, approvals they can decide or are waiting for,
- * and treatments they own or can validate.
+ * My Work (backlog item 8, widened in G6): what the signed-in person has to do: risks they are
+ * named on, assessments they are working on, approvals from every source they can decide or are
+ * waiting for, treatments, exception and evidence deadlines, policy reviews and acknowledgements,
+ * delegations and unread notifications.
  *
  * The workspace reads only through the domain services, each of which applies the caller's
  * organization, record visibility and permissions, so the workspace shows nothing the register,
@@ -103,6 +109,52 @@ export async function getWorkspace(ctx: RequestContext, now: Date = new Date()) 
 }
 
 export type Workspace = Awaited<ReturnType<typeof getWorkspace>>;
+
+/**
+ * My Work (G6): the risk workspace above, for people with risk access, plus everything else waiting
+ * for the person: approvals from every approval source (risk assessments, exception steps and policy
+ * steps), their exceptions' deadlines, evidence they are responsible for that is expiring, policy
+ * reviews and acknowledgements, their approval delegations and their unread notifications. Each
+ * list is read from the service that owns it, under the same access rules as that module's pages.
+ * Like the workspace it changes nothing.
+ */
+export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
+  const [risk, exceptionApprovals, policyApprovals, exceptions, evidence, policyReviews, acknowledgements, delegations, notifications] = await Promise.all([
+    can(ctx, "risk.view") ? getWorkspace(ctx, now) : Promise.resolve(null),
+    listMyExceptionApprovalSteps(ctx),
+    listMyPolicyApprovals(ctx, now),
+    listMyExceptionDeadlines(ctx, now, WORKSPACE_LIST_LIMIT),
+    listMyEvidenceDeadlines(ctx, now, WORKSPACE_LIST_LIMIT),
+    listMyPolicyReviews(ctx, now, WORKSPACE_LIST_LIMIT),
+    listMyAcknowledgements(ctx, now, WORKSPACE_LIST_LIMIT),
+    listMyDelegations(ctx, now),
+    listMyNotifications(ctx, { show: "unread" }),
+  ]);
+  return {
+    generatedAt: now,
+    limit: WORKSPACE_LIST_LIMIT,
+    risk,
+    approvals: {
+      exceptions: exceptionApprovals.map(({ exception, step }) => ({
+        stepId: step.id,
+        exceptionNumber: exception.exceptionNumber,
+        title: exception.title,
+        kind: step.kind,
+        submittedAt: exception.submittedAt,
+        requester: exception.requester.name,
+        slaDueAt: step.slaDueAt,
+        overdue: step.slaDueAt !== null && step.slaDueAt < now,
+      })),
+      policies: policyApprovals,
+    },
+    exceptions: can(ctx, "exception.view") ? exceptions : null,
+    evidence: can(ctx, "evidence.view") ? evidence : null,
+    policyReviews: can(ctx, "policy.view") ? policyReviews : null,
+    acknowledgements,
+    delegations,
+    notifications: { unread: notifications.unread, rows: notifications.rows.slice(0, 5) },
+  };
+}
 
 type ApprovalListRow = Awaited<ReturnType<typeof listMyApprovals>>["toDecide"]["rows"][number];
 

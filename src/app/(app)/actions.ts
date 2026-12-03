@@ -98,7 +98,12 @@ import {
   unlinkPolicyControl,
   updatePolicyDocument,
   withdrawPolicyVersion,
+  acknowledgePolicy,
+  closeAcknowledgementCampaign,
+  launchAcknowledgementCampaign,
 } from "@/server/domains/policy/service";
+import { createDelegation, revokeDelegation } from "@/server/domains/delegation/service";
+import { markAllNotificationsRead, markNotificationRead, updateMyNotificationPreferences } from "@/server/domains/notification/service";
 import { decideWorkflowDefinition, proposeWorkflowDefinition } from "@/server/platform/workflow/definitions";
 import { todayUtc } from "@/server/validation";
 
@@ -682,5 +687,66 @@ export async function proposeWorkflowDefinitionAction(_prev: FormState, formData
 export async function decideWorkflowDefinitionAction(versionId: string, input: Record<string, unknown>) {
   const result = await run((ctx) => decideWorkflowDefinition(ctx, versionId, input));
   if (result.ok) revalidatePath("/admin/workflows");
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+// ───────────────────────────── My Work, notifications and delegation (G6) ─────────────────────────────
+
+const revalidateMyWork = () => {
+  revalidatePath("/workspace");
+  revalidatePath("/notifications");
+};
+
+export async function markNotificationReadAction(notificationId: string) {
+  const result = await run((ctx) => markNotificationRead(ctx, { notificationId }));
+  if (result.ok) revalidateMyWork();
+  return result;
+}
+
+export async function markAllNotificationsReadAction() {
+  const result = await run((ctx) => markAllNotificationsRead(ctx));
+  if (result.ok) revalidateMyWork();
+  return result;
+}
+
+export async function updateNotificationPreferencesAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => updateMyNotificationPreferences(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/notifications");
+  redirect(`/notifications?tab=preferences&saved=${result.data.changed > 0 ? "1" : "0"}`);
+}
+
+export async function createDelegationAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createDelegation(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/workspace");
+  redirect("/workspace?delegation=created#delegations");
+}
+
+export async function revokeDelegationAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => revokeDelegation(ctx, input));
+  if (result.ok) revalidatePath("/workspace");
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function launchAcknowledgementCampaignAction(policyNumber: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => launchAcknowledgementCampaign(ctx, policyNumber, { ...formObject(formData), audienceRoles: formData.getAll("audienceRoles") }));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePolicy(policyNumber);
+  redirect(`/policies/${policyNumber}?saved=campaign`);
+}
+
+export async function closeAcknowledgementCampaignAction(policyNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => closeAcknowledgementCampaign(ctx, policyNumber, input));
+  if (result.ok) revalidatePolicy(policyNumber);
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function acknowledgePolicyAction(acknowledgementId: string) {
+  const result = await run((ctx) => acknowledgePolicy(ctx, { acknowledgementId }));
+  if (result.ok) {
+    revalidateMyWork();
+    revalidatePolicy(result.data.policyNumber);
+  }
   return result.ok ? { ok: true as const, data: undefined } : result;
 }

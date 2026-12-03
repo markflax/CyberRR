@@ -64,7 +64,7 @@ Stated plainly so that nobody relies on something that is not there.
 - All demo records were created at seed time, so the demo shows no overdue reviews or treatments
   and no history spread over time.
 
-## Saved views and My Workspace
+## Saved views and My Work
 
 - Saved views are personal. There are no shared or team views, no default view, no renaming
   (delete and save again), and at most 25 per person per register. They exist for the risk
@@ -92,7 +92,7 @@ Stated plainly so that nobody relies on something that is not there.
 - Risks have no Evidence tab; evidence attaches to the risk's assessed controls (G4), shown on
   the Controls tab, not to the risk.
 - The audit event for a saved view includes the filters, including any search text.
-- My Workspace shows 25 rows per list with complete counts, and no way yet to page further or
+- My Work shows 25 rows per list (deadline lists 100) with complete counts, and no way yet to page further or
   to open the full list as a pre-filtered register. The approvals list reads at most the 500
   oldest pending requests and says so when there are more; the assessments list scans at most
   the 200 most recently changed.
@@ -100,7 +100,7 @@ Stated plainly so that nobody relies on something that is not there.
   or created appears under assessments or not at all.
 - A person cannot see, in the workspace, work on a risk above their clearance, even if the work
   is theirs (for example a treatment they own). This matches what they can open.
-- The workspace is not a notification system: nothing tells a person that work has arrived.
+- Reminders arrive only when the scheduled job runs (below); My Work itself is always current.
 - Demo data removal (`db:remove-demo`) deletes saved views, position snapshots, exception records,
   inventory records, evidence reviews and links, and access scope assignments of the demo organization.
 
@@ -165,16 +165,15 @@ Stated plainly so that nobody relies on something that is not there.
   later phases.
 - Definitions support roles and a role taken from a fact of the record. Named individual
   approvers and numeric thresholds are not supported; a policy has no amounts.
-- Escalation is informational: an overdue step is shown as overdue with its escalation roles, on
-  the policy page and on those roles' approvals page. Nobody is notified (G6).
-- `ApprovalDelegation` is recorded with its database checks, but no decision can yet be made under
-  a delegation, and there is no screen to create one (G6).
+- Escalation reassigns nothing: an overdue step is shown as overdue with its escalation roles, on
+  the policy page and on those roles' approvals page, and those roles receive an "approval
+  overdue" reminder when the scheduled job runs. Only the step's own roles can decide it.
 - Decisions are made one at a time on the policy page; there is no approval inbox beyond the list
   on the approvals page, and no bulk approval (by design).
 - Policies are not narrowed by business unit, legal entity or region scope; a version's business
   units and geography describe applicability only (ADR-026).
-- Policy documents cannot be retired or deleted. Policy acknowledgement campaigns and review
-  reminders are G6. A review date that has passed is shown as overdue; nothing else happens.
+- Policy documents cannot be retired or deleted. A review date that has passed is shown as overdue
+  and the owner is reminded; nothing starts a new version automatically.
 - Evidence can be attached while a version is in review. It is not part of the approved content's
   hash, so approvers may decide before late evidence is added; it is frozen once the version is
   approved.
@@ -191,6 +190,34 @@ Stated plainly so that nobody relies on something that is not there.
 - Rolling back the policy migration removes every policy, its versions, approval runs for
   policies, policy evidence links and the exception link; exceptions keep their free-text policy
   reference. Rolling back the engine migration removes every definition, run, step and decision.
+
+## Scheduler, notifications, delegation and acknowledgement (G6)
+
+- Reminders depend on an operator scheduling `npm run jobs:run` outside the application. Until
+  then nobody is reminded. Only one job exists (`reminders`); jobs cannot be started, paused or
+  configured from the interface, and a job can be disabled only in the database.
+- The job reads each person's work person by person; it has not been measured on large
+  organizations. Risk approvals are read for the 100 oldest pending requests per person.
+- Notifications are in-app. Email and Teams adapters exist but are off and have never been run
+  against Microsoft Graph or a real tenant; Teams also needs a Teams app installed for each person
+  and their Entra object id (people who sign in only through development sign-in have none).
+- Notification text is fixed in code and in English. There is no digest, no snooze, no "remind
+  me later" and no deletion; read notifications stay in the inbox.
+- A reminder is created once per due date and phase. If a person turns a rule off and on again,
+  reminders already skipped are not created retroactively unless the job finds the item again in
+  a new phase.
+- Delegation covers policy approvals only. Risk assessment approvals (ADR-010) and exception
+  approvals (ADR-018) have their own routing and are not delegated. A delegation is not ended
+  automatically when either person loses the role or leaves; it becomes unusable but stays listed
+  until it ends or is revoked.
+- An acknowledgement campaign asks the people in its audience at launch; people who join later or
+  gain access later are not added. An acknowledgement records that the person pressed the button,
+  not that they read or understood the policy. There is no quiz, attestation text or reminder
+  beyond the in-app one, and campaigns cannot be edited after launch (close and launch again).
+- Scheduled snapshot capture is not built (ADR-027 amending ADR-016).
+- Rolling back the delegation migration keeps decisions taken under a delegation but drops who
+  they were taken for; the audit events still record it. Rolling back the jobs migration removes
+  every notification and run.
 
 ## Exception management
 
@@ -234,7 +261,8 @@ Phases 1 to 3 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MAN
   administration (a new policy version through a migration).
 - Revocation and suspension take effect for the whole exception; there is no partial
   revocation of individual scope items.
-- Review-overdue status is derived when read. Nobody is notified when a review falls due.
+- Review-overdue status is derived when read. The requester, owner and assessor are reminded when
+  the scheduled job runs.
 - The Phase 1 supporting references on an exception are unverified text. Evidence files, notes
   and links are versioned, hashed and, when a scanner is configured, scanned; comments exist.
 - Compensating controls are library controls with an asserted effectiveness and an evidence
@@ -246,7 +274,7 @@ Phases 1 to 3 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MAN
 - Access is by role, clearance and party. Business-unit and regional scoping is not built (D5).
 - No overview dashboard, charts, reports, snapshots or
   "valid on date D" history view. Expiring and overdue lists reflect today only.
-- No notifications. Approvers see waiting steps only in My Approvals and the menu count. Target
+- Approvers are reminded of waiting and overdue steps in-app when the scheduled job runs. Target
   dates for approval steps are shown, not enforced.
 - The stored status can lag the status shown (derived from dates) until the record is next
   changed. Every screen, list, count and export uses the derived status.
@@ -311,7 +339,8 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 
 ## Platform
 
-- No notifications, background jobs or integrations. Files are stored in PostgreSQL; there is no
+- No integrations. Background work is one scheduled job run from outside the application
+  (`npm run jobs:run`); notifications are in-app only. Files are stored in PostgreSQL; there is no
   object storage backend.
 - The API is session-authenticated; there are no API tokens. It is read-only except for the
   exception evidence upload routes. There is no single-exception read endpoint.

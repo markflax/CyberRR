@@ -27,7 +27,8 @@ export const NAVIGATION: NavGroup[] = [
     label: "Overview",
     items: [
       { label: "Executive Dashboard", href: "/dashboard", enabled: true, permission: "dashboard.view" },
-      { label: "My Workspace", href: "/workspace", enabled: true, permission: "risk.view" },
+      { label: "My Work", href: "/workspace", enabled: true },
+      { label: "Notifications", href: "/notifications", enabled: true },
       { label: "Position Snapshots", href: "/snapshots", enabled: true, permission: "snapshot.view" },
       { label: "Enterprise Risk Profile", href: "/risk-profile", enabled: false },
       { label: "Emerging Risks", href: "/emerging-risks", enabled: false },
@@ -104,6 +105,7 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Users and Permissions", href: "/admin/users", enabled: true, permission: "user.manage" },
       { label: "Organization Structure", href: "/admin/organization", enabled: true, permission: "config.manage" },
       { label: "Workflow Definitions", href: "/admin/workflows", enabled: true, permission: ["workflow.manage", "workflow.approve"] },
+      { label: "Scheduled Jobs", href: "/admin/jobs", enabled: true, permission: "job.view" },
       { label: "Integrations", href: "/admin/integrations", enabled: false },
     ],
   },

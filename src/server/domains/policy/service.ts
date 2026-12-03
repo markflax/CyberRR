@@ -6,6 +6,7 @@ import {
   can,
   canOnPolicy,
   canViewException,
+  canViewPolicy,
   EXCEPTION_ACCESS_SELECT,
   policyVisibilityWhere,
   requireOnPolicy,
@@ -18,11 +19,15 @@ import { contentSha256 } from "@/server/canonical";
 import { getDb, type Db, type Tx } from "@/server/db";
 import { allocateIdentifier } from "@/server/domains/ids";
 import { conflict, notFound, validation, workflow } from "@/server/errors";
-import { excludedParties, route, stepBlocker } from "@/server/platform/workflow/definition";
+import { excludedParties, route, stepAuthority } from "@/server/platform/workflow/definition";
+import { authoritiesUsed, delegationsInForce } from "@/server/platform/workflow/delegation";
 import { activeDefinition, decideStep, endOpenRun, startRun } from "@/server/platform/workflow/engine";
-import { parse, toDateOrNull, todayUtc } from "@/server/validation";
+import { parse, toDate, toDateOrNull, todayUtc } from "@/server/validation";
 import {
+  campaignDueProblem,
   contentEditable,
+  inAudience,
+  POLICY_REVIEW_SOON_DAYS,
   policyFacts,
   policyMaterialContent,
   reviewOverdue,
@@ -30,6 +35,9 @@ import {
   type PolicyContentSource,
 } from "./rules";
 import {
+  acknowledgeSchema,
+  closeCampaignSchema,
+  launchCampaignSchema,
   controlLinkSchema,
   createPolicySchema,
   documentPatchSchema,
@@ -451,7 +459,14 @@ export async function decidePolicyStep(ctx: RequestContext, raw: unknown, now: D
     await recordAudit(tx, ctx, {
       ...common,
       action: input.decision === "APPROVE" ? "policy.step_approved" : "policy.step_returned",
-      newValues: { step: decided.step.key, stage: decided.step.stage, recordVersion: decided.recordVersion.version, contentSha256: decided.recordVersion.contentSha256, outcome: decided.outcome },
+      newValues: {
+        step: decided.step.key,
+        stage: decided.step.stage,
+        recordVersion: decided.recordVersion.version,
+        contentSha256: decided.recordVersion.contentSha256,
+        outcome: decided.outcome,
+        ...(decided.onBehalfOf ? { onBehalfOf: { userId: decided.onBehalfOf.delegatorId, name: decided.onBehalfOf.delegatorName }, delegationId: decided.onBehalfOf.delegationId } : {}),
+      },
     });
     if (decided.outcome === "APPROVED") {
       await tx.policyVersion.update({
@@ -511,6 +526,19 @@ export async function publishPolicyVersion(ctx: RequestContext, policyNumber: st
     requireRowVersion(v, input.rowVersion);
     const previous = await tx.policyVersion.findFirst({ where: { policyDocumentId: doc.id, status: "PUBLISHED" }, select: { id: true, versionNumber: true } });
     if (previous) {
+      const reason = `Superseded by version ${v.versionNumber}.`;
+      const open = await tx.policyAcknowledgementCampaign.findMany({ where: { policyVersionId: previous.id, closedAt: null }, select: { id: true } });
+      for (const c of open) {
+        await tx.policyAcknowledgementCampaign.update({ where: { id: c.id }, data: { closedAt: now, closedById: ctx.userId, closeReason: reason, rowVersion: { increment: 1 } } });
+        await recordAudit(tx, ctx, {
+          action: "policy.acknowledgement_campaign_closed",
+          recordType: AUDIT_TYPE,
+          recordId: doc.id,
+          recordLabel: `${doc.policyNumber} v${previous.versionNumber}`,
+          newValues: { campaignId: c.id, version: previous.versionNumber },
+          rationale: reason,
+        });
+      }
       await tx.policyVersion.update({ where: { id: previous.id }, data: { status: "SUPERSEDED", supersededAt: now, rowVersion: { increment: 1 } } });
     }
     await tx.policyVersion.update({ where: { id: v.id }, data: { status: "PUBLISHED", publishedAt: now, publishedById: ctx.userId, rowVersion: { increment: 1 } } });
@@ -671,7 +699,9 @@ const RUN_SELECT = {
       decidedAt: true,
       recordVersionId: true,
       contentSha256: true,
-      decision: { select: { decision: true, rationale: true, decidedAt: true, decidedById: true, decidedBy: { select: { name: true } } } },
+      decision: {
+        select: { decision: true, rationale: true, decidedAt: true, decidedById: true, onBehalfOfId: true, decidedBy: { select: { name: true } }, onBehalfOf: { select: { name: true } } },
+      },
     },
   },
 } as const satisfies Prisma.WorkflowInstanceSelect;
@@ -705,15 +735,23 @@ export async function getPolicyDetail(ctx: RequestContext, policyNumber: string,
   const manage = canOnPolicy(ctx, "policy.manage", doc);
   const visibleExceptions = exceptions.filter((x) => canViewException(ctx, x));
 
+  const mayApprove = canOnPolicy(ctx, "policy.approve", doc);
+  const delegations = mayApprove && runs.some((r) => r.status === "IN_PROGRESS") ? await delegationsInForce(db, ctx, "POLICY_VERSION", now) : [];
   const decorated = runs.map((run) => {
-    const deciderIds = run.steps.flatMap((s) => (s.decision ? [s.decision.decidedById] : []));
+    const deciderIds = authoritiesUsed(run.steps.flatMap((s) => (s.decision ? [s.decision] : [])));
     return {
       ...run,
-      steps: run.steps.map((s) => ({
-        ...s,
-        overdue: s.status === "PENDING" && s.slaDueAt !== null && s.slaDueAt < now,
-        blocker: canOnPolicy(ctx, "policy.approve", doc) ? stepBlocker(ctx, s, { status: run.status, excludedPartyIds: run.excludedPartyIds, deciderIds }) : "You cannot approve policies.",
-      })),
+      steps: run.steps.map((s) => {
+        const authority = mayApprove
+          ? stepAuthority(ctx, s, { status: run.status, excludedPartyIds: run.excludedPartyIds, deciderIds }, delegations)
+          : { blocker: "You cannot approve policies.", onBehalfOf: null };
+        return {
+          ...s,
+          overdue: s.status === "PENDING" && s.slaDueAt !== null && s.slaDueAt < now,
+          blocker: authority.blocker,
+          onBehalfOfName: authority.onBehalfOf?.delegatorName ?? null,
+        };
+      }),
       excludedYou: run.excludedPartyIds.includes(ctx.userId),
     };
   });
@@ -781,12 +819,17 @@ export async function getPolicyFormOptions(ctx: RequestContext) {
  */
 export async function listMyPolicyApprovals(ctx: RequestContext, now: Date = new Date()) {
   if (!can(ctx, "policy.view")) return [];
+  const delegations = can(ctx, "policy.approve") ? await delegationsInForce(getDb(), ctx, "POLICY_VERSION", now) : [];
+  const lentRoles = [...new Set(delegations.flatMap((d) => d.delegatorRoles))];
   const steps = await getDb().approvalStep.findMany({
     where: {
       organizationId: ctx.organizationId,
       status: "PENDING",
       instance: { status: "IN_PROGRESS", policyVersion: { policyDocument: policyVisibilityWhere(ctx) } },
-      OR: [{ eligibleRoles: { hasSome: [...ctx.roles] } }, { escalationRoles: { hasSome: [...ctx.roles] }, slaDueAt: { lt: now } }],
+      OR: [
+        { eligibleRoles: { hasSome: [...ctx.roles, ...lentRoles] } },
+        { escalationRoles: { hasSome: [...ctx.roles] }, slaDueAt: { lt: now } },
+      ],
     },
     orderBy: [{ slaDueAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
     select: {
@@ -803,7 +846,7 @@ export async function listMyPolicyApprovals(ctx: RequestContext, now: Date = new
           excludedPartyIds: true,
           submittedAt: true,
           submittedBy: { select: { name: true } },
-          decisions: { select: { decidedById: true } },
+          decisions: { select: { decidedById: true, onBehalfOfId: true } },
           policyVersion: { select: { versionNumber: true, policyDocument: { select: { ...DOCUMENT_SELECT } } } },
         },
       },
@@ -813,10 +856,11 @@ export async function listMyPolicyApprovals(ctx: RequestContext, now: Date = new
   return steps.flatMap((s) => {
     const pv = s.instance.policyVersion;
     if (!pv) return [];
-    const blocker = canOnPolicy(ctx, "policy.approve", pv.policyDocument)
-      ? stepBlocker(ctx, s, { status: s.instance.status, excludedPartyIds: s.instance.excludedPartyIds, deciderIds: s.instance.decisions.map((d) => d.decidedById) })
-      : "You cannot approve policies.";
-    const eligible = s.eligibleRoles.some((r) => ctx.roles.includes(r));
+    const authority = canOnPolicy(ctx, "policy.approve", pv.policyDocument)
+      ? stepAuthority(ctx, s, { status: s.instance.status, excludedPartyIds: s.instance.excludedPartyIds, deciderIds: authoritiesUsed(s.instance.decisions) }, delegations)
+      : { blocker: "You cannot approve policies.", onBehalfOf: null };
+    const blocker = authority.blocker;
+    const eligible = s.eligibleRoles.some((r) => ctx.roles.includes(r) || lentRoles.includes(r));
     if (eligible && blocker && !s.escalationRoles.some((r) => ctx.roles.includes(r))) return [];
     return [
       {
@@ -832,9 +876,213 @@ export async function listMyPolicyApprovals(ctx: RequestContext, now: Date = new
         overdue: s.slaDueAt !== null && s.slaDueAt < now,
         escalated: !eligible || blocker !== null,
         blocker,
+        onBehalfOfName: authority.onBehalfOf?.delegatorName ?? null,
       },
     ];
   });
+}
+
+// ───────────────────────────── Acknowledgement (G6) ─────────────────────────────
+
+/**
+ * Asks the people in an audience to acknowledge the version in force by a due date. The audience is
+ * every active person holding one of the chosen roles (or everyone, with none chosen) who can see
+ * the document; people who cannot see it are never asked. One open campaign per version.
+ */
+export async function launchAcknowledgementCampaign(ctx: RequestContext, policyNumber: string, raw: unknown, now: Date = new Date()) {
+  const db = getDb();
+  const found = await requirePolicy(db, ctx, { policyNumber }, "policy.manage");
+  const input = parse(launchCampaignSchema, raw);
+  const dueOn = toDate(input.dueOn);
+  const dueProblem = campaignDueProblem(dueOn, todayUtc(now));
+  if (dueProblem) throw validation(dueProblem, [{ path: "dueOn", message: dueProblem }]);
+  return db.$transaction(async (tx) => {
+    const doc = await lockDocument(tx, ctx, found.id, "policy.manage");
+    const published = await tx.policyVersion.findFirst({ where: { policyDocumentId: doc.id, status: "PUBLISHED" }, select: { id: true, versionNumber: true } });
+    if (!published) throw workflow("Only a published version can be acknowledged. Publish a version first.");
+    const open = await tx.policyAcknowledgementCampaign.findFirst({ where: { policyVersionId: published.id, closedAt: null }, select: { id: true } });
+    if (open) throw conflict("This version already has an open acknowledgement campaign. Close it before launching another.");
+    const people = await tx.user.findMany({
+      where: { organizationId: ctx.organizationId, isActive: true },
+      select: { id: true, roles: { where: { organizationId: ctx.organizationId }, select: { role: true } } },
+    });
+    const recipients = people.filter((p) => {
+      const roles = p.roles.map((r) => r.role);
+      return inAudience(roles, input.audienceRoles) && canViewPolicy({ userId: p.id, organizationId: ctx.organizationId, roles }, doc);
+    });
+    if (recipients.length === 0) throw validation("Nobody in this audience can see this policy.", [{ path: "audienceRoles", message: "Nobody in this audience can see this policy." }]);
+    const campaign = await tx.policyAcknowledgementCampaign.create({
+      data: {
+        organizationId: ctx.organizationId,
+        policyVersionId: published.id,
+        audienceRoles: input.audienceRoles,
+        message: input.message ?? null,
+        dueOn,
+        launchedById: ctx.userId,
+        launchedAt: now,
+      },
+      select: { id: true },
+    });
+    await tx.policyAcknowledgement.createMany({
+      data: recipients.map((r) => ({ organizationId: ctx.organizationId, campaignId: campaign.id, userId: r.id, assignedAt: now })),
+    });
+    await recordAudit(tx, ctx, {
+      action: "policy.acknowledgement_campaign_launched",
+      recordType: AUDIT_TYPE,
+      recordId: doc.id,
+      recordLabel: label(doc, published),
+      newValues: { campaignId: campaign.id, version: published.versionNumber, audienceRoles: input.audienceRoles, dueOn: input.dueOn, recipients: recipients.length },
+    });
+    return { campaignId: campaign.id, recipients: recipients.length };
+  });
+}
+
+export async function closeAcknowledgementCampaign(ctx: RequestContext, policyNumber: string, raw: unknown, now: Date = new Date()) {
+  const db = getDb();
+  const found = await requirePolicy(db, ctx, { policyNumber }, "policy.manage");
+  const input = parse(closeCampaignSchema, raw);
+  return db.$transaction(async (tx) => {
+    const doc = await lockDocument(tx, ctx, found.id, "policy.manage");
+    const campaign = await tx.policyAcknowledgementCampaign.findFirst({
+      where: { id: input.campaignId, organizationId: ctx.organizationId, policyVersion: { policyDocumentId: doc.id } },
+      select: { id: true, closedAt: true, rowVersion: true, policyVersion: { select: { versionNumber: true } }, _count: { select: { acknowledgements: { where: { acknowledgedAt: null } } } } },
+    });
+    if (!campaign) throw notFound("Campaign");
+    if (campaign.closedAt) throw conflict("This campaign is already closed. Reload the page.");
+    if (campaign.rowVersion !== input.rowVersion) throw conflict("This campaign has changed since you opened it. Reload the page.");
+    await tx.policyAcknowledgementCampaign.update({
+      where: { id: campaign.id },
+      data: { closedAt: now, closedById: ctx.userId, closeReason: input.reason, rowVersion: { increment: 1 } },
+    });
+    await recordAudit(tx, ctx, {
+      action: "policy.acknowledgement_campaign_closed",
+      recordType: AUDIT_TYPE,
+      recordId: doc.id,
+      recordLabel: `${doc.policyNumber} v${campaign.policyVersion.versionNumber}`,
+      newValues: { campaignId: campaign.id, version: campaign.policyVersion.versionNumber, outstanding: campaign._count.acknowledgements },
+      rationale: input.reason,
+    });
+    return { policyNumber: doc.policyNumber };
+  });
+}
+
+/** Records that the caller has read and acknowledges the version they were asked about. Once. */
+export async function acknowledgePolicy(ctx: RequestContext, raw: unknown, now: Date = new Date()) {
+  requirePermission(ctx, "policy.view");
+  const input = parse(acknowledgeSchema, raw);
+  const db = getDb();
+  return db.$transaction(async (tx) => {
+    const ack = await tx.policyAcknowledgement.findFirst({
+      where: { id: input.acknowledgementId, organizationId: ctx.organizationId, userId: ctx.userId },
+      select: {
+        id: true,
+        acknowledgedAt: true,
+        campaign: { select: { id: true, closedAt: true, policyVersion: { select: { versionNumber: true, status: true, policyDocument: { select: DOCUMENT_SELECT } } } } },
+      },
+    });
+    const doc = ack?.campaign.policyVersion.policyDocument ?? null;
+    if (!ack || !doc || !canViewPolicy(ctx, doc)) throw notFound("Acknowledgement");
+    if (ack.acknowledgedAt) throw conflict("You have already acknowledged this version.");
+    if (ack.campaign.closedAt || ack.campaign.policyVersion.status !== "PUBLISHED") throw workflow("This acknowledgement request has closed.");
+    const updated = await tx.policyAcknowledgement.updateMany({ where: { id: ack.id, acknowledgedAt: null }, data: { acknowledgedAt: now } });
+    if (updated.count !== 1) throw conflict("You have already acknowledged this version.");
+    await recordAudit(tx, ctx, {
+      action: "policy.acknowledged",
+      recordType: AUDIT_TYPE,
+      recordId: doc.id,
+      recordLabel: `${doc.policyNumber} v${ack.campaign.policyVersion.versionNumber}`,
+      newValues: { campaignId: ack.campaign.id, version: ack.campaign.policyVersion.versionNumber },
+    });
+    return { policyNumber: doc.policyNumber };
+  });
+}
+
+/** Acknowledgements the caller has been asked for and not yet given, on open campaigns of versions in force. */
+export async function listMyAcknowledgements(ctx: RequestContext, now: Date = new Date(), take = 100) {
+  if (!can(ctx, "policy.view")) return [];
+  const rows = await getDb().policyAcknowledgement.findMany({
+    where: {
+      organizationId: ctx.organizationId,
+      userId: ctx.userId,
+      acknowledgedAt: null,
+      campaign: { closedAt: null, policyVersion: { status: "PUBLISHED", policyDocument: policyVisibilityWhere(ctx) } },
+    },
+    orderBy: [{ campaign: { dueOn: "asc" } }, { assignedAt: "asc" }],
+    select: {
+      id: true,
+      assignedAt: true,
+      campaign: { select: { id: true, dueOn: true, message: true, policyVersion: { select: { versionNumber: true, policyDocument: { select: DOCUMENT_SELECT } } } } },
+    },
+    take,
+  });
+  const today = todayUtc(now);
+  return rows
+    .filter((r) => canViewPolicy(ctx, r.campaign.policyVersion.policyDocument))
+    .map((r) => ({
+      acknowledgementId: r.id,
+      campaignId: r.campaign.id,
+      policyNumber: r.campaign.policyVersion.policyDocument.policyNumber,
+      title: r.campaign.policyVersion.policyDocument.title,
+      versionNumber: r.campaign.policyVersion.versionNumber,
+      dueOn: r.campaign.dueOn,
+      overdue: r.campaign.dueOn < today,
+      message: r.campaign.message,
+      assignedAt: r.assignedAt,
+    }));
+}
+
+/** Documents the caller owns whose version in force is due for review within 30 days or overdue. */
+export async function listMyPolicyReviews(ctx: RequestContext, now: Date = new Date(), take = 100) {
+  if (!can(ctx, "policy.view")) return [];
+  const today = todayUtc(now);
+  const soon = new Date(today.getTime() + POLICY_REVIEW_SOON_DAYS * 86_400_000);
+  const rows = await getDb().policyVersion.findMany({
+    where: { organizationId: ctx.organizationId, status: "PUBLISHED", reviewDate: { lte: soon }, policyDocument: { AND: [policyVisibilityWhere(ctx), { ownerId: ctx.userId }] } },
+    orderBy: [{ reviewDate: "asc" }],
+    select: { id: true, versionNumber: true, reviewDate: true, policyDocument: { select: DOCUMENT_SELECT } },
+    take,
+  });
+  return rows.flatMap((r) =>
+    r.reviewDate && canViewPolicy(ctx, r.policyDocument)
+      ? [{ versionId: r.id, policyNumber: r.policyDocument.policyNumber, title: r.policyDocument.title, versionNumber: r.versionNumber, reviewDate: r.reviewDate, overdue: reviewOverdue(r.reviewDate, today) }]
+      : [],
+  );
+}
+
+/** Campaigns on a document's versions with their progress. Outstanding names only for people who manage the document. */
+export async function listPolicyCampaigns(ctx: RequestContext, policyNumber: string) {
+  const db = getDb();
+  const doc = await requirePolicy(db, ctx, { policyNumber }, "policy.view");
+  const manage = canOnPolicy(ctx, "policy.manage", doc);
+  const campaigns = await db.policyAcknowledgementCampaign.findMany({
+    where: { organizationId: ctx.organizationId, policyVersion: { policyDocumentId: doc.id } },
+    orderBy: { launchedAt: "desc" },
+    select: {
+      id: true,
+      audienceRoles: true,
+      message: true,
+      dueOn: true,
+      launchedAt: true,
+      closedAt: true,
+      closeReason: true,
+      rowVersion: true,
+      launchedBy: { select: { name: true } },
+      closedBy: { select: { name: true } },
+      policyVersion: { select: { versionNumber: true } },
+      acknowledgements: { select: { id: true, userId: true, acknowledgedAt: true, user: { select: { name: true } } }, orderBy: { user: { name: "asc" } } },
+    },
+    take: 20,
+  });
+  return {
+    manage,
+    campaigns: campaigns.map(({ acknowledgements, ...c }) => ({
+      ...c,
+      asked: acknowledgements.length,
+      acknowledged: acknowledgements.filter((a) => a.acknowledgedAt).length,
+      yours: acknowledgements.find((a) => a.userId === ctx.userId) ?? null,
+      outstanding: manage ? acknowledgements.filter((a) => !a.acknowledgedAt).map((a) => a.user.name) : null,
+    })),
+  };
 }
 
 // ───────────────────────────── For other modules ─────────────────────────────

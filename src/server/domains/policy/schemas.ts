@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { Classification, PolicyDocumentType } from "@/generated/prisma/enums";
+import { Classification, PolicyDocumentType, RoleKey } from "@/generated/prisma/enums";
 import type { RegisterColumn } from "@/lib/register";
-import { optionalId, optionalText, patchDate, patchText, text } from "@/server/validation";
+import { isoDate, optionalId, optionalText, patchDate, patchText, text } from "@/server/validation";
 import { POLICY_APPROVER_ROLES } from "./workflow";
 
 const enumValues = <T extends Record<string, string>>(e: T) => Object.values(e) as [T[keyof T], ...T[keyof T][]];
@@ -92,3 +92,22 @@ export const policyListQuerySchema = policyFilterSchema.extend({
   sort: z.preprocess(blank, z.enum(POLICY_SORT_FIELDS).default("policyNumber")),
   dir: z.preprocess(blank, z.enum(["asc", "desc"]).default("asc")),
 });
+
+const roleList = z.preprocess(
+  (v) => (v === undefined || v === "" ? [] : Array.isArray(v) ? v.filter((x) => x !== "") : [v]),
+  z.array(z.enum(enumValues(RoleKey))).max(30),
+);
+
+export const launchCampaignSchema = z.object({
+  audienceRoles: roleList,
+  dueOn: isoDate,
+  message: optionalText(2000),
+});
+
+export const closeCampaignSchema = z.object({
+  campaignId: id,
+  rowVersion,
+  reason: text(10, 2000),
+});
+
+export const acknowledgeSchema = z.object({ acknowledgementId: id });

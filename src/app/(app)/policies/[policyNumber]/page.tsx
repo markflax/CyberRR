@@ -7,6 +7,7 @@ import { EvidenceAddForm, EvidenceLinkExistingForm } from "@/components/Evidence
 import { EvidenceDocumentCard } from "@/components/evidence/EvidenceDocumentCard";
 import { catalogOptions, classificationsFrom, roleOptions } from "@/components/evidence/options";
 import { Markdown } from "@/components/Markdown";
+import { AcknowledgeButton, CloseCampaignForm, LaunchCampaignForm } from "@/components/MyWorkForms";
 import { PolicyControlLinks, PolicyDraftForm, PolicyStepDecision, PolicyVersionActions } from "@/components/PolicyForms";
 import { ActivityPanel } from "@/components/record/ActivityPanel";
 import { RecordHeader, RecordTabs, SummaryItem as Summary } from "@/components/record/RecordHeader";
@@ -20,9 +21,10 @@ import { can, type RequestContext } from "@/server/authz/authorize";
 import { AppError } from "@/server/errors";
 import { getEvidenceFormOptions, getEvidenceWorkspace, listLinkableEvidence } from "@/server/domains/evidence/service";
 import { POLICY_EVIDENCE_ROLES, POLICY_FROZEN_MESSAGE } from "@/server/domains/policy/rules";
-import { getPolicyDetail, getPolicyFormOptions, type PolicyDetail } from "@/server/domains/policy/service";
+import { getPolicyDetail, getPolicyFormOptions, listPolicyCampaigns, type PolicyDetail } from "@/server/domains/policy/service";
 import { listRecordTimeline } from "@/server/platform/comments/service";
-import { isoDay } from "@/server/validation";
+import { RoleKey } from "@/generated/prisma/enums";
+import { isoDay, todayUtc } from "@/server/validation";
 import { POLICY_TABS } from "../tabs";
 
 type Props = { params: Promise<{ policyNumber: string }>; searchParams: Promise<{ tab?: string; saved?: string }> };
@@ -37,6 +39,7 @@ const SAVED: Record<string, { tone: "success" | "info" | "warning"; text: string
   document: { tone: "success", text: "Document saved." },
   draft: { tone: "success", text: "Draft saved." },
   unchanged: { tone: "info", text: "Nothing changed, so nothing was saved." },
+  campaign: { tone: "success", text: "Acknowledgement requested. The people asked see it in My Work." },
   invalidated: { tone: "warning", text: "Draft saved. The change was material, so the approval run ended and its open steps were invalidated. Submit the version again when it is ready." },
 };
 
@@ -88,7 +91,12 @@ export default async function PolicyDetailPage({ params, searchParams }: Props) 
         </div>
       )}
 
-      {tab === "overview" && <OverviewTab detail={detail} />}
+      {tab === "overview" && (
+        <>
+          <OverviewTab detail={detail} />
+          <AcknowledgementPanel detail={detail} ctx={ctx} />
+        </>
+      )}
       {tab === "relationships" && <RelationshipsTab detail={detail} ctx={ctx} />}
       {tab === "evidence" && <EvidenceTab detail={detail} ctx={ctx} />}
       {tab === "versions" && <VersionsTab detail={detail} ctx={ctx} />}
@@ -148,6 +156,52 @@ function OverviewTab({ detail }: { detail: PolicyDetail }) {
           <EmptyState title="No version is in force yet">A version is in force once it has been approved and published.</EmptyState>
         </Panel>
       )}
+    </div>
+  );
+}
+
+const INTERNAL_ROLES = Object.values(RoleKey).filter((r) => r !== "EXTERNAL_AUDITOR" && r !== "VENDOR_RESPONDENT");
+
+async function AcknowledgementPanel({ detail, ctx }: { detail: PolicyDetail; ctx: RequestContext }) {
+  const { document: doc, published } = detail;
+  const { manage, campaigns } = await listPolicyCampaigns(ctx, doc.policyNumber);
+  const openForCurrent = published ? campaigns.find((c) => !c.closedAt && c.policyVersion.versionNumber === published.versionNumber) : undefined;
+  if (campaigns.length === 0 && !(manage && published)) return null;
+  return (
+    <div className="mt-4">
+      <Panel title="Acknowledgement" actions={<span className="text-muted">{campaigns.filter((c) => !c.closedAt).length} open</span>}>
+        <div data-testid="policy-acknowledgement" className="space-y-3 py-2">
+          {campaigns.length === 0 ? (
+            <p className="px-3 text-muted">Nobody has been asked to acknowledge this policy yet.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {campaigns.map((c) => (
+                <li key={c.id} className="space-y-1 px-3 py-2" data-campaign={c.closedAt ? "closed" : "open"}>
+                  <p>
+                    <span className="font-medium">Version {c.policyVersion.versionNumber}</span>: {c.acknowledged} of {c.asked} acknowledged, due {fmtDate(c.dueOn)}.{" "}
+                    <span className="text-muted">
+                      Asked {c.audienceRoles.length === 0 ? "everyone who can see it" : c.audienceRoles.map(roleLabel).join(", ")}; launched by {c.launchedBy.name} on {fmtDateTime(c.launchedAt)}.
+                      {c.closedAt && ` Closed ${fmtDateTime(c.closedAt)}${c.closedBy ? ` by ${c.closedBy.name}` : ""}: ${c.closeReason ?? ""}`}
+                    </span>
+                  </p>
+                  {c.message && <p className="text-muted"><Prose>{c.message}</Prose></p>}
+                  {c.yours && (c.yours.acknowledgedAt ? <p>You acknowledged it on {fmtDateTime(c.yours.acknowledgedAt)}.</p> : !c.closedAt && <AcknowledgeButton acknowledgementId={c.yours.id} reference={`${doc.policyNumber} v${c.policyVersion.versionNumber}`} />)}
+                  {c.outstanding && c.outstanding.length > 0 && <p className="text-muted">Not yet acknowledged: {c.outstanding.join(", ")}.</p>}
+                  {manage && !c.closedAt && <CloseCampaignForm policyNumber={doc.policyNumber} campaignId={c.id} rowVersion={c.rowVersion} />}
+                </li>
+              ))}
+            </ul>
+          )}
+          {manage && published && !openForCurrent && (
+            <section aria-labelledby="new-campaign" className="border-t border-line">
+              <h3 id="new-campaign" className="px-3 pt-2 text-xs font-semibold uppercase text-muted">
+                Ask people to acknowledge version {published.versionNumber}
+              </h3>
+              <LaunchCampaignForm policyNumber={doc.policyNumber} roles={INTERNAL_ROLES.map((r) => ({ id: r, name: roleLabel(r) }))} today={isoDay(todayUtc())} />
+            </section>
+          )}
+        </div>
+      </Panel>
     </div>
   );
 }
@@ -257,12 +311,13 @@ async function VersionsTab({ detail, ctx }: { detail: PolicyDetail; ctx: Request
                             {s.decision ? (
                               <div>
                                 <p>
-                                  {s.decision.decision === "APPROVE" ? "Approved" : "Returned"} by {s.decision.decidedBy.name} on {fmtDateTime(s.decision.decidedAt)}
+                                  {s.decision.decision === "APPROVE" ? "Approved" : "Returned"} by {s.decision.decidedBy.name}
+                                  {s.decision.onBehalfOf && <> on behalf of {s.decision.onBehalfOf.name}, under a delegation,</>} on {fmtDateTime(s.decision.decidedAt)}
                                 </p>
                                 <p className="text-muted"><Prose>{s.decision.rationale}</Prose></p>
                               </div>
                             ) : s.status === "PENDING" && !s.blocker ? (
-                              <PolicyStepDecision policyNumber={doc.policyNumber} step={{ id: s.id, label: s.label, recordVersionId: s.recordVersionId, version: run.recordVersion.version, sha256: s.contentSha256 }} />
+                              <PolicyStepDecision policyNumber={doc.policyNumber} onBehalfOf={s.onBehalfOfName} step={{ id: s.id, label: s.label, recordVersionId: s.recordVersionId, version: run.recordVersion.version, sha256: s.contentSha256 }} />
                             ) : s.status === "PENDING" && can(ctx, "policy.approve") ? (
                               <span className="text-muted">{s.blocker}</span>
                             ) : (

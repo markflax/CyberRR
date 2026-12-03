@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { ApprovalDecisionKind, WorkflowRecordType } from "@/generated/prisma/enums";
+import { assertPerson } from "@/server/audit/audit";
 import type { RequestContext } from "@/server/authz/authorize";
 import { contentSha256 } from "@/server/canonical";
 import type { Db, Tx } from "@/server/db";
@@ -8,12 +9,13 @@ import {
   excludedParties,
   route,
   slaDueAt,
-  stepBlocker,
+  stepAuthority,
   workflowDefinitionSchema,
   type Facts,
   type WorkflowDefinition,
   type WorkflowParty,
 } from "./definition";
+import { authoritiesUsed, delegationsInForce } from "./delegation";
 import { WORKFLOW_RECORD_TYPES } from "./registry";
 
 /**
@@ -160,6 +162,8 @@ export interface DecidedStep {
   step: { id: string; key: string; label: string; stage: number };
   recordVersion: { id: string; version: number; contentSha256: string };
   subject: WorkflowSubject;
+  /** Set when the decision was taken under a delegation. */
+  onBehalfOf: { delegationId: string; delegatorId: string; delegatorName: string } | null;
 }
 
 /**
@@ -168,6 +172,7 @@ export interface DecidedStep {
  * is refused as stale. There is no bulk decision.
  */
 export async function decideStep(tx: Tx, ctx: RequestContext, input: DecideStepInput): Promise<DecidedStep> {
+  assertPerson(ctx);
   const step = await tx.approvalStep.findFirst({
     where: { id: input.stepId, organizationId: ctx.organizationId },
     select: { id: true, instanceId: true },
@@ -196,7 +201,7 @@ export async function decideStep(tx: Tx, ctx: RequestContext, input: DecideStepI
           policyVersionId: true,
           submittedById: true,
           excludedPartyIds: true,
-          decisions: { select: { decidedById: true } },
+          decisions: { select: { decidedById: true, onBehalfOfId: true } },
         },
       },
     },
@@ -205,11 +210,12 @@ export async function decideStep(tx: Tx, ctx: RequestContext, input: DecideStepI
   if (current.recordVersionId !== input.recordVersionId || current.contentSha256 !== input.contentSha256) {
     throw conflict("The record has changed since you opened it. Reload the page and review the current version.");
   }
-  const blocker = stepBlocker(ctx, current, {
-    status: run.status,
-    excludedPartyIds: run.excludedPartyIds,
-    deciderIds: run.decisions.map((d) => d.decidedById),
-  });
+  const { blocker, onBehalfOf } = stepAuthority(
+    ctx,
+    current,
+    { status: run.status, excludedPartyIds: run.excludedPartyIds, deciderIds: authoritiesUsed(run.decisions) },
+    await delegationsInForce(tx, ctx, run.subjectType, input.now),
+  );
   if (blocker) {
     if (run.status !== "IN_PROGRESS" || current.status !== "PENDING") throw conflict(`${blocker} Reload the page.`);
     throw forbidden(blocker);
@@ -228,6 +234,8 @@ export async function decideStep(tx: Tx, ctx: RequestContext, input: DecideStepI
       submittedById: run.submittedById,
       excludedPartyIds: run.excludedPartyIds,
       decidedAt: input.now,
+      onBehalfOfId: onBehalfOf?.delegatorId ?? null,
+      delegationId: onBehalfOf?.delegationId ?? null,
     },
   });
   await tx.approvalStep.update({
@@ -286,6 +294,7 @@ export async function decideStep(tx: Tx, ctx: RequestContext, input: DecideStepI
     step: { id: current.id, key: current.key, label: current.label, stage: current.stage },
     recordVersion: current.recordVersion,
     subject: { type: "POLICY_VERSION", policyVersionId: run.policyVersionId },
+    onBehalfOf: onBehalfOf ? { delegationId: onBehalfOf.delegationId, delegatorId: onBehalfOf.delegatorId, delegatorName: onBehalfOf.delegatorName } : null,
   };
 }
 

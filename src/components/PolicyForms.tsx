@@ -211,7 +211,16 @@ export function PolicyVersionActions({
 }
 
 /** Decide one approval step. The server re-checks the role, segregation of duties, the record version and its hash. */
-export function PolicyStepDecision({ policyNumber, step }: { policyNumber: string; step: { id: string; label: string; recordVersionId: string; version: number; sha256: string } }) {
+export function PolicyStepDecision({
+  policyNumber,
+  step,
+  onBehalfOf = null,
+}: {
+  policyNumber: string;
+  step: { id: string; label: string; recordVersionId: string; version: number; sha256: string };
+  /** The delegator whose authority the decision would use, when the caller decides under a delegation. */
+  onBehalfOf?: string | null;
+}) {
   const { pending, error, perform } = useAction();
   const [decision, setDecision] = useState<"APPROVE" | "RETURN" | "">("");
   const [rationale, setRationale] = useState("");
@@ -226,6 +235,11 @@ export function PolicyStepDecision({ policyNumber, step }: { policyNumber: strin
         perform(() => decidePolicyStepAction({ stepId: step.id, recordVersionId: step.recordVersionId, contentSha256: step.sha256, decision, rationale }));
       }}
     >
+      {onBehalfOf && (
+        <p className="text-muted" data-testid="decide-on-behalf">
+          You decide this step on behalf of {onBehalfOf}, under their delegation. The decision records both of you.
+        </p>
+      )}
       <fieldset>
         <legend className="label">Decision</legend>
         <div className="flex flex-wrap gap-4">

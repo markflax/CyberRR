@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { RequestContext } from "@/server/authz/authorize";
 import type { Tx } from "@/server/db";
+import { forbidden } from "@/server/errors";
 
 export interface AuditInput {
   action: string;
@@ -25,6 +26,7 @@ function toJson(value: Record<string, unknown> | null | undefined): Prisma.Input
  * describes, so the record and its history commit or roll back together.
  */
 export async function recordAudit(tx: Tx, ctx: RequestContext, input: AuditInput): Promise<void> {
+  assertPerson(ctx);
   await tx.auditEvent.create({
     data: {
       organizationId: ctx.organizationId,
@@ -40,6 +42,46 @@ export async function recordAudit(tx: Tx, ctx: RequestContext, input: AuditInput
       approvalReference: input.approvalReference ?? null,
       sourceSystem: input.sourceSystem ?? "platform",
       correlationId: ctx.correlationId,
+    },
+  });
+}
+
+/**
+ * Refuses a context a scheduled job built to read someone's work. Every mutation audits in its own
+ * transaction, so calling this from `recordAudit` rolls back any change attempted under such a
+ * context; decision paths also call it before writing anything.
+ */
+export function assertPerson(ctx: RequestContext): void {
+  if (ctx.readOnly) throw forbidden("A scheduled job cannot change records or decide approvals.");
+}
+
+/** A named service acting on its own account, never on a person's behalf (ADR-027). */
+export interface SystemContext {
+  organizationId: string;
+  /** Lower-case service name, for example "scheduler". */
+  serviceIdentity: string;
+  correlationId: string;
+}
+
+/** Appends an audit event for an action of a service. Same transaction rule as `recordAudit`. */
+export async function recordSystemAudit(tx: Tx, sys: SystemContext, input: AuditInput): Promise<void> {
+  await tx.auditEvent.create({
+    data: {
+      organizationId: sys.organizationId,
+      actorId: null,
+      actorType: "SYSTEM",
+      serviceIdentity: sys.serviceIdentity,
+      actorLabel: `System (${sys.serviceIdentity})`,
+      action: input.action,
+      recordType: input.recordType,
+      recordId: input.recordId,
+      recordLabel: input.recordLabel ?? null,
+      previousValues: toJson(input.previousValues),
+      newValues: toJson(input.newValues),
+      rationale: input.rationale ?? null,
+      approvalReference: input.approvalReference ?? null,
+      sourceSystem: input.sourceSystem ?? "platform",
+      correlationId: sys.correlationId,
     },
   });
 }

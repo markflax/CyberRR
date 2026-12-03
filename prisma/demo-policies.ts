@@ -5,13 +5,17 @@
  * the demo cyber risk manager, owned by named business people (never the CISO by default), and
  * approved through the default approval workflow by people who neither wrote, submitted nor own
  * them, so the library shows a policy in force, a standard in force with linked controls, a
- * standard waiting on its approval authority and a guideline in draft.
+ * standard waiting on its approval authority and a guideline in draft. The policy in force has an
+ * open acknowledgement campaign (G6), and the risk approver has a planned, not yet active,
+ * delegation of her policy approvals to the CISO.
  */
 import type { Db } from "@/server/db";
 import type { RequestContext } from "@/server/authz/authorize";
+import { createDelegation } from "@/server/domains/delegation/service";
 import {
   createPolicy,
   decidePolicyStep,
+  launchAcknowledgementCampaign,
   linkPolicyControl,
   publishPolicyVersion,
   savePolicyDraft,
@@ -100,7 +104,7 @@ const daysFrom = (now: Date, days: number) => isoDay(new Date(now.getTime() + da
 export async function seedDemoPolicies(db: Db, as: (key: string) => RequestContext, refs: { controls: Map<string, string> }) {
   const now = new Date();
   const author = as("marcus");
-  const counts = { documents: 0, published: 0, inReview: 0, drafts: 0 };
+  const counts = { documents: 0, published: 0, inReview: 0, drafts: 0, campaigns: 0, delegations: 0 };
 
   const openVersion = async (policyDocumentId: string) => {
     const v = await db.policyVersion.findFirst({ where: { policyDocumentId, status: { in: ["DRAFT", "IN_REVIEW", "APPROVED"] } }, select: { rowVersion: true } });
@@ -146,6 +150,21 @@ export async function seedDemoPolicies(db: Db, as: (key: string) => RequestConte
     await decidePending(created.id, authority, "Approved as the approval authority for this document (demo).");
     await publishPolicyVersion(author, created.policyNumber, { rowVersion: await openVersion(created.id) });
     counts.published += 1;
+    if (p.documentType === "POLICY") {
+      await launchAcknowledgementCampaign(author, created.policyNumber, {
+        audienceRoles: [],
+        dueOn: daysFrom(now, 21),
+        message: "Please read the policy in force and confirm you have done so (demo).",
+      });
+      counts.campaigns += 1;
+    }
   }
+  await createDelegation(as("helen"), {
+    delegateId: as("dana").userId,
+    startsOn: daysFrom(now, 30),
+    endsOn: daysFrom(now, 44),
+    reason: "Planned leave: policy approvals go to the CISO for two weeks (demo).",
+  });
+  counts.delegations += 1;
   return counts;
 }

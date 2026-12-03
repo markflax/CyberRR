@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ChevronDown, ChevronRight, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun } from "lucide-react";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -45,6 +45,7 @@ export function Shell({
   organization,
   isDemo,
   dark,
+  unread,
   children,
 }: {
   groups: NavGroup[];
@@ -52,6 +53,8 @@ export function Shell({
   organization: string;
   isDemo: boolean;
   dark: boolean;
+  /** Unread notifications for the signed-in person. */
+  unread: number;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -123,6 +126,19 @@ export function Shell({
                 {user.roles} · {organization}
               </span>
             </span>
+            <Link
+              href="/notifications"
+              className="btn relative h-7 w-7 px-0"
+              aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications, none unread"}
+              data-testid="notification-bell"
+            >
+              <Bell size={15} aria-hidden />
+              {unread > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 rounded-full border border-critical/40 bg-critical-bg px-1 text-[10px] font-semibold leading-4 text-critical" data-testid="notification-badge">
+                  {unread > 99 ? "99+" : unread}
+                </span>
+              )}
+            </Link>
             <button type="button" className="btn h-7 w-7 px-0" onClick={toggleTheme} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}>
               {dark ? <Sun size={15} /> : <Moon size={15} />}
             </button>

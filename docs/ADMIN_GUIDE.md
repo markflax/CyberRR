@@ -159,6 +159,46 @@ and the history, with the SHA-256 of each version and how many approval runs use
 Only one proposal per record type can await a decision. The definition format and the default are
 described in [POLICY_LIBRARY.md](POLICY_LIBRARY.md).
 
+## Scheduled jobs and notifications
+
+Reminders are created by `npm run jobs:run`, which runs the scheduled jobs once and exits. The
+application has no timer of its own: schedule the command with cron, a systemd timer, Windows Task
+Scheduler or a container job, from the application directory with the same environment as the
+server (it uses `DATABASE_URL`, the runtime role). Every 15 minutes is a reasonable interval; for
+example, in a crontab:
+
+```
+*/15 * * * * cd /opt/cyber-risk && npm run jobs:run >> /var/log/cyber-risk/jobs.log 2>&1
+```
+
+| Option | Effect |
+|---|---|
+| `--job reminders` | Run one job (only `reminders` exists) |
+| `--org <slug>` | Run for one organization; repeat for more |
+
+Exit code 0 means every organization's run succeeded, 1 that at least one failed (the reason is in
+the output and on the Scheduled Jobs page), 2 that the command could not run (for example a missing
+database protection). Running it more often, or twice at once, is safe: runs wait for each other
+and a repeated run creates no duplicate notifications. A run interrupted by a crash is recorded as
+failed by the next run.
+
+**Administration → Scheduled Jobs** (`/admin/jobs`, `job.view`: CISO, Cyber Risk Manager, System
+Administrator) shows each job and the organization's recent runs with their outcome and counts.
+Jobs cannot be started from the page. The audit history records each run as the system actor
+`System (scheduler)`; filter the audit history by Actor to see them.
+
+The job never approves, expires or changes a record. If it does not run, nobody is reminded, but
+My Work, expiry and overdue states are still correct, because they are worked out from dates when
+shown.
+
+**Email and Teams** are off. They are turned on per channel with `NOTIFY_EMAIL_ENABLED=true` or
+`NOTIFY_TEAMS_ENABLED=true` and every setting the channel needs (names in `.env.example`: an
+Entra application with the Graph `Mail.Send` or `TeamsActivity.Send` application permission, its
+tenant, client id and secret, the sending mailbox or Teams app id, and `APP_BASE_URL` for links).
+Turning a channel on sends notification titles and links off the machine and needs the owner's
+approval. The adapters have not been tested against a live tenant. Details:
+[MY_WORK_AND_NOTIFICATIONS.md](MY_WORK_AND_NOTIFICATIONS.md).
+
 ## Demo data
 
 | Task | Command |
@@ -168,12 +208,16 @@ described in [POLICY_LIBRARY.md](POLICY_LIBRARY.md).
 | Remove | `npm run db:remove-demo -- --confirm` |
 
 The seed creates 54 risks, 26 exceptions, 10 assets and 4 business processes marked as
-simulated, 5 fictional control evidence documents (3 reviewed, 1 expired, 1 also supporting an exception), and 4 fictional policy documents (2 in force, 1 waiting for the CISO's approval, 1 draft). Demo exceptions are created through the services
+simulated, 5 fictional control evidence documents (3 reviewed, 1 expired, 1 also supporting an exception), and 4 fictional policy documents (2 in force, 1 waiting for the CISO's approval, 1 draft), an
+acknowledgement campaign asking everyone to acknowledge the policy in force, and a planned
+(not yet active) delegation of the risk approver's policy approvals to the CISO. The seed creates no
+notifications; run `npm run jobs:run` after seeding to create them. Demo exceptions are created through the services
 with an earlier date passed as "now", so their submitted, approved, effective and expiry dates
 can be in the past; their audit events carry the real seed time.
 
 Removal deletes only organizations flagged `isDemo = true`, in one transaction, using the
-migration role. It deletes evidence reviews and links, and clears assessed controls' library evidence, before the evidence itself; approval decisions, steps, runs and delegations, then policy applicability, control links, versions with their record versions, documents and workflow definitions, after the exceptions that may name a policy version; exception records and inventory records before risks, controls and users, and access
+migration role. It deletes notifications with their deliveries, preferences, job runs and policy
+acknowledgement campaigns first; then evidence reviews and links, and clears assessed controls' library evidence, before the evidence itself; approval decisions, steps, runs and delegations, then policy applicability, control links, versions with their record versions, documents and workflow definitions, after the exceptions that may name a policy version; exception records and inventory records before risks, controls and users, and access
 scope assignments before role assignments; to remove
 exception versions it first clears each exception's version references and sets its status to
 Withdrawn, which the database requires once those references are gone. Because audit events are protected by a trigger, the script disables that
@@ -200,6 +244,7 @@ None are configured. Use standard PostgreSQL backup for the `cyber_risk` databas
 | Browser tests cannot launch a browser | set `PLAYWRIGHT_CHANNEL=chrome` or `msedge` |
 | Every page fails and the health check returns 503 | the database is missing a governance protection, or the application is connected as a role that can modify audit history; the server log entry `db.protections_missing` lists what is wrong |
 | Seed refuses to run | the demo organization already exists; remove it first |
+| Nobody receives reminders | `npm run jobs:run` is not scheduled, or its runs fail; see Administration → Scheduled Jobs |
 
 ## Exception policy and categories
 

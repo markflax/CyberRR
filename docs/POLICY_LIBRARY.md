@@ -89,8 +89,15 @@ evidence does not change the content, so it does not invalidate decisions.
 the version goes back to draft.
 
 **Escalation.** A step past its SLA is shown as overdue with its escalation roles, on the policy
-page and on the approvals page of people holding those roles. Nothing is sent; notifications and
-delegation arrive with G6.
+page and on the approvals page of people holding those roles, who also receive an in-app reminder
+when the scheduled job runs (G6, [MY_WORK_AND_NOTIFICATIONS.md](MY_WORK_AND_NOTIFICATIONS.md)).
+
+**Delegation (G6).** A step can be decided under an approval delegation by someone who lacks the
+step's role, on behalf of a delegator who holds it; neither may be an excluded party or an earlier
+decider of the run. The step shows "on behalf of" before the decision and in the run afterwards.
+
+**Acknowledgement (G6).** The Overview tab lets someone who manages the document ask people to
+acknowledge the version in force; see [MY_WORK_AND_NOTIFICATIONS.md](MY_WORK_AND_NOTIFICATIONS.md).
 
 ## Workflow definitions (Administration > Workflow Definitions)
 

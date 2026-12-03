@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 52 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 53 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
@@ -64,9 +64,9 @@ performed. A dependency audit runs in CI (see the gaps table).
   comment on the same record. `risk.comment`: any for the CISO, cyber risk manager and risk
   approver; named parties for the risk analyst, business risk owner and risk assessor; nobody else.
   `exception.comment` is unchanged. Reading comments follows the record's visibility.
-- My Workspace reads through the domain services, so it shows no record, assessment, approval or
-  treatment that the register, the approvals page or the risk page would not show to the same
-  person. Approvals offered for decision use the same segregation-of-duties function as the
+- My Work reads through the domain services, so it shows no record, assessment, approval,
+  treatment, exception, evidence document or policy that the register, the approvals page or the
+  record's page would not show to the same person. Approvals offered for decision use the same segregation-of-duties function as the
   decision itself.
 - Evidence library (ADR-025): `evidence.view` for every internal role, `evidence.manage` (any
   document for the CISO, cyber risk manager and compliance manager; documents they uploaded or own
@@ -142,6 +142,20 @@ performed. A dependency audit runs in CI (see the gaps table).
   decisions are insert-only for the runtime role. A definition is activated only by a different
   person from its proposer (service and CHECK). An exception may name only a published policy
   version of its organization (service and trigger).
+- Scheduler, notifications and delegation (ADR-027): `job.view` (CISO, cyber risk manager, system
+  administrator) shows the Scheduled Jobs page; jobs cannot be started from the interface. The
+  reminders job reads each person's work through the services with a read-only context for that
+  person, so it sees only what they may see, and `recordAudit` and the approval engine refuse that
+  context: a job cannot change a record or decide an approval. Notifications belong to their
+  recipient only; another person's is reported as not found. They carry identifiers and dates,
+  not record content, and the record page re-checks access when opened. A delegation lends the
+  delegator's role for policy approvals only, never an exemption: the delegate must be able to
+  approve policies, and neither person may be an excluded party of the run or have decided another
+  of its steps (service, engine, CHECK `ApprovalDecision_delegation_segregation_of_duties`, a unique
+  index on run and delegator, and the decision trigger, which also requires the delegation to be
+  in force and to name the decider). A policy acknowledgement is recorded only by the person
+  asked, once, while the request is open; outstanding names are shown only to people who manage
+  the document.
 - Enforced in domain services for pages, server actions and API alike. The proxy only checks
   that a session exists.
 
@@ -149,6 +163,10 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 - Every mutation and every export writes an `AuditEvent` in the same transaction: actor, action,
   record, previous and new values, rationale, correlation id, time.
+- The actor is a person (`USER`) or a named service (`SYSTEM`, with a `serviceIdentity`; the
+  scheduler is `scheduler`). A CHECK refuses a service event that names a person and a person's
+  event that names a service. The scheduler writes one event per organization run, not one per
+  notification; marking notifications read and changing preferences are audited per person.
 - Append-only: triggers block update, delete and truncate, and the runtime role lacks those
   privileges.
 - Not tamper-proof: the schema owner or a superuser can bypass the triggers. There is no hash
@@ -200,6 +218,9 @@ performed. A dependency audit runs in CI (see the gaps table).
 - Read from environment only. `.env` is gitignored and written with owner-only permissions by
   the setup script, using randomly generated local credentials.
 - No secrets in client code. Audit values and exports contain business data only.
+- The Microsoft Graph client secret for email and Teams is read from the environment only. It is
+  never stored, logged or put in a delivery record; a failed delivery records the HTTP status, not
+  the response body.
 
 ## Database
 
@@ -241,8 +262,10 @@ performed. A dependency audit runs in CI (see the gaps table).
 | The emergency path concentrates approval in the CISO | limited to 72 hours, never renewed, audited, and followed by a retrospective review by a different person; a CISO who is also the requester cannot use it (segregation of duties) |
 | Policy audit events hold changed field values | audit viewers (`audit.view`) see a restricted policy's changed fields through event values, as with risk titles; the policy text itself is recorded only as its length |
 | Workflow definition hashes are not recomputed by the database | the service writes the SHA-256 of the canonical JSON; the database checks its format only, so the migration role could store a definition whose hash does not match |
-| Escalation sends nothing | an overdue approval step is shown as overdue to its escalation roles in the application; nobody is notified until G6 |
-| Delegation is recorded but not used | `ApprovalDelegation` exists with its checks; no decision can be made under a delegation until G6 |
+| Reminders depend on an external schedule | if `npm run jobs:run` is not scheduled or fails, nobody is reminded of approvals, expiries or reviews; My Work and the derived states stay correct, and the Scheduled Jobs page shows when it last ran |
+| Email and Teams adapters are untested against Microsoft Graph | they are off by default; turning one on sends notification titles and links (identifiers and dates) to Microsoft 365, which needs the owner's approval (plan decision M10) |
+| Notification titles name record identifiers | an identifier stays in a person's inbox after they lose access to the record; it reveals that the record exists, not its content, and the link re-checks access |
+| A delegation is not revoked when either person loses the role or is deactivated | the decision trigger and the engine still require the delegator to hold an eligible role and the decider to be active at the time of the decision, so it cannot be used, but it stays listed as in force until it ends or is revoked |
 | A rejected renewal leaves its edits in the working copy | the authorized content is kept in the approved version and the detail page says the working copy differs; decisions and acceptance records always reference the version |
 
 Report a suspected vulnerability to the repository owner. Do not put details in a public issue.

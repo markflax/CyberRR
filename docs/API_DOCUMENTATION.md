@@ -191,6 +191,13 @@ supports), or a record they cannot see, is reported as 404.
 Policy changes, approval decisions and workflow definition proposals are made through the
 application's pages and server actions only; there is no API for them.
 
+## My Work, notifications and delegation
+
+There are no API endpoints for My Work, notifications, notification preferences, approval
+delegations, policy acknowledgements or scheduled jobs (G6). They are used through the
+application's pages and server actions only; the scheduled job runs from the command line
+(`npm run jobs:run`, see [ADMIN_GUIDE.md](ADMIN_GUIDE.md)).
+
 ## Not available
 
 Create, update, assessment and approval endpoints (for risks and exceptions); a single

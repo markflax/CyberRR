@@ -3,7 +3,7 @@ import { getDb } from "@/server/db";
 /**
  * Verifies that the governance protections created by the migrations (audit protection, treatment
  * progress, methodology governance, snapshots, saved views, exception management, evidence, evidence
- * reviews, comments, the workflow engine and the Policy Library) are really present in the connected database.
+ * reviews, comments, the workflow engine, the Policy Library, job runs, notifications and policy acknowledgement) are really present in the connected database.
  *
  * Migration history alone is not proof: a database was once found recorded as migrated while
  * holding none of these objects. The application therefore checks for them itself and refuses
@@ -11,7 +11,7 @@ import { getDb } from "@/server/db";
  *
  * When a migration adds a protection, add its name here and to the tests.
  */
-export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization", "workflow_definition_integrity", "record_version_same_organization", "workflow_instance_integrity", "approval_step_integrity", "approval_decision_integrity", "approval_delegation_integrity", "policy_document_integrity", "policy_version_integrity", "policy_version_business_unit_integrity", "policy_version_region_integrity", "policy_control_same_organization", "workflow_instance_policy_version", "exception_deviated_policy_version"] as const;
+export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization", "workflow_definition_integrity", "record_version_same_organization", "workflow_instance_integrity", "approval_step_integrity", "approval_decision_integrity", "approval_delegation_integrity", "policy_document_integrity", "policy_version_integrity", "policy_version_business_unit_integrity", "policy_version_region_integrity", "policy_control_same_organization", "workflow_instance_policy_version", "exception_deviated_policy_version", "job_run_integrity", "notification_integrity", "notification_delivery_same_organization", "user_notification_preference_same_organization", "policy_acknowledgement_campaign_integrity", "policy_acknowledgement_integrity"] as const;
 
 export const REQUIRED_CHECK_CONSTRAINTS = [
   "Risk_active_requires_owner",
@@ -118,6 +118,13 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "PolicyVersion_review_after_effective",
   "PolicyVersion_text_bounded",
   "PolicyVersion_lifecycle_recorded",
+  "AuditEvent_actor_consistent",
+  "JobRun_outcome_recorded",
+  "Notification_content_valid",
+  "NotificationDelivery_outcome_recorded",
+  "UserNotificationPreference_rule_format",
+  "PolicyAcknowledgementCampaign_closure_recorded",
+  "ApprovalDecision_delegation_segregation_of_duties",
 ] as const;
 
 export const REQUIRED_UNIQUE_INDEXES = [
@@ -160,6 +167,10 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "PolicyVersion_policyDocumentId_versionNumber_key",
   "PolicyVersion_one_open_per_document",
   "PolicyVersion_one_published_per_document",
+  "Notification_recipientId_dedupeKey_key",
+  "NotificationDelivery_notificationId_channel_key",
+  "PolicyAcknowledgement_campaignId_userId_key",
+  "ApprovalDecision_one_per_authority_per_run",
 ] as const;
 
 export const FORBIDDEN_AUDIT_PRIVILEGES = ["UPDATE", "DELETE", "TRUNCATE"] as const;
@@ -197,6 +208,13 @@ export const NO_DELETE_TABLES = [
   "ApprovalDelegation",
   "PolicyDocument",
   "PolicyVersion",
+  "Job",
+  "JobRun",
+  "Notification",
+  "NotificationDelivery",
+  "UserNotificationPreference",
+  "PolicyAcknowledgementCampaign",
+  "PolicyAcknowledgement",
 ] as const;
 
 export interface ProtectionState {

@@ -32,7 +32,7 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 |---|---|
 | `src/proxy.ts` | per-request correlation id, Content Security Policy, redirect to sign-in |
 | `src/app/login`, `src/app/api/auth` | sign-in page and next-auth handler |
-| `src/app/(app)` | authenticated pages: dashboard, workspace, risks, exceptions, inventory (assets, business processes), controls (library and control detail), evidence library, policy library, approvals, snapshots, audit, admin (methodology, users, organization structure, workflow definitions) |
+| `src/app/(app)` | authenticated pages: dashboard, My Work (`workspace`), notifications, risks, exceptions, inventory (assets, business processes), controls (library and control detail), evidence library, policy library, approvals, snapshots, audit, admin (methodology, users, organization structure, workflow definitions, scheduled jobs) |
 | `src/app/(app)/actions.ts` | server actions; thin wrappers over domain services |
 | `src/app/api/v1` | `health`, `risks`, `risks/export`, `exceptions`, `exceptions/export`, `assets/export`, `processes/export`, the exception evidence routes (list, add, new version, download), and the evidence library routes (`evidence/upload`, `evidence/{id}/versions`, `evidence/{id}/versions/{version}`, `evidence/export`), and `policies/export` |
 | `src/components` | UI components; `shell/` for the application frame; `record/` for the shared record detail kit (header, tabs, related records, activity with comments) and `register/` for the shared register kit (filter panel, results table, column chooser, export, saved views) |
@@ -55,7 +55,11 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/server/domains/inventory` | assets and business processes: rules (pure), input schemas and register filters, service (records, retirement, links to risks and between processes and assets, exports), asset CSV import, record adapters. See [INVENTORY.md](INVENTORY.md) |
 | `src/server/domains/savedview` | personal saved register views per register (`risks`, `exceptions`, `assets`, `processes`, `evidence`, `policies`): query and column canonicalization per register (pure) and service |
 | `src/server/domains/exception` | exception management: lifecycle and validity, submission rules, approval routing, policy document, register filters and default taxonomy (pure); service. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md) |
-| `src/server/domains/workspace` | My Workspace: due state, party roles and assessment grouping (pure); composes the `listMy*` functions of the risk, assessment and treatment services |
+| `src/server/domains/workspace` | My Work: due state, party roles and assessment grouping (pure, `rules.ts`); composes the `listMy*` functions of the risk, assessment, treatment, exception, evidence, policy, notification and delegation services. It reads no other domain's tables |
+| `src/server/domains/notification` | notification rules, dedupe keys and text (pure, `rules.ts`), the person's inbox and preferences (`service.ts`), and the email and Teams adapters through Microsoft Graph, off by default (`channels.ts`). See [MY_WORK_AND_NOTIFICATIONS.md](MY_WORK_AND_NOTIFICATIONS.md) |
+| `src/server/domains/delegation` | approval delegation: period, overlap and state rules (pure), schemas, service (create, revoke, list) |
+| `src/server/domains/job` | the Scheduled Jobs page's read of jobs and runs (`job.view`) |
+| `src/server/jobs` | the job runner (`runner.ts`: one run per organization, a PostgreSQL session advisory lock per job, the read-only per-person context, one `SYSTEM` audit event per run) and the reminders job (`reminders.ts`), started by `scripts/run-jobs.ts` (ADR-027) |
 | `src/server/files` | subject-agnostic file layer: store (PostgreSQL), malware scanner, content sniffing, size policy, upload (ADR-020) |
 | `src/server/domains/evidence` | evidence library: documents, versions, catalog, reviews, links to subjects through the evidence part of the record registry's adapters (`subjects.ts` dispatches through the registry), reuse across records, library register and export; rules (pure: classification floor, expiry, review blocker, completeness by role). See [EVIDENCE_LIBRARY.md](EVIDENCE_LIBRARY.md) |
 | `src/server/platform/workflow` | workflow and approval engine (ADR-026): definition schema, validation against a record type's descriptor and routing (pure, `definition.ts`), the record type registry (`registry.ts`), definition proposals and decisions (`definitions.ts`), and the runtime (`engine.ts`: record versions, runs, steps, decisions, ending runs) that runs inside the calling domain's transaction |
@@ -67,7 +71,7 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/server/domains/user` | user and role administration |
 | `src/server/{api,csv,db,errors,request-origin,validation}.ts` | cross-cutting helpers; `request-origin.ts` is the cross-site check used by `apiHandler` |
 | `prisma` | schema, migrations, seed and demo data |
-| `scripts` | database setup, demo data removal |
+| `scripts` | database setup, demo data removal, the scheduled job command (`run-jobs.ts`, `npm run jobs:run`) |
 | `tests` | unit, integration, end-to-end |
 
 ## Request flow for a mutation
@@ -137,6 +141,16 @@ API handlers map them to 401, 403, 404, 409 and 422.
   proposal and approval; the record's lifecycle stays in its domain. Policies are the first user
   (ADR-026).
 
+- **Jobs act through the services, as nobody.** A scheduled job never reads another domain's
+  tables or takes decisions. For each person it builds a read-only `RequestContext` from that
+  person's current roles and scope and calls the same `listMy*` service functions My Work uses, so
+  a reminder can only point at work the person can see. `recordAudit` and the approval engine
+  refuse a read-only context. The job writes only notifications and its own run, and one audit
+  event per run with actor type `SYSTEM` (ADR-027).
+- **Delegation lends a role, not an identity.** The engine checks the decider and, under a
+  delegation, the delegator against the run's excluded parties and earlier deciders; the
+  database checks the same with a CHECK, a unique index and the decision trigger.
+
 ## Multi-organization
 
 Every tenant-owned row carries `organizationId` and every query filters on the caller's
@@ -145,7 +159,8 @@ There is no cross-organization administration and no row-level security in the d
 
 ## What is deliberately absent
 
-Background jobs and a service identity, notifications, caching, rate limiting, object storage
+An in-process scheduler (jobs are started by the operator's scheduler, ADR-027), external
+notification delivery in use (adapters exist and are off), caching, rate limiting, object storage
 (files are in PostgreSQL), business-unit access scoping, a configurable workflow engine for risks and exceptions, and any
 external integration. The platform expansion plan builds these as shared services
 ([GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md), section 5). See
