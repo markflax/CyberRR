@@ -95,6 +95,19 @@ describe("role matrix", () => {
     }
   });
 
+  it("limits evidence review and export, and gives practitioners evidence management over their own documents only", () => {
+    const reviewers = ALL_ROLES.filter((r) => can(ctx([r]), "evidence.review")).sort();
+    expect(reviewers).toEqual(["CISO", "COMPLIANCE_MANAGER", "CONTROL_TESTER", "CYBER_RISK_MANAGER", "RISK_ASSESSOR"]);
+    const exporters = ALL_ROLES.filter((r) => can(ctx([r]), "evidence.export")).sort();
+    expect(exporters).toEqual(["CISO", "COMPLIANCE_MANAGER", "CYBER_RISK_MANAGER", "INTERNAL_AUDITOR"]);
+    for (const role of ["SECURITY_ANALYST", "BUSINESS_RISK_OWNER", "CONTROL_OWNER", "TREATMENT_OWNER", "RISK_ASSESSOR", "CONTROL_TESTER"] as RoleKey[]) {
+      expect(grantScope([role], "evidence.manage"), role).toBe("party");
+    }
+    expect(grantScope(["CYBER_RISK_MANAGER"], "evidence.manage")).toBe("any");
+    expect(can(ctx(["EXTERNAL_AUDITOR"]), "evidence.view")).toBe(false);
+    expect(can(ctx(["VENDOR_RESPONDENT"]), "evidence.view")).toBe(false);
+  });
+
   it("restricts audit history to oversight roles", () => {
     const viewers = ALL_ROLES.filter((r) => can(ctx([r]), "audit.view")).sort();
     expect(viewers).toEqual(["CISO", "COMPLIANCE_MANAGER", "CYBER_RISK_MANAGER", "INTERNAL_AUDITOR", "RISK_APPROVER", "SYSTEM_ADMINISTRATOR"]);

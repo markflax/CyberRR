@@ -134,6 +134,13 @@ describe("assessment submission rules", () => {
     expect(messages(f)).toMatch(/step7: Control CTL-9 .* identify the supporting evidence/);
   });
 
+  it("accepts a library evidence item in place of a reference for an asserted control", () => {
+    const f = facts({ controls: [{ controlCode: "CTL-9", designEffectiveness: "EFFECTIVE", operatingEffectiveness: "EFFECTIVE", evidenceReference: null, evidenceId: "evidence-1" }] });
+    expect(submissionIssues(f, today)).toEqual([]);
+    const blank = facts({ controls: [{ controlCode: "CTL-9", designEffectiveness: "EFFECTIVE", operatingEffectiveness: "EFFECTIVE", evidenceReference: "  ", evidenceId: null }] });
+    expect(messages(blank)).toMatch(/step7: Control CTL-9 .* \(a library item or a reference\)/);
+  });
+
   it("does not require evidence for a control that is not asserted as effective", () => {
     const f = facts({
       controls: [{ controlCode: "CTL-9", designEffectiveness: "NOT_TESTED", operatingEffectiveness: "INSUFFICIENT_EVIDENCE", evidenceReference: null }],

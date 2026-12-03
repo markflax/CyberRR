@@ -431,7 +431,7 @@ export function EvidenceLinkExistingForm({ subject, candidates, roles, canManage
         <label className="label" htmlFor="link-evidence">Library document</label>
         <select id="link-evidence" className="input" value={v.evidenceId} onChange={(e) => setV({ ...v, evidenceId: e.target.value })}>
           <option value="">Select a document</option>
-          {candidates.map((c) => <option key={c.id} value={c.id}>{`${c.evidenceNumber} ${c.title} (${c.classification.toLowerCase()})`}</option>)}
+          {candidates.map((c) => <option key={c.id} value={c.id}>{`${c.evidenceNumber} · ${c.title} (${c.classification.toLowerCase()})`}</option>)}
         </select>
         <p className="hint">Current documents you can see in the library, classified at or above this record. To use one classified lower, add a version at a higher classification first.</p>
       </div>
