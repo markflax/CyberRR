@@ -430,3 +430,51 @@ export function canManageEvidence(ctx: RequestContext, doc: { createdById: strin
 export function rolesCleared(roles: readonly RoleKey[], classification: Classification): boolean {
   return visibleClassifications(roles).includes(classification);
 }
+
+// ───────────────────────────── Policy documents ─────────────────────────────
+
+/** The fields of a policy document that authorization decisions depend on. */
+export interface PolicyAccessFields {
+  organizationId: string;
+  classification: Classification;
+  ownerId: string;
+  createdById: string;
+}
+
+export const POLICY_ACCESS_SELECT = { organizationId: true, classification: true, ownerId: true, createdById: true } as const;
+
+/** The owner and the creator of a policy document are its parties. */
+export function isPolicyParty(ctx: RequestContext, p: PolicyAccessFields): boolean {
+  return p.ownerId === ctx.userId || p.createdById === ctx.userId;
+}
+
+/**
+ * Organization, `policy.view`, then named party or clearance. Policies are organization-wide
+ * documents, like library controls, so business unit, legal entity and region limits do not narrow
+ * them (ADR-026).
+ */
+export function canViewPolicy(ctx: RequestContext, p: PolicyAccessFields): boolean {
+  if (p.organizationId !== ctx.organizationId || !can(ctx, "policy.view")) return false;
+  return isPolicyParty(ctx, p) || visibleClassifications(ctx.roles).includes(p.classification);
+}
+
+export function canOnPolicy(ctx: RequestContext, permission: Permission, p: PolicyAccessFields): boolean {
+  if (!canViewPolicy(ctx, p)) return false;
+  const scope = grantScope(ctx.roles, permission);
+  return scope === "any" || (scope === "party" && isPolicyParty(ctx, p));
+}
+
+/** A policy the caller cannot see is reported as not found. */
+export function requireOnPolicy<T extends PolicyAccessFields>(ctx: RequestContext, permission: Permission, p: T | null): asserts p is T {
+  if (!p || !canViewPolicy(ctx, p)) throw notFound("Policy");
+  if (!canOnPolicy(ctx, permission, p)) throw forbidden();
+}
+
+/** Prisma filter equivalent of canViewPolicy. */
+export function policyVisibilityWhere(ctx: RequestContext): Prisma.PolicyDocumentWhereInput {
+  if (!can(ctx, "policy.view")) return { id: "__none__" };
+  return {
+    organizationId: ctx.organizationId,
+    OR: [{ classification: { in: visibleClassifications(ctx.roles) } }, { ownerId: ctx.userId }, { createdById: ctx.userId }],
+  };
+}

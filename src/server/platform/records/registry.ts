@@ -7,6 +7,7 @@ import { exceptionRecords } from "@/server/domains/exception/record";
 import { assessmentControlRecords } from "@/server/domains/assessment/record";
 import { controlRecords } from "@/server/domains/control/record";
 import { assetRecords, processRecords } from "@/server/domains/inventory/record";
+import { policyRecords, policyVersionRecords } from "@/server/domains/policy/record";
 import { riskRecords } from "@/server/domains/risk/record";
 import { notFound } from "@/server/errors";
 import { parse } from "@/server/validation";
@@ -22,7 +23,12 @@ import { RECORD_TYPES, type RecordAdapter, type RecordHandle, type RecordRef, ty
  */
 
 /** Which record type each evidence subject type is. Every `EvidenceSubjectType` value must appear. */
-const EVIDENCE_SUBJECT_RECORDS = { EXCEPTION: "EXCEPTION", CONTROL: "CONTROL", ASSESSMENT_CONTROL: "ASSESSMENT_CONTROL" } as const satisfies Record<EvidenceSubjectType, RecordType>;
+const EVIDENCE_SUBJECT_RECORDS = {
+  EXCEPTION: "EXCEPTION",
+  CONTROL: "CONTROL",
+  ASSESSMENT_CONTROL: "ASSESSMENT_CONTROL",
+  POLICY_VERSION: "POLICY_VERSION",
+} as const satisfies Record<EvidenceSubjectType, RecordType>;
 
 /** Every evidence subject type, for library queries that span them. */
 export const EVIDENCE_SUBJECT_TYPES = Object.keys(EVIDENCE_SUBJECT_RECORDS) as EvidenceSubjectType[];
@@ -37,6 +43,8 @@ const REGISTRY: Registry = {
   BUSINESS_PROCESS: processRecords,
   CONTROL: controlRecords,
   ASSESSMENT_CONTROL: assessmentControlRecords,
+  POLICY_DOCUMENT: policyRecords,
+  POLICY_VERSION: policyVersionRecords,
 };
 
 export const recordTypeSchema = z.enum(RECORD_TYPES);

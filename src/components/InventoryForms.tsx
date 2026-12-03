@@ -15,10 +15,10 @@ export interface InventoryFormOptions {
   people: Option[];
 }
 
-type Values = Record<string, string | boolean>;
+export type Values = Record<string, string | boolean>;
 
-/** Field helpers shared by the asset and process forms. Errors come from the server's validation. */
-function useFields<V extends Values>(initial: V, state: FormState) {
+/** Field helpers shared by the asset, process and policy forms. Errors come from the server's validation. */
+export function useFields<V extends Values>(initial: V, state: FormState) {
   const [v, setV] = useState(initial);
   const issue = (key: string) => state?.issues.find((i) => i.path === key)?.message;
   const set = (key: keyof V) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -71,7 +71,7 @@ function useFields<V extends Values>(initial: V, state: FormState) {
   return { text, select, checkbox };
 }
 
-function FormFrame({ state, rowVersion, pending, submitLabel, cancelHref, formAction, children }: { state: FormState; rowVersion?: number; pending: boolean; submitLabel: string; cancelHref: string; formAction: (formData: FormData) => void; children: ReactNode }) {
+export function FormFrame({ state, rowVersion, pending, submitLabel, cancelHref, formAction, children }: { state: FormState; rowVersion?: number; pending: boolean; submitLabel: string; cancelHref: string; formAction: (formData: FormData) => void; children: ReactNode }) {
   return (
     <form action={formAction} className="space-y-3" noValidate>
       {rowVersion !== undefined && <input type="hidden" name="rowVersion" value={rowVersion} />}
@@ -94,7 +94,7 @@ function FormFrame({ state, rowVersion, pending, submitLabel, cancelHref, formAc
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <fieldset className="panel">
       <legend className="sr-only">{title}</legend>

@@ -69,6 +69,8 @@ export const exceptionDraftSchema = z.object({
   // 2. Policy deviation, scope and ownership
   policyReference: patchText(300),
   policyDocumentVersion: patchText(50),
+  /** The published Policy Library version deviated from, next to the free-text reference. */
+  deviatedPolicyVersionId: patchId,
   requirement: patchText(2000),
   clauseReference: patchText(300),
   expectedState: patchText(4000),

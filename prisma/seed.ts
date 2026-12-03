@@ -20,6 +20,7 @@ import { assignOwner, createRisk, identifyRisk } from "@/server/domains/risk/ser
 import { seedDemoEvidence } from "./demo-evidence";
 import { seedDemoExceptions } from "./demo-exceptions";
 import { seedDemoInventory } from "./demo-inventory";
+import { seedDemoPolicies } from "./demo-policies";
 import { BUSINESS_UNITS, CONTROLS, DEMO_ORG, LEGAL_ENTITIES, PEOPLE, REGIONS, RISKS, emailOf, type DemoRisk } from "./demo-data";
 
 const EFFECTIVENESS = { E: "EFFECTIVE", P: "PARTIALLY_EFFECTIVE", I: "INEFFECTIVE", N: "NOT_TESTED", X: "INSUFFICIENT_EVIDENCE" } as const;
@@ -205,6 +206,7 @@ async function main() {
   const exceptionCounts = await seedDemoExceptions(db, organizationId, as, { controls, units, regions });
   const inventory = await seedDemoInventory(as, { units, riskIds });
   const evidence = await seedDemoEvidence(db, as, { controls });
+  const policies = await seedDemoPolicies(db, as, { controls });
 
   const total = await db.risk.count({ where: { organizationId } });
   const exceptions = await db.exception.count({ where: { organizationId } });
@@ -212,6 +214,7 @@ async function main() {
   console.log(`Risk states: ${Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(", ")}`);
   console.log(`Inventory (simulated): ${inventory.assets} assets, ${inventory.processes} business processes, ${inventory.riskLinks} risk links.`);
   console.log(`Evidence library (fictional): ${evidence.documents} control documents, ${evidence.reviews} reviews, ${evidence.reused} reused on an exception.`);
+  console.log(`Policy Library (fictional): ${policies.documents} documents, ${policies.published} in force, ${policies.inReview} in review, ${policies.drafts} in draft.`);
   console.log(`Exception states: ${Object.entries(exceptionCounts).map(([k, v]) => `${k}=${v}`).join(", ")}`);
   console.log("Development sign-in personas (no passwords; development only):");
   for (const p of PEOPLE) console.log(`  ${emailOf(p).padEnd(48)} ${p.roles.join(", ")}`);

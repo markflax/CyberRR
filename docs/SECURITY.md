@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 46 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 52 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
@@ -128,6 +128,20 @@ performed. A dependency audit runs in CI (see the gaps table).
 - A risk's Exceptions tab shows how many linked exceptions the person cannot see (ADR-018). It
   reveals that they exist, not what they are, and only to someone who can see the risk. The
   reassessment banner on a risk counts flags from all linked exceptions on the same basis.
+- Policy Library and workflow engine (ADR-026): `policy.view` for every internal role;
+  `policy.manage` (any document for the CISO, cyber risk manager and compliance manager; documents
+  they own or created for the security analyst, business risk owner and control owner);
+  `policy.approve` (CISO, cyber risk manager, compliance manager, risk approver, executive);
+  `policy.export` (CISO, cyber risk manager, compliance manager, internal auditor);
+  `workflow.manage` (CISO, cyber risk manager, compliance manager) and `workflow.approve` (CISO).
+  A policy is visible to its owner, its creator and anyone cleared for its classification; G1
+  scope does not narrow policies. An approval decision is refused unless the decider holds a role
+  the step names, is not the submitter, an author or the owner, has not decided another step of
+  the run, and names the record version and hash the step was routed with (service, engine, CHECK
+  `ApprovalDecision_segregation_of_duties`, a trigger and a unique index). Record versions and
+  decisions are insert-only for the runtime role. A definition is activated only by a different
+  person from its proposer (service and CHECK). An exception may name only a published policy
+  version of its organization (service and trigger).
 - Enforced in domain services for pages, server actions and API alike. The proxy only checks
   that a session exists.
 
@@ -225,6 +239,10 @@ performed. A dependency audit runs in CI (see the gaps table).
 | Demo exceptions carry backdated business dates | demo only; audit events record the real seed time; the demo banner labels the organization |
 | Closure evidence is an unverified reference | the validator is independent and must write what they checked, but the platform cannot confirm the remediation |
 | The emergency path concentrates approval in the CISO | limited to 72 hours, never renewed, audited, and followed by a retrospective review by a different person; a CISO who is also the requester cannot use it (segregation of duties) |
+| Policy audit events hold changed field values | audit viewers (`audit.view`) see a restricted policy's changed fields through event values, as with risk titles; the policy text itself is recorded only as its length |
+| Workflow definition hashes are not recomputed by the database | the service writes the SHA-256 of the canonical JSON; the database checks its format only, so the migration role could store a definition whose hash does not match |
+| Escalation sends nothing | an overdue approval step is shown as overdue to its escalation roles in the application; nobody is notified until G6 |
+| Delegation is recorded but not used | `ApprovalDelegation` exists with its checks; no decision can be made under a delegation until G6 |
 | A rejected renewal leaves its edits in the working copy | the authorized content is kept in the approved version and the detail page says the working copy differs; decisions and acceptance records always reference the version |
 
 Report a suspected vulnerability to the repository owner. Do not put details in a public issue.

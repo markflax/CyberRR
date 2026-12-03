@@ -158,6 +158,40 @@ Stated plainly so that nobody relies on something that is not there.
 - The navigation item is "Evidence Library"; the plan's blade text called it "Evidence
   Repository".
 
+## Policy Library and workflow engine (G5)
+
+- The engine routes policy versions only. Risk assessment approval (ADR-010, ADR-013) and
+  exception approval (ADR-018) keep their own routing in code; they can move onto the engine in
+  later phases.
+- Definitions support roles and a role taken from a fact of the record. Named individual
+  approvers and numeric thresholds are not supported; a policy has no amounts.
+- Escalation is informational: an overdue step is shown as overdue with its escalation roles, on
+  the policy page and on those roles' approvals page. Nobody is notified (G6).
+- `ApprovalDelegation` is recorded with its database checks, but no decision can yet be made under
+  a delegation, and there is no screen to create one (G6).
+- Decisions are made one at a time on the policy page; there is no approval inbox beyond the list
+  on the approvals page, and no bulk approval (by design).
+- Policies are not narrowed by business unit, legal entity or region scope; a version's business
+  units and geography describe applicability only (ADR-026).
+- Policy documents cannot be retired or deleted. Policy acknowledgement campaigns and review
+  reminders are G6. A review date that has passed is shown as overdue; nothing else happens.
+- Evidence can be attached while a version is in review. It is not part of the approved content's
+  hash, so approvers may decide before late evidence is added; it is frozen once the version is
+  approved.
+- The definition's SHA-256 is computed by the service from a canonical JSON form defined in
+  TypeScript; the database checks its format, not its value.
+- Editing a definition is done as JSON in a text area, validated on submission; there is no
+  visual editor.
+- The policy text is Markdown, shown with the existing safe Markdown renderer; there is no rich
+  text editor, no comparison between versions and no file upload of the policy itself (attach a
+  file as evidence instead).
+- An exception names a published version. When the document publishes a new version, the
+  exception keeps the version it named and its page says the version is no longer in force;
+  nothing asks the exception owner to review it.
+- Rolling back the policy migration removes every policy, its versions, approval runs for
+  policies, policy evidence links and the exception link; exceptions keep their free-text policy
+  reference. Rolling back the engine migration removes every definition, run, step and decision.
+
 ## Exception management
 
 Phases 1 to 3 of the plan are built. See [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md).

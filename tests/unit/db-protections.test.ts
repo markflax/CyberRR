@@ -121,6 +121,34 @@ describe("database protection check", () => {
     );
   });
 
+  it("covers the workflow engine and the Policy Library: append-only record versions and decisions, database segregation of duties, and bound approvals", () => {
+    expect(APPEND_ONLY_TABLES).toEqual(expect.arrayContaining(["RecordVersion", "ApprovalDecision"]));
+    expect(NO_DELETE_TABLES).toEqual(
+      expect.arrayContaining(["WorkflowDefinitionVersion", "WorkflowInstance", "ApprovalStep", "ApprovalDelegation", "PolicyDocument", "PolicyVersion"]),
+    );
+    expect(REQUIRED_TRIGGERS).toEqual(
+      expect.arrayContaining([
+        "workflow_definition_integrity",
+        "workflow_instance_integrity",
+        "approval_step_integrity",
+        "approval_decision_integrity",
+        "policy_version_integrity",
+        "exception_deviated_policy_version",
+      ]),
+    );
+    expect(REQUIRED_CHECK_CONSTRAINTS).toEqual(
+      expect.arrayContaining([
+        "ApprovalDecision_segregation_of_duties",
+        "WorkflowDefinitionVersion_decider_not_proposer",
+        "WorkflowInstance_submitter_excluded",
+        "PolicyVersion_lifecycle_recorded",
+      ]),
+    );
+    expect(REQUIRED_UNIQUE_INDEXES).toEqual(
+      expect.arrayContaining(["WorkflowDefinitionVersion_one_active", "ApprovalDecision_instanceId_decidedById_key", "PolicyVersion_one_published_per_document"]),
+    );
+  });
+
   it("reports a runtime role that can delete or truncate evidence documents", () => {
     expect(protectionProblems({ ...complete(), noDeletePrivileges: ["Evidence:DELETE"] })).toEqual([
       "The connected database role holds DELETE on Evidence, which must never be deleted from.",

@@ -158,13 +158,13 @@ library (ADR-025: uploader, owner, or cleared for every version and able to see 
 supports), or a record they cannot see, is reported as 404.
 
 - `POST /api/v1/evidence/upload`: multipart form with `file`, `subjectType` (`CONTROL`,
-  `ASSESSMENT_CONTROL` or `EXCEPTION`), `subjectId`, `role` (one of the subject's roles), `title`,
+  `ASSESSMENT_CONTROL`, `EXCEPTION` or `POLICY_VERSION`), `subjectId`, `role` (one of the subject's roles), `title`,
   optional `description`, `labels`, `classification` (not below the record's), `required`,
   `retainUntil`, and the catalog fields `evidenceType`, `sourceSystem`, `collectionMethod`,
   `collectedAt`, `ownerId`, `reportingPeriodStart`, `reportingPeriodEnd`, `expiresOn`. Creates the
   document, numbers it and links it to the record. Returns 201 with the evidence id and number.
-  Requires the record's own permission (`control.manage`, `risk.assess` on a draft assessment, or
-  `exception.edit`).
+  Requires the record's own permission (`control.manage`, `risk.assess` on a draft assessment,
+  `exception.edit`, or `policy.manage` on the document while the version is a draft or in review).
 - `POST /api/v1/evidence/{evidenceId}/versions`: multipart form with `file`, `rowVersion`,
   `changeNote`, optional `classification`, and optionally `subjectType` and `subjectId` to add it
   through a linked record; without them the caller needs `evidence.manage` on the document.
@@ -177,6 +177,19 @@ supports), or a record they cannot see, is reported as 404.
   `evidence-library-YYYY-MM-DD.csv`. Catalog fields, review state, expiry and the number of linked
   records the caller can see; never file contents. Requires `evidence.export`. Audited as
   `evidence.exported`.
+
+## Policy library
+
+- `GET /api/v1/policies/export`: CSV of the filtered Policy Library (query parameters `q`,
+  `documentType`, `classification`, `ownerId`, `state` = `PUBLISHED`, `NOT_PUBLISHED`,
+  `IN_REVIEW` or `REVIEW_OVERDUE`), named `policy-library-YYYY-MM-DD.csv`: policy ID, title,
+  type, classification, owner, version in force with its effective and review dates, whether the
+  review is overdue, the open version and its status, and the last update. The policy text is not
+  exported. Rows are the documents the caller may see (owner, creator, or cleared for the
+  classification). Requires `policy.view` and `policy.export`. Audited as `policy.exported`.
+
+Policy changes, approval decisions and workflow definition proposals are made through the
+application's pages and server actions only; there is no API for them.
 
 ## Not available
 

@@ -3,7 +3,7 @@ import { getDb } from "@/server/db";
 /**
  * Verifies that the governance protections created by the migrations (audit protection, treatment
  * progress, methodology governance, snapshots, saved views, exception management, evidence, evidence
- * reviews and comments) are really present in the connected database.
+ * reviews, comments, the workflow engine and the Policy Library) are really present in the connected database.
  *
  * Migration history alone is not proof: a database was once found recorded as migrated while
  * holding none of these objects. The application therefore checks for them itself and refuses
@@ -11,7 +11,7 @@ import { getDb } from "@/server/db";
  *
  * When a migration adds a protection, add its name here and to the tests.
  */
-export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization"] as const;
+export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization", "workflow_definition_integrity", "record_version_same_organization", "workflow_instance_integrity", "approval_step_integrity", "approval_decision_integrity", "approval_delegation_integrity", "policy_document_integrity", "policy_version_integrity", "policy_version_business_unit_integrity", "policy_version_region_integrity", "policy_control_same_organization", "workflow_instance_policy_version", "exception_deviated_policy_version"] as const;
 
 export const REQUIRED_CHECK_CONSTRAINTS = [
   "Risk_active_requires_owner",
@@ -91,6 +91,33 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "EvidenceReview_reviewer_not_uploader",
   "EvidenceReview_rejection_explained",
   "EvidenceReview_note_length",
+  "WorkflowDefinitionVersion_active_matches_status",
+  "WorkflowDefinitionVersion_sha256_format",
+  "WorkflowDefinitionVersion_version_positive",
+  "WorkflowDefinitionVersion_summary_not_blank",
+  "WorkflowDefinitionVersion_decider_not_proposer",
+  "WorkflowDefinitionVersion_decision_recorded",
+  "RecordVersion_sha256_format",
+  "RecordVersion_reason_known",
+  "RecordVersion_version_positive",
+  "RecordVersion_subject_matches_type",
+  "WorkflowInstance_submitter_excluded",
+  "WorkflowInstance_completion_matches_status",
+  "WorkflowInstance_subject_matches_type",
+  "ApprovalStep_has_approver",
+  "ApprovalStep_sla_valid",
+  "ApprovalStep_sha256_format",
+  "ApprovalStep_times_match_status",
+  "ApprovalDecision_segregation_of_duties",
+  "ApprovalDecision_rationale_required",
+  "ApprovalDecision_sha256_format",
+  "ApprovalDelegation_valid",
+  "PolicyDocument_number_format",
+  "PolicyDocument_title_valid",
+  "PolicyVersion_number_positive",
+  "PolicyVersion_review_after_effective",
+  "PolicyVersion_text_bounded",
+  "PolicyVersion_lifecycle_recorded",
 ] as const;
 
 export const REQUIRED_UNIQUE_INDEXES = [
@@ -120,6 +147,19 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "Evidence_organizationId_evidenceNumber_key",
   "EvidenceLink_evidenceId_controlId_key",
   "EvidenceLink_evidenceId_assessmentControlId_key",
+  "EvidenceLink_evidenceId_policyVersionId_key",
+  "WorkflowDefinitionVersion_one_active",
+  "WorkflowDefinitionVersion_one_pending",
+  "WorkflowDefinitionVersion_organizationId_recordType_version_key",
+  "RecordVersion_policyVersionId_version_key",
+  "WorkflowInstance_one_in_progress_per_policy_version",
+  "ApprovalStep_instanceId_key_key",
+  "ApprovalDecision_stepId_key",
+  "ApprovalDecision_instanceId_decidedById_key",
+  "PolicyDocument_organizationId_policyNumber_key",
+  "PolicyVersion_policyDocumentId_versionNumber_key",
+  "PolicyVersion_one_open_per_document",
+  "PolicyVersion_one_published_per_document",
 ] as const;
 
 export const FORBIDDEN_AUDIT_PRIVILEGES = ["UPDATE", "DELETE", "TRUNCATE"] as const;
@@ -141,10 +181,23 @@ export const APPEND_ONLY_TABLES = [
   "EvidenceVersion",
   "EvidenceReview",
   "Comment",
+  "RecordVersion",
+  "ApprovalDecision",
 ] as const;
 
 /** Tables the runtime role may update but never delete from or truncate. */
-export const NO_DELETE_TABLES = ["Evidence", "EvidenceLink", "Asset", "BusinessProcess"] as const;
+export const NO_DELETE_TABLES = [
+  "Evidence",
+  "EvidenceLink",
+  "Asset",
+  "BusinessProcess",
+  "WorkflowDefinitionVersion",
+  "WorkflowInstance",
+  "ApprovalStep",
+  "ApprovalDelegation",
+  "PolicyDocument",
+  "PolicyVersion",
+] as const;
 
 export interface ProtectionState {
   /** Enabled, user-defined triggers in the schema. */

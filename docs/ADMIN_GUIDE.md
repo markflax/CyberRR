@@ -140,6 +140,25 @@ They change through proposals on the same page:
 Only one change per scope can await a decision. A proposer cannot withdraw a change; another
 approver rejects it. Rationales are recorded in the audit history.
 
+## Approval workflows
+
+A new organization receives the default policy approval definition (version 1) from
+`src/server/bootstrap/organization.ts`; existing organizations received it from the
+`20261209000100_workflow_engine` migration. **Administration → Workflow Definitions**
+(`/admin/workflows`) shows the definition in force for each record type, any pending proposal
+and the history, with the SHA-256 of each version and how many approval runs used it.
+
+1. The CISO, a Cyber Risk Manager or a Compliance Manager (`workflow.manage`) proposes a new
+   version: the definition as JSON and a change summary. The page validates it and lists every
+   problem (unknown facts or roles, a role that may not approve policies, duplicate keys, no step
+   without a condition, the submitter not excluded).
+2. The CISO (`workflow.approve`), who did not propose it, approves or rejects it with a rationale.
+3. On approval the proposal is in force for new submissions; the previous version is superseded.
+   Runs already in progress keep the version they were routed with.
+
+Only one proposal per record type can await a decision. The definition format and the default are
+described in [POLICY_LIBRARY.md](POLICY_LIBRARY.md).
+
 ## Demo data
 
 | Task | Command |
@@ -149,12 +168,12 @@ approver rejects it. Rationales are recorded in the audit history.
 | Remove | `npm run db:remove-demo -- --confirm` |
 
 The seed creates 54 risks, 26 exceptions, 10 assets and 4 business processes marked as
-simulated, and 5 fictional control evidence documents (3 reviewed, 1 expired, 1 also supporting an exception). Demo exceptions are created through the services
+simulated, 5 fictional control evidence documents (3 reviewed, 1 expired, 1 also supporting an exception), and 4 fictional policy documents (2 in force, 1 waiting for the CISO's approval, 1 draft). Demo exceptions are created through the services
 with an earlier date passed as "now", so their submitted, approved, effective and expiry dates
 can be in the past; their audit events carry the real seed time.
 
 Removal deletes only organizations flagged `isDemo = true`, in one transaction, using the
-migration role. It deletes evidence reviews and links, and clears assessed controls' library evidence, before the evidence itself; exception records and inventory records before risks, controls and users, and access
+migration role. It deletes evidence reviews and links, and clears assessed controls' library evidence, before the evidence itself; approval decisions, steps, runs and delegations, then policy applicability, control links, versions with their record versions, documents and workflow definitions, after the exceptions that may name a policy version; exception records and inventory records before risks, controls and users, and access
 scope assignments before role assignments; to remove
 exception versions it first clears each exception's version references and sets its status to
 Withdrawn, which the database requires once those references are gone. Because audit events are protected by a trigger, the script disables that

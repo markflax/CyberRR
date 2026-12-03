@@ -6,7 +6,7 @@
  *
  * Audit history is append-only for the application role. Removing a demo organization's audit
  * rows therefore requires the migration role (MIGRATION_DATABASE_URL), which owns the table and
- * disables the row trigger inside this transaction only. Audit history of non-demo
+ * disables the row trigger inside this transaction only (likewise for policy scope rows). Audit history of non-demo
  * organizations is never touched. The removal is logged to the console, not to the audit table,
  * because the organization that would own the entry no longer exists.
  */
@@ -14,6 +14,16 @@ import "dotenv/config";
 import { Client } from "pg";
 
 const confirm = process.argv.includes("--confirm");
+
+/**
+ * Row triggers that refuse these deletions to the application, suspended inside the transaction
+ * only: the audit history, and a published policy version's business units and regions.
+ */
+const SUSPENDED_TRIGGERS: [table: string, trigger: string][] = [
+  ["AuditEvent", "audit_event_no_update_delete"],
+  ["PolicyVersionBusinessUnit", "policy_version_business_unit_integrity"],
+  ["PolicyVersionRegion", "policy_version_region_integrity"],
+];
 
 /** Deletion order respects foreign keys. Each statement is scoped to the demo organization ids. */
 const STEPS: [label: string, sql: string][] = [
@@ -49,6 +59,20 @@ const STEPS: [label: string, sql: string][] = [
   ["exception impact ratings", `DELETE FROM "ExceptionImpactRating" WHERE "assessmentId" IN (SELECT a."id" FROM "ExceptionRiskAssessment" a JOIN "Exception" e ON e."id" = a."exceptionId" WHERE e."organizationId" = ANY($1))`],
   ["exception assessments", `DELETE FROM "ExceptionRiskAssessment" WHERE "exceptionId" IN (SELECT "id" FROM "Exception" WHERE "organizationId" = ANY($1))`],
   ["exceptions", `DELETE FROM "Exception" WHERE "organizationId" = ANY($1)`],
+  ["approval decisions", `DELETE FROM "ApprovalDecision" WHERE "organizationId" = ANY($1)`],
+  ["approval steps", `DELETE FROM "ApprovalStep" WHERE "organizationId" = ANY($1)`],
+  ["workflow runs", `DELETE FROM "WorkflowInstance" WHERE "organizationId" = ANY($1)`],
+  ["approval delegations", `DELETE FROM "ApprovalDelegation" WHERE "organizationId" = ANY($1)`],
+  ["policy business units", `DELETE FROM "PolicyVersionBusinessUnit" WHERE "organizationId" = ANY($1)`],
+  ["policy regions", `DELETE FROM "PolicyVersionRegion" WHERE "organizationId" = ANY($1)`],
+  ["policy control links", `DELETE FROM "PolicyControl" WHERE "organizationId" = ANY($1)`],
+  // A policy version and its record versions reference each other, so they go in one statement.
+  [
+    "record versions (with their policy versions)",
+    `WITH removed AS (DELETE FROM "PolicyVersion" WHERE "organizationId" = ANY($1) RETURNING "id") DELETE FROM "RecordVersion" WHERE "organizationId" = ANY($1)`,
+  ],
+  ["policy documents", `DELETE FROM "PolicyDocument" WHERE "organizationId" = ANY($1)`],
+  ["workflow definitions", `DELETE FROM "WorkflowDefinitionVersion" WHERE "organizationId" = ANY($1)`],
   ["exception policy versions", `DELETE FROM "ExceptionPolicyVersion" WHERE "organizationId" = ANY($1)`],
   ["exception category links", `UPDATE "ExceptionCategory" SET "parentId" = NULL WHERE "organizationId" = ANY($1)`],
   ["exception categories", `DELETE FROM "ExceptionCategory" WHERE "organizationId" = ANY($1)`],
@@ -105,12 +129,12 @@ async function main() {
     const ids = orgs.rows.map((o) => o.id);
     await client.query("BEGIN");
     try {
-      await client.query(`ALTER TABLE "AuditEvent" DISABLE TRIGGER audit_event_no_update_delete`);
+      for (const [table, trigger] of SUSPENDED_TRIGGERS) await client.query(`ALTER TABLE "${table}" DISABLE TRIGGER ${trigger}`);
       for (const [label, sql] of STEPS) {
         const result = await client.query(sql, [ids]);
         console.log(`  ${label}: ${result.rowCount ?? 0}`);
       }
-      await client.query(`ALTER TABLE "AuditEvent" ENABLE TRIGGER audit_event_no_update_delete`);
+      for (const [table, trigger] of SUSPENDED_TRIGGERS) await client.query(`ALTER TABLE "${table}" ENABLE TRIGGER ${trigger}`);
       await client.query("COMMIT");
       console.log("Demonstration data removed.");
     } catch (error) {

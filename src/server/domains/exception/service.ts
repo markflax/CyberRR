@@ -24,6 +24,7 @@ import { AppError, conflict, forbidden, notFound, validation, workflow } from "@
 import { evaluateAppetite, selectStatement, type AppetiteEvaluation } from "@/server/domains/appetite/evaluate";
 import { allocateIdentifier } from "@/server/domains/ids";
 import { findVisibleAsset, listAssetChoices } from "@/server/domains/inventory/service";
+import { requireDeviablePolicyVersion } from "@/server/domains/policy/service";
 import { findVisibleRiskByNumber, loadRiskAccess } from "@/server/domains/risk/service";
 import { ScoringError, aggregateImpact, scoreIfComplete } from "@/server/domains/scoring/engine";
 import { getActiveScoringDefinition, loadScoringDefinition } from "@/server/domains/scoring/repository";
@@ -354,6 +355,7 @@ const EXCEPTION_SCALARS = [
   "fundingStatus",
   "policyReference",
   "policyDocumentVersion",
+  "deviatedPolicyVersionId",
   "requirement",
   "clauseReference",
   "expectedState",
@@ -526,6 +528,9 @@ async function validateReferences(db: Db, ctx: RequestContext, input: ExceptionD
   if (typeof input.subcategoryId === "string") {
     const ok = await db.exceptionCategory.count({ where: { ...org, id: input.subcategoryId, parentId: categoryId, status: "ACTIVE" } });
     if (ok !== 1) throw validation("Select a subcategory of the chosen category.");
+  }
+  if (typeof input.deviatedPolicyVersionId === "string" && input.deviatedPolicyVersionId !== current.deviatedPolicyVersionId) {
+    await requireDeviablePolicyVersion(db, ctx, input.deviatedPolicyVersionId);
   }
   const userIds = PEOPLE_FIELDS.map((f) => input[f]).filter((v): v is string => typeof v === "string");
   if (userIds.length > 0) {
@@ -747,6 +752,8 @@ export function materialContent(ex: ExceptionDetail) {
     deviation: {
       policyReference: ex.policyReference,
       policyDocumentVersion: ex.policyDocumentVersion,
+      // Only when set, so the hashes of versions recorded before the Policy Library are unchanged.
+      ...(ex.deviatedPolicyVersionId ? { libraryPolicyVersionId: ex.deviatedPolicyVersionId } : {}),
       requirement: ex.requirement,
       clauseReference: ex.clauseReference,
       expectedState: ex.expectedState,

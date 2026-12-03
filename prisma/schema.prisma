@@ -217,6 +217,7 @@ enum CounterKind {
   ASSET
   BUSINESS_PROCESS
   EVIDENCE
+  POLICY
 }
 
 /// What kind of thing an inventory asset is. Applications are assets of kind APPLICATION.
@@ -313,6 +314,17 @@ model Organization {
   riskAssets              RiskAsset[]
   riskProcesses           RiskProcess[]
   auditEvents             AuditEvent[]
+  workflowDefinitions     WorkflowDefinitionVersion[]
+  recordVersions          RecordVersion[]
+  workflowInstances       WorkflowInstance[]
+  approvalSteps           ApprovalStep[]
+  approvalDecisions       ApprovalDecision[]
+  approvalDelegations     ApprovalDelegation[]
+  policyDocuments         PolicyDocument[]
+  policyVersions          PolicyVersion[]
+  policyVersionUnits      PolicyVersionBusinessUnit[]
+  policyVersionRegions    PolicyVersionRegion[]
+  policyControls          PolicyControl[]
 }
 
 model LegalEntity {
@@ -344,6 +356,7 @@ model Region {
   scopeAssignments  UserScopeAssignment[]
   assets            Asset[]
   businessProcesses BusinessProcess[]
+  policyVersions    PolicyVersionRegion[]
 
   @@unique([organizationId, name])
 }
@@ -363,6 +376,7 @@ model BusinessUnit {
   scopeAssignments  UserScopeAssignment[]
   assets            Asset[]
   businessProcesses BusinessProcess[]
+  policyVersions    PolicyVersionBusinessUnit[]
 
   @@unique([organizationId, name])
 }
@@ -451,6 +465,21 @@ model User {
   processAssetsLinked         ProcessAsset[]
   riskAssetsLinked            RiskAsset[]
   riskProcessesLinked         RiskProcess[]
+  workflowDefinitionsCreated  WorkflowDefinitionVersion[]  @relation("WorkflowDefinitionCreated")
+  workflowDefinitionsApproved WorkflowDefinitionVersion[]  @relation("WorkflowDefinitionApproved")
+  workflowDefinitionsRejected WorkflowDefinitionVersion[]  @relation("WorkflowDefinitionRejected")
+  recordVersionsCreated       RecordVersion[]
+  workflowsSubmitted          WorkflowInstance[]
+  approvalDecisions           ApprovalDecision[]
+  delegationsGiven            ApprovalDelegation[]         @relation("DelegationDelegator")
+  delegationsReceived         ApprovalDelegation[]         @relation("DelegationDelegate")
+  delegationsCreated          ApprovalDelegation[]         @relation("DelegationCreatedBy")
+  policiesOwned               PolicyDocument[]             @relation("PolicyOwner")
+  policiesCreated             PolicyDocument[]             @relation("PolicyCreatedBy")
+  policyVersionsCreated       PolicyVersion[]              @relation("PolicyVersionCreatedBy")
+  policyVersionsEdited        PolicyVersion[]              @relation("PolicyVersionEditedBy")
+  policyVersionsPublished     PolicyVersion[]              @relation("PolicyVersionPublishedBy")
+  policyControlsLinked        PolicyControl[]
 
   @@index([organizationId, isActive])
 }
@@ -1038,6 +1067,7 @@ model Control {
   assessments   AssessmentControl[]
   exceptions    ExceptionControl[]
   evidenceLinks EvidenceLink[]
+  policies      PolicyControl[]
 
   @@unique([organizationId, controlCode])
 }
@@ -1466,15 +1496,18 @@ model Exception {
   region           Region?       @relation(fields: [regionId], references: [id])
 
   // Policy deviation
-  policyReference       String?
-  policyDocumentVersion String?
-  requirement           String?
-  clauseReference       String?
-  expectedState         String?
-  actualState           String?
-  deviationReason       String?
-  proposedDeviation     String?
-  obligations           String?
+  policyReference         String?
+  policyDocumentVersion   String?
+  requirement             String?
+  clauseReference         String?
+  expectedState           String?
+  actualState             String?
+  deviationReason         String?
+  /// The published Policy Library version this exception deviates from, when one is chosen. Next to the free-text references above.
+  deviatedPolicyVersionId String?
+  deviatedPolicyVersion   PolicyVersion? @relation(fields: [deviatedPolicyVersionId], references: [id], onDelete: Restrict)
+  proposedDeviation       String?
+  obligations             String?
 
   // Business justification
   businessPurpose            String?
@@ -1580,6 +1613,7 @@ model Exception {
   comments      Comment[]
 
   @@unique([organizationId, exceptionNumber])
+  @@index([deviatedPolicyVersionId])
   @@index([organizationId, status])
   @@index([organizationId, currentExpirationDate])
   @@index([organizationId, categoryId])
@@ -1735,6 +1769,7 @@ enum EvidenceSubjectType {
   EXCEPTION
   CONTROL
   ASSESSMENT_CONTROL
+  POLICY_VERSION
 }
 
 /// What an evidence item is. Catalog field; null on documents recorded before it existed.
@@ -1935,6 +1970,8 @@ model EvidenceLink {
   control             Control?            @relation(fields: [controlId], references: [id], onDelete: Restrict)
   assessmentControlId String?
   assessmentControl   AssessmentControl?  @relation(fields: [assessmentControlId], references: [id], onDelete: Restrict)
+  policyVersionId     String?
+  policyVersion       PolicyVersion?      @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
   role                String
   required            Boolean             @default(false)
   /// The version number of the record when the document was linked, where the record is versioned.
@@ -1946,9 +1983,11 @@ model EvidenceLink {
   @@unique([evidenceId, exceptionId])
   @@unique([evidenceId, controlId])
   @@unique([evidenceId, assessmentControlId])
+  @@unique([evidenceId, policyVersionId])
   @@index([exceptionId])
   @@index([controlId])
   @@index([assessmentControlId])
+  @@index([policyVersionId])
   @@index([organizationId])
 }
 
@@ -2247,4 +2286,333 @@ model AuditEvent {
   @@index([organizationId, occurredAt])
   @@index([organizationId, recordType, recordId, occurredAt])
   @@index([organizationId, actorId, occurredAt])
+}
+
+// ───────────────────────────── Workflow and approval engine (G5, ADR-026) ─────────────────────────────
+
+/// Record types routed by the workflow engine. Each has a descriptor in code (facts, parties, approver roles).
+enum WorkflowRecordType {
+  POLICY_VERSION
+}
+
+enum WorkflowInstanceStatus {
+  IN_PROGRESS
+  APPROVED
+  RETURNED
+  WITHDRAWN
+}
+
+enum ApprovalStepStatus {
+  WAITING
+  PENDING
+  APPROVED
+  RETURNED
+  INVALIDATED
+}
+
+enum ApprovalDecisionKind {
+  APPROVE
+  RETURN
+}
+
+/// A versioned approval definition for one record type: stages, routing conditions, approvers,
+/// required fields, SLA days, escalation targets and segregation-of-duties rules. Changed only by
+/// proposal and approval by someone else (ADR-015); the definition itself never changes.
+model WorkflowDefinitionVersion {
+  id                String             @id @default(cuid())
+  organizationId    String
+  organization      Organization       @relation(fields: [organizationId], references: [id])
+  recordType        WorkflowRecordType
+  version           Int
+  status            ChangeStatus       @default(PENDING_APPROVAL)
+  /// Mirrors status = ACTIVE (database check). Used by the one-active-per-record-type index.
+  isActive          Boolean            @default(false)
+  definition        Json
+  definitionSha256  String             @db.Char(64)
+  changeSummary     String
+  effectiveFrom     DateTime?          @db.Timestamptz(6)
+  /// Null for the default seeded with the organization.
+  createdById       String?
+  createdBy         User?              @relation("WorkflowDefinitionCreated", fields: [createdById], references: [id])
+  createdAt         DateTime           @default(now()) @db.Timestamptz(6)
+  approvedById      String?
+  approvedBy        User?              @relation("WorkflowDefinitionApproved", fields: [approvedById], references: [id])
+  approvedAt        DateTime?          @db.Timestamptz(6)
+  rejectedById      String?
+  rejectedBy        User?              @relation("WorkflowDefinitionRejected", fields: [rejectedById], references: [id])
+  rejectedAt        DateTime?          @db.Timestamptz(6)
+  decisionRationale String?
+
+  instances WorkflowInstance[]
+
+  @@unique([organizationId, recordType, version])
+}
+
+/// An immutable content snapshot of a record, with its SHA-256: what an approval decision binds
+/// to. The generalized ExceptionVersion. Append-only for the runtime role.
+model RecordVersion {
+  id              String             @id @default(cuid())
+  organizationId  String
+  organization    Organization       @relation(fields: [organizationId], references: [id])
+  subjectType     WorkflowRecordType
+  policyVersionId String?
+  policyVersion   PolicyVersion?     @relation("PolicyRecordVersions", fields: [policyVersionId], references: [id], onDelete: Restrict)
+  version         Int
+  /// SUBMISSION or RESUBMISSION.
+  reason          String
+  content         Json
+  contentSha256   String             @db.Char(64)
+  createdById     String
+  createdBy       User               @relation(fields: [createdById], references: [id])
+  createdAt       DateTime           @default(now()) @db.Timestamptz(6)
+
+  approvedFor PolicyVersion?     @relation("PolicyApprovedRecordVersion")
+  instances   WorkflowInstance[]
+  steps       ApprovalStep[]
+  decisions   ApprovalDecision[]
+
+  @@unique([policyVersionId, version])
+  @@index([organizationId])
+}
+
+/// One run of a record through its approval definition, from submission to approval, return or withdrawal.
+model WorkflowInstance {
+  id                  String                    @id @default(cuid())
+  organizationId      String
+  organization        Organization              @relation(fields: [organizationId], references: [id])
+  subjectType         WorkflowRecordType
+  policyVersionId     String?
+  policyVersion       PolicyVersion?            @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
+  definitionVersionId String
+  definitionVersion   WorkflowDefinitionVersion @relation(fields: [definitionVersionId], references: [id])
+  recordVersionId     String
+  recordVersion       RecordVersion             @relation(fields: [recordVersionId], references: [id])
+  status              WorkflowInstanceStatus    @default(IN_PROGRESS)
+  currentStage        Int                       @default(0)
+  /// The facts routing was evaluated on, as recorded at submission.
+  facts               Json
+  /// People who may never decide a step of this run: the submitter and the parties the definition excludes.
+  excludedPartyIds    String[]
+  submittedById       String
+  submittedBy         User                      @relation(fields: [submittedById], references: [id])
+  submittedAt         DateTime                  @db.Timestamptz(6)
+  completedAt         DateTime?                 @db.Timestamptz(6)
+  rowVersion          Int                       @default(0)
+
+  steps     ApprovalStep[]
+  decisions ApprovalDecision[]
+
+  @@index([organizationId, status])
+  @@index([policyVersionId])
+}
+
+/// One approval required by one run. Steps of the same stage run in parallel; a stage starts when the previous one is approved.
+model ApprovalStep {
+  id              String             @id @default(cuid())
+  organizationId  String
+  organization    Organization       @relation(fields: [organizationId], references: [id])
+  instanceId      String
+  instance        WorkflowInstance   @relation(fields: [instanceId], references: [id])
+  recordVersionId String
+  recordVersion   RecordVersion      @relation(fields: [recordVersionId], references: [id])
+  contentSha256   String             @db.Char(64)
+  stage           Int
+  stageLabel      String
+  key             String
+  label           String
+  eligibleRoles   RoleKey[]
+  escalationRoles RoleKey[]
+  slaDays         Int?
+  status          ApprovalStepStatus @default(WAITING)
+  activatedAt     DateTime?          @db.Timestamptz(6)
+  slaDueAt        DateTime?          @db.Timestamptz(6)
+  decidedAt       DateTime?          @db.Timestamptz(6)
+  createdAt       DateTime           @default(now()) @db.Timestamptz(6)
+
+  decision ApprovalDecision?
+
+  @@unique([instanceId, key])
+  @@index([organizationId, status])
+}
+
+/// An approval decision, bound to the record version and content hash it decided. Append-only for
+/// the runtime role. The submitter and excluded parties are copied so the database can enforce
+/// segregation of duties.
+model ApprovalDecision {
+  id               String               @id @default(cuid())
+  organizationId   String
+  organization     Organization         @relation(fields: [organizationId], references: [id])
+  stepId           String               @unique
+  step             ApprovalStep         @relation(fields: [stepId], references: [id])
+  instanceId       String
+  instance         WorkflowInstance     @relation(fields: [instanceId], references: [id])
+  recordVersionId  String
+  recordVersion    RecordVersion        @relation(fields: [recordVersionId], references: [id])
+  contentSha256    String               @db.Char(64)
+  decision         ApprovalDecisionKind
+  rationale        String
+  decidedById      String
+  decidedBy        User                 @relation(fields: [decidedById], references: [id])
+  submittedById    String
+  excludedPartyIds String[]
+  decidedAt        DateTime             @default(now()) @db.Timestamptz(6)
+
+  @@unique([instanceId, decidedById])
+}
+
+/// A time-boxed delegation of approval authority from one person to another. Recorded with its
+/// integrity rules in G5; decisions use it from G6.
+model ApprovalDelegation {
+  id               String              @id @default(cuid())
+  organizationId   String
+  organization     Organization        @relation(fields: [organizationId], references: [id])
+  delegatorId      String
+  delegator        User                @relation("DelegationDelegator", fields: [delegatorId], references: [id])
+  delegateId       String
+  delegate         User                @relation("DelegationDelegate", fields: [delegateId], references: [id])
+  /// Null means every record type.
+  recordType       WorkflowRecordType?
+  startsAt         DateTime            @db.Timestamptz(6)
+  endsAt           DateTime            @db.Timestamptz(6)
+  reason           String
+  createdById      String
+  createdBy        User                @relation("DelegationCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime            @default(now()) @db.Timestamptz(6)
+  revokedAt        DateTime?           @db.Timestamptz(6)
+  revokedById      String?
+  revocationReason String?
+
+  @@index([organizationId, delegateId])
+}
+
+// ───────────────────────────── Policy Library (G5, ADR-026) ─────────────────────────────
+
+enum PolicyDocumentType {
+  POLICY
+  STANDARD
+  PROCEDURE
+  GUIDELINE
+  TECHNICAL_BASELINE
+}
+
+enum PolicyVersionStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  PUBLISHED
+  SUPERSEDED
+}
+
+/// A governed document: policy, standard, procedure, guideline or technical baseline. Its content
+/// lives in versions; the document holds its identity, owner and confidentiality.
+model PolicyDocument {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier, never reused. Example: POL-2026-0001.
+  policyNumber   String
+  title          String
+  documentType   PolicyDocumentType
+  /// A named business person accountable for the document.
+  ownerId        String
+  owner          User               @relation("PolicyOwner", fields: [ownerId], references: [id])
+  classification Classification     @default(INTERNAL)
+  createdById    String
+  createdBy      User               @relation("PolicyCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(6)
+  rowVersion     Int                @default(0)
+
+  versions PolicyVersion[]
+  controls PolicyControl[]
+
+  @@unique([organizationId, policyNumber])
+  @@index([organizationId, documentType])
+  @@index([organizationId, ownerId])
+}
+
+/// One version of a policy document. Its content is editable only as a draft; submission snapshots
+/// it into a RecordVersion that approval binds to, and publication puts it in force.
+model PolicyVersion {
+  id                      String              @id @default(cuid())
+  organizationId          String
+  organization            Organization        @relation(fields: [organizationId], references: [id])
+  policyDocumentId        String
+  policyDocument          PolicyDocument      @relation(fields: [policyDocumentId], references: [id])
+  versionNumber           Int
+  status                  PolicyVersionStatus @default(DRAFT)
+  /// Markdown subset, rendered as text (never HTML).
+  body                    String?
+  changeSummary           String?
+  effectiveDate           DateTime?           @db.Date
+  reviewDate              DateTime?           @db.Date
+  /// The role that approves this version, from the roles holding policy.approve.
+  approvalAuthority       RoleKey?
+  audience                String?
+  approvedRecordVersionId String?             @unique
+  approvedRecordVersion   RecordVersion?      @relation("PolicyApprovedRecordVersion", fields: [approvedRecordVersionId], references: [id])
+  approvedAt              DateTime?           @db.Timestamptz(6)
+  publishedAt             DateTime?           @db.Timestamptz(6)
+  publishedById           String?
+  publishedBy             User?               @relation("PolicyVersionPublishedBy", fields: [publishedById], references: [id])
+  supersededAt            DateTime?           @db.Timestamptz(6)
+  createdById             String
+  createdBy               User                @relation("PolicyVersionCreatedBy", fields: [createdById], references: [id])
+  lastEditedById          String
+  lastEditedBy            User                @relation("PolicyVersionEditedBy", fields: [lastEditedById], references: [id])
+  createdAt               DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime            @updatedAt @db.Timestamptz(6)
+  rowVersion              Int                 @default(0)
+
+  businessUnits  PolicyVersionBusinessUnit[]
+  regions        PolicyVersionRegion[]
+  recordVersions RecordVersion[]             @relation("PolicyRecordVersions")
+  instances      WorkflowInstance[]
+  evidenceLinks  EvidenceLink[]
+  exceptions     Exception[]
+
+  @@unique([policyDocumentId, versionNumber])
+  @@index([organizationId, status])
+}
+
+/// Business units a policy version applies to. None means the whole organization.
+model PolicyVersionBusinessUnit {
+  organizationId  String
+  organization    Organization  @relation(fields: [organizationId], references: [id])
+  policyVersionId String
+  policyVersion   PolicyVersion @relation(fields: [policyVersionId], references: [id])
+  businessUnitId  String
+  businessUnit    BusinessUnit  @relation(fields: [businessUnitId], references: [id])
+
+  @@id([policyVersionId, businessUnitId])
+  @@index([businessUnitId])
+}
+
+/// Regions a policy version applies to. None means every region.
+model PolicyVersionRegion {
+  organizationId  String
+  organization    Organization  @relation(fields: [organizationId], references: [id])
+  policyVersionId String
+  policyVersion   PolicyVersion @relation(fields: [policyVersionId], references: [id])
+  regionId        String
+  region          Region        @relation(fields: [regionId], references: [id])
+
+  @@id([policyVersionId, regionId])
+  @@index([regionId])
+}
+
+/// A library control that implements a policy document.
+model PolicyControl {
+  organizationId   String
+  organization     Organization   @relation(fields: [organizationId], references: [id])
+  policyDocumentId String
+  policyDocument   PolicyDocument @relation(fields: [policyDocumentId], references: [id])
+  controlId        String
+  control          Control        @relation(fields: [controlId], references: [id])
+  createdById      String
+  createdBy        User           @relation(fields: [createdById], references: [id])
+  createdAt        DateTime       @default(now()) @db.Timestamptz(6)
+
+  @@id([policyDocumentId, controlId])
+  @@index([controlId])
 }

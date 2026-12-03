@@ -8,6 +8,7 @@ import { fmtDate } from "@/lib/format";
 import { getContext } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
 import { getExceptionWorkspace } from "@/server/domains/exception/service";
+import { describePolicyVersion, listPublishedPolicyVersions } from "@/server/domains/policy/service";
 import { requirementLabel } from "@/server/domains/exception/taxonomy";
 
 export const metadata: Metadata = { title: "Edit exception" };
@@ -34,6 +35,11 @@ export default async function EditExceptionPage({ params }: { params: Promise<{ 
     throw e;
   }
   const { exception: ex, definition, options, view, assets, canAssess, renewal } = workspace;
+  const [published, linkedPolicy] = await Promise.all([listPublishedPolicyVersions(ctx), describePolicyVersion(ctx, ex.deviatedPolicyVersionId)]);
+  const libraryPolicies = published.map((p) => ({ id: p.id, name: p.label }));
+  if (ex.deviatedPolicyVersionId && !libraryPolicies.some((p) => p.id === ex.deviatedPolicyVersionId)) {
+    libraryPolicies.unshift({ id: ex.deviatedPolicyVersionId, name: linkedPolicy ? `${linkedPolicy.label} (no longer in force)` : "A policy you cannot see" });
+  }
   const a = ex.assessment;
   const s = (value: string | null | undefined) => value ?? "";
   const d = (value: Date | null | undefined) => (value ? fmtDate(value) : "");
@@ -65,6 +71,7 @@ export default async function EditExceptionPage({ params }: { params: Promise<{ 
         people={options.people.map(({ id, name, title }) => ({ id, name, title }))}
         acceptors={options.acceptors.map(({ id, name, title }) => ({ id, name, title }))}
         controlsLibrary={options.controls}
+        libraryPolicies={libraryPolicies}
         assets={assets}
         policy={{ name: "Exception policy", version: options.policyVersion, maxDurationDays: options.policy.maxDurationDays }}
         initialValues={{
@@ -86,6 +93,7 @@ export default async function EditExceptionPage({ params }: { params: Promise<{ 
           fundingStatus: s(ex.fundingStatus),
           policyReference: s(ex.policyReference),
           policyDocumentVersion: s(ex.policyDocumentVersion),
+          deviatedPolicyVersionId: s(ex.deviatedPolicyVersionId),
           requirement: s(ex.requirement),
           clauseReference: s(ex.clauseReference),
           expectedState: s(ex.expectedState),

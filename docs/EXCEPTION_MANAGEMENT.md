@@ -81,8 +81,9 @@ left and resumed at the step reached.
 
 1. Identification and justification: description, business purpose, alternatives considered,
    impact if denied, request source, tags.
-2. Policy deviation, scope and ownership: policy reference, requirement, expected and actual
-   state, reason, obligations; the exception owner and the accountable risk owner; scope items
+2. Policy deviation, scope and ownership: policy reference, optionally the published Policy
+   Library version deviated from (G5, ADR-026; only published versions of the organization, in
+   the service and by a trigger), requirement, expected and actual state, reason, obligations; the exception owner and the accountable risk owner; scope items
    (assets, applications, services, identities and so on, with explicit exclusions); data
    classifications, privacy, SOX, internet exposure and crown-jewel flags.
 3. Risk assessment: threat scenario and four positions (below).
@@ -424,8 +425,9 @@ audit events record the real seed time. `npm run db:remove-demo` removes them.
 
 Control testing; remediation plans and tasks; creating a draft risk
 from an exception; the overview dashboard and charts; notifications, reminders and scheduled
-processing (statuses are derived when read); policy and category administration (the policy
-versions are fixed); framework mapping; integrations; AI
+processing (statuses are derived when read); administration of the exception routing policy and
+categories (the exception policy versions are fixed; the Policy Library of G5 holds the governed
+documents an exception deviates from, not the exception routing policy); framework mapping; integrations; AI
 assistance; PDF and Excel export. Saved views and a column choice for the exception register
 came with the shared record kit (G2, ADR-023).
 
@@ -439,5 +441,5 @@ phases, and the exception module is their first consumer (see
 | E5 business-unit and regional scoping | G1 (delivered, ADR-022) |
 | E6 overview, saved views, snapshots and as-of validity, reports, My Workspace widget | G2 (saved views, delivered), G6, G8, G27, G32 |
 | E7 notifications, reminders, scheduled sweep | G6 |
-| E8 policy and category administration | after G5 and G10 |
+| E8 policy and category administration | after G5 (delivered: the Policy Library and the approval engine, ADR-026) and G10 |
 | E9 integrations, AI, audit hash chain, hardening | G20, G36 to G38, G41 |
