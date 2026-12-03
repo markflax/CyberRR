@@ -81,6 +81,16 @@ async function assertOwnerEligible(db: Db | Tx, organizationId: string, ownerId:
 // ───────────────────────────── Create and update ─────────────────────────────
 
 export async function createRisk(ctx: RequestContext, raw: unknown) {
+  const input = await prepareNewRisk(ctx, raw);
+  return getDb().$transaction((tx) => insertNewRisk(tx, ctx, input));
+}
+
+/**
+ * Authorizes and validates a new risk and its references, without writing anything. Shared by
+ * risk creation and by proposing a risk from a finding or an exception, which then write it with
+ * `insertNewRisk` in their own transaction.
+ */
+export async function prepareNewRisk(ctx: RequestContext, raw: unknown): Promise<RiskInput> {
   requirePermission(ctx, "risk.create");
   const input = parse(riskInputSchema, raw);
   const db = getDb();
@@ -99,8 +109,7 @@ export async function createRisk(ctx: RequestContext, raw: unknown) {
     userIds: [input.executiveSponsorId, input.securityRiskManagerId],
   });
   if (input.ownerId) await assertOwnerEligible(db, ctx.organizationId, input.ownerId);
-
-  return db.$transaction((tx) => insertNewRisk(tx, ctx, input));
+  return input;
 }
 
 /**

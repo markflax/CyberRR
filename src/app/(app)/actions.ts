@@ -125,6 +125,16 @@ import {
   setFrameworkApplicability,
   updateObligation,
 } from "@/server/domains/framework/service";
+import { closeFinding, createFinding, linkFinding, reopenFinding, unlinkFinding, updateFinding } from "@/server/domains/finding/service";
+import { proposeRiskFromException, proposeRiskFromFinding } from "@/server/domains/finding/proposal";
+import {
+  addRemediationDependency,
+  createRemediationAction,
+  progressRemediation,
+  removeRemediationDependency,
+  updateRemediationAction,
+  type RemediationParent,
+} from "@/server/domains/remediation/service";
 import { markAllNotificationsRead, markNotificationRead, updateMyNotificationPreferences } from "@/server/domains/notification/service";
 import { decideWorkflowDefinition, proposeWorkflowDefinition } from "@/server/platform/workflow/definitions";
 import { todayUtc } from "@/server/validation";
@@ -912,5 +922,83 @@ export async function obligationAction(action: keyof typeof OBLIGATION_ACTIONS, 
   if (!Object.hasOwn(OBLIGATION_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
   const result = await run((ctx) => OBLIGATION_ACTIONS[action](ctx, id, input));
   if (result.ok) revalidateFrameworks();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+// ───────────────────────────── Findings and remediation (G11) ─────────────────────────────
+
+function revalidateFindings() {
+  revalidatePath("/findings", "layout");
+  revalidatePath("/remediation", "layout");
+  revalidatePath("/exceptions", "layout");
+  revalidatePath("/risks", "layout");
+  revalidatePath("/workspace");
+}
+
+export async function createFindingAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createFinding(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidateFindings();
+  redirect(`/findings/${result.data.findingNumber}`);
+}
+
+export async function updateFindingAction(findingId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => updateFinding(ctx, findingId, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidateFindings();
+  redirect(`/findings/${result.data.findingNumber}`);
+}
+
+const FINDING_ACTIONS = {
+  close: (ctx: RequestContext, id: string, input: Record<string, unknown>) => closeFinding(ctx, id, input),
+  reopen: (ctx: RequestContext, id: string, input: Record<string, unknown>) => reopenFinding(ctx, id, input),
+  link: (ctx: RequestContext, id: string, input: Record<string, unknown>) => linkFinding(ctx, id, input),
+  unlink: (ctx: RequestContext, id: string, input: Record<string, unknown>) => unlinkFinding(ctx, id, input),
+} as const;
+
+/** Close, reopen, link or unlink a finding. The service authorizes, validates, checks the row version and audits. */
+export async function findingAction(findingId: string, action: keyof typeof FINDING_ACTIONS, input: Record<string, unknown>) {
+  if (!Object.hasOwn(FINDING_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run((ctx) => FINDING_ACTIONS[action](ctx, findingId, input));
+  if (result.ok) revalidateFindings();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+/** Creates a Draft risk proposed from a finding or an exception, linked back to it, and opens the risk. */
+export async function proposeRiskAction(source: { kind: "finding" | "exception"; id: string }, _prev: FormState, formData: FormData): Promise<FormState> {
+  const input = formObject(formData);
+  const result = await run(async (ctx): Promise<{ riskNumber: string }> =>
+    source.kind === "finding" ? proposeRiskFromFinding(ctx, String(source.id), input) : proposeRiskFromException(ctx, String(source.id), input),
+  );
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidateFindings();
+  redirect(`/risks/${result.data.riskNumber}`);
+}
+
+export async function addRemediationAction(parent: RemediationParent, input: Record<string, unknown>) {
+  const target: RemediationParent = "findingId" in parent ? { findingId: String(parent.findingId) } : { exceptionId: String(parent.exceptionId) };
+  const result = await run((ctx) => createRemediationAction(ctx, target, input));
+  if (result.ok) revalidateFindings();
+  return result.ok ? { ok: true as const, data: { actionNumber: result.data.actionNumber } } : result;
+}
+
+export async function updateRemediationFormAction(actionId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => updateRemediationAction(ctx, actionId, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidateFindings();
+  redirect(`/remediation/${result.data.actionNumber}`);
+}
+
+const REMEDIATION_ACTIONS = {
+  progress: (ctx: RequestContext, id: string, input: Record<string, unknown>) => progressRemediation(ctx, id, input),
+  addDependency: (ctx: RequestContext, id: string, input: Record<string, unknown>) => addRemediationDependency(ctx, id, input),
+  removeDependency: (ctx: RequestContext, id: string, input: Record<string, unknown>) => removeRemediationDependency(ctx, id, input),
+} as const;
+
+/** Progress, due-date changes, validation and dependencies of one remediation action. */
+export async function remediationAction(actionId: string, action: keyof typeof REMEDIATION_ACTIONS, input: Record<string, unknown>) {
+  if (!Object.hasOwn(REMEDIATION_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run((ctx) => REMEDIATION_ACTIONS[action](ctx, actionId, input));
+  if (result.ok) revalidateFindings();
   return result.ok ? { ok: true as const, data: undefined } : result;
 }

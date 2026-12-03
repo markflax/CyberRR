@@ -2,6 +2,7 @@ import type { Classification, RoleKey } from "@/generated/prisma/enums";
 import { CONTROL_GRANTS } from "./grants/control";
 import { EVIDENCE_GRANTS } from "./grants/evidence";
 import { EXCEPTION_GRANTS } from "./grants/exception";
+import { FINDING_GRANTS } from "./grants/finding";
 import { FRAMEWORK_GRANTS } from "./grants/framework";
 import { INVENTORY_GRANTS } from "./grants/inventory";
 import { PLATFORM_GRANTS } from "./grants/platform";
@@ -18,7 +19,8 @@ import { RISK_GRANTS } from "./grants/risk";
  *           assigned assessor or creator; for exceptions, the requester, the named owners
  *           and the assessor; for assets, the business and technical owners and the creator;
  *           for business processes, the process owner and the creator; for evidence, the person
- *           who uploaded it and its named owner; for policy documents, the owner and the creator)
+ *           who uploaded it and its named owner; for policy documents, the owner and the creator;
+ *           for findings, the owner and the creator)
  *
  * Deliberate separations:
  * - System Administrator configures the platform but cannot assess or approve risk.
@@ -51,6 +53,12 @@ export const PERMISSIONS = [
   "framework.map",
   "framework.approveMapping",
   "framework.export",
+  "finding.view",
+  "finding.create",
+  "finding.manage",
+  "finding.export",
+  "remediation.manage",
+  "remediation.validate",
   "audit.view",
   "methodology.edit",
   "methodology.approve",
@@ -133,7 +141,7 @@ export const ROLE_CLEARANCE: Record<RoleKey, Classification> = {
  */
 export const EXTERNAL_ROLES: readonly RoleKey[] = ["EXTERNAL_AUDITOR", "VENDOR_RESPONDENT"];
 
-const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, INVENTORY_GRANTS, EVIDENCE_GRANTS, POLICY_GRANTS, CONTROL_GRANTS, FRAMEWORK_GRANTS, PLATFORM_GRANTS] as const;
+const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, INVENTORY_GRANTS, EVIDENCE_GRANTS, POLICY_GRANTS, CONTROL_GRANTS, FRAMEWORK_GRANTS, FINDING_GRANTS, PLATFORM_GRANTS] as const;
 
 export const ROLE_GRANTS: Record<RoleKey, Partial<Record<Permission, Scope>>> = Object.fromEntries(
   (Object.keys(ROLE_CLEARANCE) as RoleKey[]).map((role) => [role, Object.assign({}, ...DOMAIN_GRANTS.map((domain) => domain[role] ?? {}))]),

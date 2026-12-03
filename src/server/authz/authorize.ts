@@ -483,3 +483,76 @@ export function policyVisibilityWhere(ctx: RequestContext): Prisma.PolicyDocumen
     OR: [{ classification: { in: visibleClassifications(ctx.roles) } }, { ownerId: ctx.userId }, { createdById: ctx.userId }],
   };
 }
+
+// ───────────────────────────── Findings ─────────────────────────────
+
+/** The fields of a finding that authorization decisions depend on. */
+export interface FindingAccessFields extends ScopeDimensions {
+  organizationId: string;
+  classification: Classification;
+  ownerId: string | null;
+  createdById: string;
+}
+
+export const FINDING_ACCESS_SELECT = {
+  ...SCOPE_SELECT,
+  organizationId: true,
+  classification: true,
+  ownerId: true,
+  createdById: true,
+} as const;
+
+/** The owner and the creator of a finding are its parties. */
+export function isFindingParty(ctx: Pick<RequestContext, "userId">, f: Pick<FindingAccessFields, "ownerId" | "createdById">): boolean {
+  return f.ownerId === ctx.userId || f.createdById === ctx.userId;
+}
+
+/** Same rule as risks: organization, `finding.view`, then named party or clearance and scope. */
+export function canViewFinding(ctx: RequestContext, f: FindingAccessFields): boolean {
+  if (f.organizationId !== ctx.organizationId) return false;
+  if (!can(ctx, "finding.view")) return false;
+  if (isFindingParty(ctx, f)) return true;
+  return visibleClassifications(ctx.roles).includes(f.classification) && recordInScope(ctx.scope, f);
+}
+
+export function canOnFinding(ctx: RequestContext, permission: Permission, f: FindingAccessFields): boolean {
+  if (!canViewFinding(ctx, f)) return false;
+  const scope = grantScope(ctx.roles, permission);
+  return scope === "any" || (scope === "party" && isFindingParty(ctx, f));
+}
+
+/** A finding the caller cannot see is reported as not found. */
+export function requireOnFinding<T extends FindingAccessFields>(ctx: RequestContext, permission: Permission, f: T | null): asserts f is T {
+  if (!f || !canViewFinding(ctx, f)) throw notFound("Finding");
+  if (!canOnFinding(ctx, permission, f)) throw forbidden();
+}
+
+/** Prisma filter equivalent of canViewFinding. */
+export function findingVisibilityWhere(ctx: RequestContext): Prisma.FindingWhereInput {
+  if (!can(ctx, "finding.view")) return { id: "__none__" };
+  const cleared: Prisma.FindingWhereInput = { classification: { in: visibleClassifications(ctx.roles) } };
+  return {
+    organizationId: ctx.organizationId,
+    OR: [ctx.scope ? { AND: [cleared, scopeWhere(ctx.scope)] } : cleared, { ownerId: ctx.userId }, { createdById: ctx.userId }],
+  };
+}
+
+// ───────────────────────────── Remediation actions ─────────────────────────────
+
+/**
+ * A remediation action is visible to a holder of `finding.view` who can see its parent finding or
+ * exception, and always to its owner, who must be able to report progress on their own work.
+ */
+export function canViewRemediation(ctx: RequestContext, action: { organizationId: string; ownerId: string }, parentVisible: boolean): boolean {
+  if (action.organizationId !== ctx.organizationId || !can(ctx, "finding.view")) return false;
+  return parentVisible || action.ownerId === ctx.userId;
+}
+
+/** Prisma filter equivalent of canViewRemediation. */
+export function remediationVisibilityWhere(ctx: RequestContext): Prisma.RemediationActionWhereInput {
+  if (!can(ctx, "finding.view")) return { id: "__none__" };
+  return {
+    organizationId: ctx.organizationId,
+    OR: [{ ownerId: ctx.userId }, { finding: findingVisibilityWhere(ctx) }, { exception: exceptionVisibilityWhere(ctx) }],
+  };
+}
