@@ -281,6 +281,7 @@ enum CounterKind {
   REMEDIATION
   CONTROL_TEST
   ASSESSMENT_TEMPLATE
+  ENGAGEMENT_ASSESSMENT
 }
 
 /// What kind of thing an inventory asset is. Applications are assets of kind APPLICATION.
@@ -427,6 +428,12 @@ model Organization {
   templateFindingRules     TemplateFindingRule[]
   templateControlMappings  TemplateQuestionControlMapping[]
   templatePublications     TemplatePublication[]
+  engagementAssessments    EngagementAssessment[]
+  engagementAssignments    EngagementAssessmentAssignment[]
+  engagementResponses      EngagementAssessmentResponse[]
+  engagementReviewers      EngagementAssessmentReviewer[]
+  engagementAssets         EngagementAssessmentAsset[]
+  engagementProcesses      EngagementAssessmentProcess[]
 }
 
 model LegalEntity {
@@ -443,7 +450,8 @@ model LegalEntity {
   assets            Asset[]
   businessProcesses BusinessProcess[]
   controlScopes     ControlApplicability[]
-  findings          Finding[]
+  findings             Finding[]
+  engagementAssessments EngagementAssessment[]
 
   @@unique([organizationId, name])
 }
@@ -462,7 +470,8 @@ model Region {
   businessProcesses BusinessProcess[]
   policyVersions    PolicyVersionRegion[]
   controlScopes     ControlApplicability[]
-  findings          Finding[]
+  findings             Finding[]
+  engagementAssessments EngagementAssessment[]
 
   @@unique([organizationId, name])
 }
@@ -484,7 +493,8 @@ model BusinessUnit {
   businessProcesses BusinessProcess[]
   policyVersions    PolicyVersionBusinessUnit[]
   controlScopes     ControlApplicability[]
-  findings          Finding[]
+  findings             Finding[]
+  engagementAssessments EngagementAssessment[]
 
   @@unique([organizationId, name])
 }
@@ -650,6 +660,18 @@ model User {
   templateFindingCreated      TemplateFindingRule[]           @relation("TemplateFindingRuleCreatedBy")
   templateMappingsCreated     TemplateQuestionControlMapping[] @relation("TemplateMappingCreatedBy")
   templatePublished           TemplatePublication[]           @relation("TemplatePublishedBy")
+  engagementAssessmentsCreated EngagementAssessment[]         @relation("EngagementAssessmentCreatedBy")
+  engagementAssessmentsOwned   EngagementAssessment[]         @relation("EngagementAssessmentOwner")
+  engagementAssessmentsBusinessOwned EngagementAssessment[]   @relation("EngagementAssessmentBusinessOwner")
+  engagementAssessmentsTechnicalOwned EngagementAssessment[]  @relation("EngagementAssessmentTechnicalOwner")
+  engagementAssessmentsAssessed EngagementAssessment[]        @relation("EngagementAssessmentAssessor")
+  engagementAssignmentsReceived EngagementAssessmentAssignment[] @relation("EngagementAssignmentAssignee")
+  engagementAssignmentsMade     EngagementAssessmentAssignment[] @relation("EngagementAssignmentAssignedBy")
+  engagementAssignmentsDelegated EngagementAssessmentAssignment[] @relation("EngagementAssignmentDelegatedFrom")
+  engagementResponsesUpdated    EngagementAssessmentResponse[]
+  engagementReviewersNamed      EngagementAssessmentReviewer[]
+  engagementAssetsLinked        EngagementAssessmentAsset[]
+  engagementProcessesLinked     EngagementAssessmentProcess[]
 
   @@index([organizationId, isActive])
 }
@@ -749,8 +771,9 @@ model Asset {
   processes  ProcessAsset[]
   scopeItems ExceptionScopeItem[]
   comments   Comment[]
-  controls   ControlApplicability[]
-  findings   FindingLink[]
+  controls              ControlApplicability[]
+  findings              FindingLink[]
+  engagementAssessments EngagementAssessmentAsset[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -810,9 +833,10 @@ model BusinessProcess {
   createdAt        DateTime  @default(now()) @db.Timestamptz(6)
   updatedAt        DateTime  @updatedAt @db.Timestamptz(6)
 
-  assets    ProcessAsset[]
-  riskLinks RiskProcess[]
-  comments  Comment[]
+  assets                ProcessAsset[]
+  riskLinks             RiskProcess[]
+  comments              Comment[]
+  engagementAssessments EngagementAssessmentProcess[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -957,6 +981,7 @@ model ScoringModelVersion {
   assessments          RiskAssessment[]
   exceptionAssessments ExceptionRiskAssessment[]
   riskAcceptances      RiskAcceptanceRecord[]
+  engagementAssessments EngagementAssessment[]
 
   @@unique([scoringModelId, version])
   @@index([organizationId, isActive])
@@ -2077,6 +2102,7 @@ enum EvidenceSubjectType {
   CONTROL
   ASSESSMENT_CONTROL
   POLICY_VERSION
+  ENGAGEMENT_ASSESSMENT
 }
 
 /// What an evidence item is. Catalog field; null on documents recorded before it existed.
@@ -2285,6 +2311,8 @@ model EvidenceLink {
   assessmentControl   AssessmentControl?  @relation(fields: [assessmentControlId], references: [id], onDelete: Restrict)
   policyVersionId     String?
   policyVersion       PolicyVersion?      @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
+  engagementAssessmentId String?
+  engagementAssessment EngagementAssessment? @relation(fields: [engagementAssessmentId], references: [id], onDelete: Restrict)
   role                String
   required            Boolean             @default(false)
   /// The version number of the record when the document was linked, where the record is versioned.
@@ -2297,28 +2325,32 @@ model EvidenceLink {
   @@unique([evidenceId, controlId])
   @@unique([evidenceId, assessmentControlId])
   @@unique([evidenceId, policyVersionId])
+  @@unique([evidenceId, engagementAssessmentId])
   @@index([exceptionId])
   @@index([controlId])
   @@index([assessmentControlId])
   @@index([policyVersionId])
+  @@index([engagementAssessmentId])
   @@index([organizationId])
 }
 
 /// Append-only discussion shared by every kind of record. The subject is an exclusive arc: exactly
-/// one of the subject columns (exceptionId, riskId, assetId, businessProcessId) is set. A
-/// correction is a new comment that points at the one it corrects, which must belong to the same record.
+/// one of the subject columns is set. A correction is a new comment that points at the one it
+/// corrects, which must belong to the same record.
 model Comment {
-  id                String           @id @default(cuid())
-  organizationId    String
-  organization      Organization     @relation(fields: [organizationId], references: [id])
-  exceptionId       String?
-  exception         Exception?       @relation(fields: [exceptionId], references: [id])
-  riskId            String?
-  risk              Risk?            @relation(fields: [riskId], references: [id])
-  assetId           String?
-  asset             Asset?           @relation(fields: [assetId], references: [id])
-  businessProcessId String?
-  businessProcess   BusinessProcess? @relation(fields: [businessProcessId], references: [id])
+  id                     String                @id @default(cuid())
+  organizationId         String
+  organization           Organization          @relation(fields: [organizationId], references: [id])
+  exceptionId            String?
+  exception              Exception?            @relation(fields: [exceptionId], references: [id])
+  riskId                 String?
+  risk                   Risk?                 @relation(fields: [riskId], references: [id])
+  assetId                String?
+  asset                  Asset?                @relation(fields: [assetId], references: [id])
+  businessProcessId      String?
+  businessProcess        BusinessProcess?      @relation(fields: [businessProcessId], references: [id])
+  engagementAssessmentId String?
+  engagementAssessment   EngagementAssessment? @relation(fields: [engagementAssessmentId], references: [id])
   correctsId        String?
   corrects          Comment?         @relation("CommentCorrections", fields: [correctsId], references: [id])
   corrections       Comment[]        @relation("CommentCorrections")
@@ -2331,6 +2363,7 @@ model Comment {
   @@index([riskId, createdAt])
   @@index([assetId, createdAt])
   @@index([businessProcessId, createdAt])
+  @@index([engagementAssessmentId, createdAt])
 }
 
 /// Traceability between an exception and the risk scenarios it relates to. Exceptions never
@@ -2619,6 +2652,7 @@ enum WorkflowRecordType {
   CONTROL_MAPPING
   STATEMENT_OF_APPLICABILITY
   ASSESSMENT_TEMPLATE
+  ENGAGEMENT_ASSESSMENT
 }
 
 enum WorkflowInstanceStatus {
@@ -2689,6 +2723,8 @@ model RecordVersion {
   soa                  StatementOfApplicability? @relation("SoaRecordVersions", fields: [soaId], references: [id], onDelete: Restrict)
   assessmentTemplateId String?
   assessmentTemplate   AssessmentTemplate?       @relation("TemplateRecordVersions", fields: [assessmentTemplateId], references: [id], onDelete: Restrict)
+  engagementAssessmentId String?
+  engagementAssessment EngagementAssessment?     @relation("EngagementAssessmentRecordVersions", fields: [engagementAssessmentId], references: [id], onDelete: Restrict)
   version              Int
   /// SUBMISSION or RESUBMISSION.
   reason          String
@@ -2700,9 +2736,11 @@ model RecordVersion {
 
   approvedFor        PolicyVersion?             @relation("PolicyApprovedRecordVersion")
   approvedForMapping ControlRequirementMapping? @relation("MappingApprovedRecordVersion")
-  soaPublication         SoaPublication?
-  templatePublication    TemplatePublication?
-  instances              WorkflowInstance[]
+  soaPublication              SoaPublication?
+  templatePublication         TemplatePublication?
+  submittedForEngagement      EngagementAssessment? @relation("EngagementAssessmentSubmittedVersion")
+  approvedForEngagement       EngagementAssessment? @relation("EngagementAssessmentApprovedVersion")
+  instances                   WorkflowInstance[]
   steps                  ApprovalStep[]
   decisions              ApprovalDecision[]
 
@@ -2710,6 +2748,7 @@ model RecordVersion {
   @@unique([mappingId, version])
   @@unique([soaId, version])
   @@unique([assessmentTemplateId, version])
+  @@unique([engagementAssessmentId, version])
   @@index([organizationId])
 }
 
@@ -2727,6 +2766,8 @@ model WorkflowInstance {
   soa                  StatementOfApplicability? @relation(fields: [soaId], references: [id], onDelete: Restrict)
   assessmentTemplateId String?
   assessmentTemplate   AssessmentTemplate?       @relation(fields: [assessmentTemplateId], references: [id], onDelete: Restrict)
+  engagementAssessmentId String?
+  engagementAssessment EngagementAssessment?     @relation(fields: [engagementAssessmentId], references: [id], onDelete: Restrict)
   definitionVersionId  String
   definitionVersion   WorkflowDefinitionVersion  @relation(fields: [definitionVersionId], references: [id])
   recordVersionId     String
@@ -2750,6 +2791,7 @@ model WorkflowInstance {
   @@index([policyVersionId])
   @@index([mappingId])
   @@index([soaId])
+  @@index([engagementAssessmentId])
 }
 
 /// One approval required by one run. Steps of the same stage run in parallel; a stage starts when the previous one is approved.
@@ -4080,8 +4122,9 @@ model AssessmentTemplate {
   findingRules     TemplateFindingRule[]
   controlMappings  TemplateQuestionControlMapping[]
   publications     TemplatePublication[]
-  recordVersions   RecordVersion[]      @relation("TemplateRecordVersions")
-  instances        WorkflowInstance[]
+  recordVersions        RecordVersion[]      @relation("TemplateRecordVersions")
+  instances             WorkflowInstance[]
+  engagementAssessments EngagementAssessment[]
 
   @@unique([organizationId, templateNumber])
   @@index([organizationId, status])
@@ -4261,9 +4304,189 @@ model TemplatePublication {
   recordVersion   RecordVersion      @relation(fields: [recordVersionId], references: [id])
   contentSha256   String             @db.Char(64)
   publishedById   String
-  publishedBy     User               @relation("TemplatePublishedBy", fields: [publishedById], references: [id])
-  publishedAt     DateTime           @db.Timestamptz(6)
+  publishedBy           User                   @relation("TemplatePublishedBy", fields: [publishedById], references: [id])
+  publishedAt           DateTime               @db.Timestamptz(6)
+  engagementAssessments EngagementAssessment[]
 
   @@unique([templateId, version])
   @@index([organizationId])
+}
+
+// ───────────────────────────── Engagement assessments (G15, ADR-036) ─────────────────────────────
+
+enum EngagementAssessmentStatus {
+  DRAFT
+  ASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REMEDIATION_REQUIRED
+  CLOSED
+  REASSESSMENT_DUE
+}
+
+/// A questionnaire-based assessment run from a published template version, with scoped owners,
+/// autosaved responses and workflow approval of the submitted snapshot.
+model EngagementAssessment {
+  id                       String                     @id @default(cuid())
+  organizationId           String
+  organization             Organization               @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier. Example: ASM-2026-0001.
+  assessmentNumber         String
+  title                    String
+  description              String                     @default("")
+  assessmentType           AssessmentType
+  status                   EngagementAssessmentStatus @default(DRAFT)
+  templateId               String
+  template                 AssessmentTemplate         @relation(fields: [templateId], references: [id])
+  templatePublicationId    String?
+  templatePublication      TemplatePublication?       @relation(fields: [templatePublicationId], references: [id], onDelete: SetNull)
+  templatePublicationVersion Int?
+  scoringModelVersionId    String
+  scoringModelVersion      ScoringModelVersion        @relation(fields: [scoringModelVersionId], references: [id])
+  scopeStatement           String                     @default("")
+  businessObjective        String?
+  businessUnitId           String?
+  businessUnit             BusinessUnit?              @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
+  legalEntityId            String?
+  legalEntity              LegalEntity?               @relation(fields: [legalEntityId], references: [id], onDelete: SetNull)
+  regionId                 String?
+  region                     Region?                  @relation(fields: [regionId], references: [id], onDelete: SetNull)
+  ownerId                  String?
+  owner                    User?                      @relation("EngagementAssessmentOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  businessOwnerId          String?
+  businessOwner            User?                      @relation("EngagementAssessmentBusinessOwner", fields: [businessOwnerId], references: [id], onDelete: SetNull)
+  technicalOwnerId         String?
+  technicalOwner           User?                      @relation("EngagementAssessmentTechnicalOwner", fields: [technicalOwnerId], references: [id], onDelete: SetNull)
+  assessorId               String?
+  assessor                 User?                      @relation("EngagementAssessmentAssessor", fields: [assessorId], references: [id], onDelete: SetNull)
+  dataClassification       Classification?
+  crownJewel               Boolean                    @default(false)
+  assumptions              String?
+  limitations              String?
+  executiveSummary         String?
+  startedOn                DateTime?                  @db.Date
+  dueOn                    DateTime?                  @db.Date
+  completedOn              DateTime?                  @db.Date
+  nextReassessmentOn       DateTime?                  @db.Date
+  submittedRecordVersionId String?                    @unique
+  submittedRecordVersion   RecordVersion?             @relation("EngagementAssessmentSubmittedVersion", fields: [submittedRecordVersionId], references: [id], onDelete: SetNull)
+  approvedRecordVersionId  String?                    @unique
+  approvedRecordVersion    RecordVersion?             @relation("EngagementAssessmentApprovedVersion", fields: [approvedRecordVersionId], references: [id], onDelete: SetNull)
+  returnReason             String?
+  evidenceRequestNote      String?
+  createdById              String
+  createdBy                User                       @relation("EngagementAssessmentCreatedBy", fields: [createdById], references: [id])
+  createdAt                DateTime                   @default(now()) @db.Timestamptz(6)
+  updatedAt                DateTime                   @updatedAt @db.Timestamptz(6)
+  rowVersion               Int                        @default(1)
+
+  assignments    EngagementAssessmentAssignment[]
+  responses      EngagementAssessmentResponse[]
+  reviewers      EngagementAssessmentReviewer[]
+  assets         EngagementAssessmentAsset[]
+  processes      EngagementAssessmentProcess[]
+  evidenceLinks  EvidenceLink[]
+  comments       Comment[]
+  recordVersions RecordVersion[]                  @relation("EngagementAssessmentRecordVersions")
+  instances      WorkflowInstance[]
+
+  @@unique([organizationId, assessmentNumber])
+  @@index([organizationId, status])
+  @@index([templateId])
+  @@index([templatePublicationId])
+  @@index([scoringModelVersionId])
+  @@index([assessorId])
+}
+
+/// Assigns part or all of an assessment to a contributor. Exactly one of sectionKey or questionKey
+/// may be set; both null means the whole assessment.
+model EngagementAssessmentAssignment {
+  id               String               @id @default(cuid())
+  organizationId   String
+  organization     Organization         @relation(fields: [organizationId], references: [id])
+  assessmentId     String
+  assessment       EngagementAssessment @relation(fields: [assessmentId], references: [id])
+  sectionKey       String?
+  questionKey      String?
+  assigneeId       String
+  assignee         User                 @relation("EngagementAssignmentAssignee", fields: [assigneeId], references: [id])
+  assignedById     String
+  assignedBy       User                 @relation("EngagementAssignmentAssignedBy", fields: [assignedById], references: [id])
+  delegatedFromId  String?
+  delegatedFrom    User?                @relation("EngagementAssignmentDelegatedFrom", fields: [delegatedFromId], references: [id], onDelete: SetNull)
+  assignedAt       DateTime             @db.Timestamptz(6)
+  rowVersion       Int                  @default(1)
+
+  @@index([assessmentId])
+  @@index([assigneeId])
+  @@index([organizationId])
+}
+
+/// One autosaved answer to a template question within an assessment.
+model EngagementAssessmentResponse {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  assessmentId   String
+  assessment     EngagementAssessment @relation(fields: [assessmentId], references: [id])
+  questionKey    String
+  value          Json                 @default("{}")
+  updatedById    String
+  updatedBy      User                 @relation(fields: [updatedById], references: [id])
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(6)
+  rowVersion     Int                  @default(1)
+
+  @@unique([assessmentId, questionKey])
+  @@index([organizationId])
+}
+
+/// People named as reviewers for an assessment. The assessor is never among them.
+model EngagementAssessmentReviewer {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  assessmentId   String
+  assessment     EngagementAssessment @relation(fields: [assessmentId], references: [id])
+  userId         String
+  user           User                 @relation(fields: [userId], references: [id])
+  createdAt      DateTime             @default(now()) @db.Timestamptz(6)
+
+  @@unique([assessmentId, userId])
+  @@index([organizationId])
+}
+
+/// An asset in the scope of an engagement assessment.
+model EngagementAssessmentAsset {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  assessmentId   String
+  assessment     EngagementAssessment @relation(fields: [assessmentId], references: [id])
+  assetId        String
+  asset          Asset                @relation(fields: [assetId], references: [id])
+  createdById    String
+  createdBy      User                 @relation(fields: [createdById], references: [id])
+  createdAt      DateTime             @default(now()) @db.Timestamptz(6)
+
+  @@unique([assessmentId, assetId])
+  @@index([organizationId, assetId])
+}
+
+/// A business process in the scope of an engagement assessment.
+model EngagementAssessmentProcess {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  assessmentId   String
+  assessment     EngagementAssessment @relation(fields: [assessmentId], references: [id])
+  processId      String
+  process        BusinessProcess      @relation(fields: [processId], references: [id])
+  createdById    String
+  createdBy      User                 @relation(fields: [createdById], references: [id])
+  createdAt      DateTime             @default(now()) @db.Timestamptz(6)
+
+  @@unique([assessmentId, processId])
+  @@index([organizationId, processId])
 }
