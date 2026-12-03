@@ -151,9 +151,9 @@ describe("acknowledgement campaigns", () => {
 describe("scheduled jobs permission and navigation", () => {
   const ctx = (roles: RequestContext["roles"]): RequestContext => ({ userId: "u", organizationId: "o", roles, scope: null, name: "U", email: "u@example.test", correlationId: "c" });
 
-  it("adds job.view, for 53 permissions in total", () => {
+  it("adds job.view, for 53 permissions in total until G9 added three control permissions", () => {
     expect(PERMISSIONS).toContain("job.view");
-    expect(PERMISSIONS).toHaveLength(53);
+    expect(PERMISSIONS).toHaveLength(56);
   });
 
   it("only administrators and risk leads see the job history", () => {

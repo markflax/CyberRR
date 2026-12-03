@@ -6,7 +6,7 @@ import { contentSha256 } from "@/server/canonical";
 import { getDb } from "@/server/db";
 import { createControl } from "@/server/domains/control/service";
 import { createEvidence } from "@/server/domains/evidence/service";
-import { createExceptionDraft, saveExceptionDraft } from "@/server/domains/exception/service";
+import { createExceptionDraft, listExceptions, saveExceptionDraft } from "@/server/domains/exception/service";
 import {
   createPolicy,
   decidePolicyStep,
@@ -465,6 +465,11 @@ describe("relationships, evidence and export", () => {
     expect((await getDb().exception.findUniqueOrThrow({ where: { id: ex.id } })).deviatedPolicyVersionId).toBe(await versionOf(published.id));
     const detail = await getPolicyDetail(crm, published.policyNumber);
     expect(detail.exceptions.rows.map((x) => x.id)).toEqual([ex.id]);
+    // The Policy Exceptions preset (G9) lists exceptions that deviate from a library policy, and only those.
+    const unrelated = await createExceptionDraft(crm, { title: "Kiosk exception with no policy deviation", categoryId });
+    const preset = (await listExceptions(crm, { deviatesFromPolicy: "1", pageSize: 100 })).rows.map((x) => x.id);
+    expect(preset).toContain(ex.id);
+    expect(preset).not.toContain(unrelated.id);
     const unpublished = await versionOf(draft.id);
     await expect(asApp((c) => c.query(`UPDATE "Exception" SET "deviatedPolicyVersionId" = $1 WHERE "id" = $2`, [unpublished, ex.id]))).rejects.toThrow(/published/);
   });

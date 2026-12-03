@@ -80,13 +80,30 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
-    label: "Control Assurance",
+    // Blade 3 (G9). Tabs that later phases build stay disabled until then.
+    label: "Policy and Control Mapping",
     items: [
-      { label: "Controls Library", href: "/controls", enabled: true, permission: "risk.view" },
-      { label: "Control Testing", href: "/control-tests", enabled: false },
-      { label: "Evidence Library", href: "/evidence", enabled: true, permission: "evidence.view" },
-      { label: "Policy Library", href: "/policies", enabled: true, permission: "policy.view" },
-      { label: "Framework Mapping", href: "/frameworks", enabled: false },
+      {
+        label: "Policy and Control Mapping",
+        href: "/controls",
+        enabled: true,
+        permission: ["control.view", "policy.view", "evidence.view"],
+        children: [
+          { label: "Overview", href: "/controls/overview", enabled: false },
+          { label: "Policy Library", href: "/policies", enabled: true, permission: "policy.view" },
+          { label: "Control Library", href: "/controls", enabled: true, permission: "control.view" },
+          { label: "Framework Library", href: "/frameworks", enabled: false },
+          { label: "Framework Mapping", href: "/frameworks/mapping", enabled: false },
+          { label: "Statement of Applicability", href: "/soa", enabled: false },
+          { label: "Control Assessments", href: "/controls/assessments", enabled: false },
+          { label: "Control Testing", href: "/controls/tests", enabled: false },
+          { label: "Evidence Library", href: "/evidence", enabled: true, permission: "evidence.view" },
+          { label: "Control Deficiencies", href: "/controls/deficiencies", enabled: false },
+          { label: "Policy Exceptions", href: "/policies/exceptions", enabled: true, permission: "exception.view" },
+          { label: "Compliance Obligations", href: "/obligations", enabled: false },
+          { label: "Change History", href: "/controls/history", enabled: true, permission: "audit.view" },
+        ],
+      },
     ],
   },
   {

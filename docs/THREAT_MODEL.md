@@ -102,6 +102,9 @@ with database access.
 | Publishing a policy nobody independent approved | the submitter, authors and owner are excluded from every step; a submission with no eligible independent approver is refused; publishing needs an approved version |
 | Editing a policy after approvers have seen it | a change to a version in review ends its run and invalidates open steps; approved versions cannot change; decisions are bound to the content hash |
 | Letting reminders lapse so expiries go unnoticed | validity and overdue states are derived from dates when shown, never set by the job; My Work lists deadlines live; the Scheduled Jobs page shows the last successful run |
+| A control owner marking their own control as a key or SOX control | designation needs `control.classify` (CISO, risk manager, compliance manager), a rationale and the current row version; create and edit refuse the fields; every change is audited with previous values |
+| Recording a compensating control to make a weak control look covered | compensation is a recorded relationship with a rationale that changes no assessment; self, reciprocal and retired compensations are refused (service and database); effectiveness is still asserted per risk with evidence |
+| Reassigning many controls at once to hide ownership changes | bulk reassignment needs `control.manage` and a reason, is all or nothing on row versions, and writes one audit event per changed control with the reason and batch size |
 | Pointing several risk assessments at a weak document so it looks widely relied on | each link is audited with who made it and for what role; the document's page shows its review state and every record it supports that the reader can see |
 
 ## Not yet modelled

@@ -60,7 +60,7 @@ describe("role matrix", () => {
   });
 
   it("gives the four new internal roles view access only, at a clearance below Restricted, except that a control tester maintains and reviews evidence", () => {
-    const viewOnly = ["dashboard.view", "risk.view", "exception.view", "inventory.view", "evidence.view", "policy.view"];
+    const viewOnly = ["dashboard.view", "risk.view", "exception.view", "inventory.view", "evidence.view", "policy.view", "control.view"];
     for (const role of ["VENDOR_MANAGER", "PROCUREMENT", "PRIVACY_OFFICER"] as RoleKey[]) {
       expect(Object.keys(ROLE_GRANTS[role]).sort(), role).toEqual(viewOnly.sort());
     }
@@ -88,7 +88,7 @@ describe("role matrix", () => {
   });
 
   it("gives read-only roles no change permissions", () => {
-    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "evidence.view", "evidence.export", "policy.view", "policy.export"];
+    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export"];
     const changes = PERMISSIONS.filter((p) => !reads.includes(p));
     for (const role of ["READ_ONLY_USER", "BOARD_VIEWER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {
       // An executive may be named a policy's approval authority (ADR-026); it changes nothing else.

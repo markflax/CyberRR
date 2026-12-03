@@ -64,6 +64,7 @@ const CHIP_LABELS: Record<string, (v: string) => string> = {
   everAuthorized: () => "Ever authorized",
   minRenewals: (v) => `Renewed ${v} or more times`,
   closure: (v) => (v === "on_time" ? "Closed on time" : v === "late" ? "Closed after expiry" : "Closed after validation"),
+  deviatesFromPolicy: () => "Deviates from a library policy",
 };
 
 type ExceptionRow = Awaited<ReturnType<typeof listExceptions>>["rows"][number];

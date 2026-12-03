@@ -127,8 +127,8 @@ describe("creating a view", () => {
 });
 
 describe("registers that keep views", () => {
-  it("knows the risk, exception, inventory, evidence and policy registers and where they are", () => {
-    expect(VIEW_MODULES).toEqual(["risks", "exceptions", "assets", "processes", "evidence", "policies"]);
+  it("knows the risk, exception, inventory, evidence, policy and control registers and where they are", () => {
+    expect(VIEW_MODULES).toEqual(["risks", "exceptions", "assets", "processes", "evidence", "policies", "controls"]);
     expect(viewPath("risks")).toBe("/risks");
     expect(viewPath("exceptions")).toBe("/exceptions/register");
     expect(viewPath("assets")).toBe("/inventory/assets");
@@ -136,7 +136,9 @@ describe("registers that keep views", () => {
     expect(viewPath("evidence")).toBe("/evidence");
     expect(viewPath("policies")).toBe("/policies");
     expect(isViewModule("exceptions")).toBe(true);
-    expect(isViewModule("controls")).toBe(false);
+    expect(viewPath("controls")).toBe("/controls");
+    expect(isViewModule("controls")).toBe(true);
+    expect(isViewModule("frameworks")).toBe(false);
   });
 
   it("validates policy views with the library filters", () => {

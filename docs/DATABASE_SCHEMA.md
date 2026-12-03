@@ -34,6 +34,7 @@ document explains the model; it does not repeat every column.
 | `20261210000200_policy_acknowledgement` | `PolicyAcknowledgementCampaign` and `PolicyAcknowledgement` with their check, triggers, unique index and privilege restriction (G6) |
 | `20261210000300_approval_delegation_use` | `ApprovalDecision.onBehalfOfId` and `delegationId`, check `ApprovalDecision_delegation_segregation_of_duties`, partial unique index `ApprovalDecision_one_per_authority_per_run`, and the decision trigger extended for delegation (G6) |
 | `20261211000000_search_vectors` | global search (G7, ADR-028): the IMMUTABLE function `search_document(text, text)` (punctuation to spaces, `simple` configuration, weight A for the identifier and title, B for the descriptive text); a `searchVector tsvector GENERATED ALWAYS ... STORED` column and a GIN index `<Table>_searchVector_idx` on `Risk`, `Exception`, `Control`, `PolicyDocument`, `Evidence`, `Asset` and `BusinessProcess`. Existing rows are indexed by the migration; nothing to backfill. Rollback drops the indexes, columns and function and keeps every row |
+| `20261212000000_control_library_v2` | control library v2 (G9, ADR-030): enums `ControlDomain`, `ControlType`, `ControlFrequency`, `ControlMaturity`, `ControlScopeType`; nullable `Control` columns `domain`, `category`, `controlType`, `operatorId`, `businessOwnerId`, `keyControl`, `soxRelevant`, `frequency`, `testingFrequency`, `implementationDescription`, `maturity`, `evidenceRequirements`, `createdById`, `updatedAt`, and `rowVersion` (constant default 1); `ControlApplicability` and `ControlCompensation`; the checks, unique indexes and triggers listed below. Existing controls keep every column and link and start with the new fields empty. Rollback SQL: `prisma/rollback/20261212000000_control_library_v2.sql` |
 
 ## Entities
 
@@ -48,7 +49,8 @@ Organization ─┬─ LegalEntity
               ├─ ScoringModel ── ScoringModelVersion ─┬─ ScoringLevel
               │                                       └─ RatingBand
               ├─ AppetiteStatement
-              ├─ Control
+              ├─ Control ─┬─ ControlApplicability ── BusinessUnit | LegalEntity | Region | Asset
+              │           └─ ControlCompensation ── Control (the compensating control)
               ├─ SavedView (one user's private views of one register)
               ├─ StoredFile ─┬─ FileBlob
               │              └─ FileScanResult
@@ -102,7 +104,9 @@ Organization ─┬─ LegalEntity
 | `Risk` | the risk record, parties, classification, lifecycle, and a snapshot of the current approved position |
 | `RiskAssessment` | one assessment: inherent, residual and target inputs and scores, rationale, methodology version, status |
 | `AssessmentImpactRating` | impact level per dimension and stage |
-| `Control` | controls library entry |
+| `Control` | control library entry: name, objective, description, nature, automation, implementation status, owner, and (G9, all nullable) domain, category, control type, operator, business owner, key control, SOX relevance, operating and testing frequency, implementation description, maturity, evidence expected; `rowVersion` for concurrent edits |
+| `ControlApplicability` | where a control applies: exactly one business unit, legal entity, region or asset per row; no rows means not recorded |
+| `ControlCompensation` | control B relied on where control A is weak, with the rationale and who recorded it; directional, one row per pair |
 | `RiskControl` | current link between a risk and a control |
 | `AssessmentControl` | the control as assessed in a specific assessment: design and operating effectiveness, evidence reference and optionally the library evidence item relied on (`evidenceId`); saved in place, so its id is stable while the assessment is a draft |
 | `RiskTreatment` | treatment action, owner, original and current due date, status, who reported completion (summary, evidence reference), who validated it, cancellation reason, `rowVersion` |
@@ -172,7 +176,9 @@ and `ExceptionTerminationReason`. The evidence layer adds `EvidenceContentKind`,
 `WorkflowInstanceStatus`, `ApprovalStepStatus` and `ApprovalDecisionKind`; the Policy Library adds
 `PolicyDocumentType` and `PolicyVersionStatus`, the `CounterKind` value `POLICY` and the
 `EvidenceSubjectType` value `POLICY_VERSION`. The scheduler adds `ActorType`, `JobRunStatus`,
-`NotificationChannel` (`EMAIL`, `TEAMS`) and `NotificationDeliveryStatus`.
+`NotificationChannel` (`EMAIL`, `TEAMS`) and `NotificationDeliveryStatus`. The control library adds
+`ControlDomain` (20 values, a project list), `ControlType`, `ControlFrequency`, `ControlMaturity`
+and `ControlScopeType`.
 
 `AcceptanceStatus` and `MonitoringStatus` are set on approval (an Accept strategy marks the risk
 as requiring formal acceptance) but have no workflow of their own yet; formal acceptance
@@ -268,6 +274,9 @@ records arrive in Phase 2.
 | A decision under a delegation names both the delegator and the delegation; the delegator is not the decider, the submitter or an excluded party; the delegator holds an eligible role, the delegation is in force at the decision time and names the decider; nobody's authority decides two steps of a run | check `ApprovalDecision_delegation_segregation_of_duties`, unique index `ApprovalDecision_one_per_authority_per_run`, trigger `approval_decision_integrity` |
 | The runtime role cannot add, change or delete jobs, or delete job runs, notifications, deliveries, preferences, campaigns or acknowledgements | privileges revoked from `crip_app`; checked at start-up |
 | Search vectors are derived from the record's own text and cannot be written by the application | `searchVector` columns `GENERATED ALWAYS ... STORED` |
+| A control's code, organization and creation time do not change, nor its creator once set; every person named on it is in its organization | trigger `control_integrity` |
+| An applicability row names exactly the target its type says, in the control's organization, once per control | check `ControlApplicability_target_matches_type`, trigger `control_applicability_same_organization`, unique indexes `ControlApplicability_controlId_<target>_key` |
+| A control does not compensate for itself; a compensation has a rationale of 10 to 1,000 characters, stays in its organization and is recorded once per pair | checks `ControlCompensation_not_self`, `ControlCompensation_rationale_valid`, trigger `control_compensation_same_organization`, unique index `ControlCompensation_controlId_compensatingControlId_key` |
 | Band ranges valid; tolerance not below appetite; levels positive; counters non-negative | check constraints |
 
 Limitation: the table owner or a superuser can disable triggers. Audit history is

@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 53 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 56 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
@@ -26,6 +26,15 @@ performed. A dependency audit runs in CI (see the gaps table).
   `user.manage` holder, never on oneself, with a reason and an audit entry (`user.scope_changed`).
   The organization-wide audit history and position snapshots are refused to a limited user. A limited
   user cannot create or move a record outside their scope. ADR-022.
+- Control library (G9, ADR-030): `control.view` for the same roles as `risk.view`, `control.manage`
+  (CISO, Cyber Risk Manager, Control Owner), `control.classify` for key control and SOX
+  designation (CISO, Cyber Risk Manager, Compliance Manager) and `control.export` (CISO, Cyber Risk
+  Manager, Internal Auditor, Compliance Manager). Controls are organization-wide, with no
+  classification or scope. Create and edit refuse the designation fields; designation needs a
+  rationale. Bulk owner reassignment is all or nothing on row versions, up to 100 controls, audited
+  per control. Triggers keep a control's code, organization and creator fixed and every person,
+  applicability target and compensating control in its organization. The Change History tab is
+  the audit viewer restricted to control, policy and evidence record types and needs `audit.view`.
 - Methodology and appetite: `methodology.edit` (CISO, Cyber Risk Manager) proposes; `methodology.approve`
   (CISO) decides. A proposer cannot decide their own change, in the service or in the database.
 - Each grant has a scope: any record, or only records where the user is a named party (owner,

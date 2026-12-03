@@ -409,6 +409,62 @@ in G21); what they check is unchanged.
 - The demo seed's body moved from `prisma/seed.ts` to `prisma/demo-organization.ts` unchanged,
   with the organization name, slug and e-mail domain as parameters. No existing test was changed.
 
+## Control library and Blade 3 (platform phase G9)
+
+- `tests/unit/control-library.test.ts`: the four control permissions exist; `control.view` is held
+  by exactly the roles that hold `risk.view` and by no external role; the holders of
+  `control.manage`, `control.classify` and `control.export`. The input schema leaves every new
+  field empty when not given, refuses values outside the lists and has no designation fields;
+  designation needs a rationale and a row version. Yes, no and not recorded mapping (a missing
+  designation is never "no"); the applicability target per scope type; compensation blockers
+  (self, duplicate, reciprocal, retired); bulk selections with row versions, the 100 limit, the
+  reason, duplicates, an inactive owner and missing controls. The register's default sort and
+  "not recorded" filters, the required ID column and the `controls` saved-view module. The
+  Policy and Control Mapping group: one parent with the 13 section 7 tabs in order, exactly five
+  enabled with their permissions, none offered to external roles, and the change history record
+  types.
+- `tests/integration/control-library.test.ts`: record preservation through the
+  `20261212000000_control_library_v2` rollback and re-apply (an existing control's columns, the
+  control and link counts, the new tables and columns gone and back, every new field null and
+  `rowVersion` 1 afterwards, and the risk still linked). Readers view but cannot create, edit or
+  add applicability; external roles and other organizations get forbidden or not found. Control
+  owners create and edit every field, audited with previous values; stale row version, a person
+  from another organization and an unknown domain are refused. Key control and SOX: refused on
+  create and edit, refused to control owners and internal audit, rationale required, stale and
+  no-op designations refused, the audit trail, and filtering by "not recorded" and "no". The
+  database keeps the code and creator fixed and people in the organization. Bulk reassignment:
+  changes and reports unchanged controls with one audited event each; a stale selection changes
+  nothing; readers, duplicates, a foreign owner, a foreign control and a short reason are
+  refused. Applicability: add, duplicate, foreign target, wrong type, register filter, remove
+  and audit; a retired asset is refused and an asset above the reader's clearance is counted,
+  not shown; the database refuses a foreign target and a row naming the wrong target.
+  Compensation: shown on both controls, duplicate, reciprocal, self and reader refused, removal
+  audited; retired and foreign controls refused; the database refuses self, foreign and short
+  rationales. Export through the register filter, audited as `control.exported`, refused to
+  control owners and readers. The change history is limited to the blade's record types, a
+  `Risk` filter matches nothing there (but does in the full viewer), and `audit.view` is needed.
+- `tests/e2e/control-library.spec.ts`: the blade lists its five working tabs and none of the
+  later ones, stays open with the right tab marked on Policy Exceptions and Change History; a risk
+  manager creates a control, edits its domain, frequency and operator, designates it a key control,
+  adds and removes where it applies, adds a compensating control and sees it from both sides, and
+  finds the changes in Change History; bulk owner reassignment of two controls from the register
+  and the CSV export; a read-only user sees the library without New control, export, checkboxes,
+  edit or designation, is refused `/controls/new` and the export, and has no Change History tab;
+  a control owner can edit but not designate.
+- Changed tests, none loosened: `tests/unit/authz.test.ts` counts `control.view` among the view
+  permissions of the view-only roles and `control.view` and `control.export` among the read
+  permissions of the read-only roles, so every other permission is still refused to them;
+  `tests/unit/global-search.test.ts` and `tests/unit/my-work.test.ts` pin the new total of 56
+  permissions; `tests/unit/saved-view.test.ts` lists the `controls` module and its path, and uses
+  `frameworks` as the name that is not a module. `tests/unit/policy-library.test.ts` looks for the Policy Library
+  navigation item among the blade's children as well as top-level items, because it moved under
+  the blade's parent item. `tests/integration/policy-library.test.ts` gained assertions that the
+  Policy Exceptions filter lists the deviating exception and not an unrelated draft.
+  `tests/e2e/evidence-library.spec.ts` opens the blade before looking for the Evidence Library
+  link, because the blade is collapsed on the dashboard. `tests/e2e/risk-workflow.spec.ts` adds
+  its control on `/controls/new` and checks the new control's page, because the add form moved
+  off the register.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
@@ -438,12 +494,12 @@ On the development machine, after the final code change of this milestone:
 |---|---|
 | `tsc --noEmit` | no errors |
 | `eslint .` | no errors |
-| Vitest, unit | 683 passed, 0 failed, 30 files |
-| Vitest, integration | 382 passed, 0 failed, 20 files |
-| Playwright with installed Chrome | 37 passed, 0 failed |
+| Vitest, unit | 717 passed, 0 failed, 31 files |
+| Vitest, integration | 399 passed, 0 failed, 21 files |
+| Playwright with installed Chrome | 41 passed, 0 failed |
 | `next build` | succeeded |
 
-Counts are from platform phase G8 (metric registry, global filters and charts, ADR-029), which added `tests/unit/metric-registry.test.ts`, `tests/integration/metric-registry.test.ts` and `tests/e2e/metric-registry.spec.ts` and changed no existing test. Platform phase G7 (global search, ADR-028) added `tests/unit/global-search.test.ts`, `tests/integration/global-search.test.ts` and `tests/e2e/global-search.spec.ts` and changed no existing test. Platform phase G6 (scheduler, notifications and My Work, ADR-027) added `tests/unit/my-work.test.ts`, `tests/integration/my-work.test.ts` and `tests/e2e/my-work.spec.ts`. Platform phase G5 (workflow and approval engine with the Policy Library, ADR-026) added `tests/unit/workflow-definition.test.ts`, `tests/unit/policy-library.test.ts`, `tests/integration/policy-library.test.ts` and `tests/e2e/policy-library.spec.ts` (described in the G5 section above) and changed `authz.test.ts`, `saved-view.test.ts` and `db-protections.test.ts` for the new permissions, register and protections; none was loosened. Platform phase G4 (shared evidence library, ADR-025) added `tests/unit/evidence-library.test.ts` (classification floor, expiry boundaries, review blocker, completeness by role, library filters and saved views), `tests/integration/evidence-library.test.ts` (catalog and numbering, reuse across two controls and an exception, refused links without access to either side, wrong organization, scope and clearance, stale `rowVersion`, the hidden-link count, export, download IDOR, reviewer separation of duties in the service and the database, append-only reviews, the expiry boundary, library evidence on assessed controls, the classification floor, frozen documents, and the rollback with record preservation) and `tests/e2e/evidence-library.spec.ts` (upload once, link to a second control and an exception, review by someone else; a read-only user without export). It changed `authz.test.ts` to state the new evidence grants exactly, `exception-authz.test.ts` for the owner clause in the evidence filter, and `saved-view.test.ts` and `governance.test.ts` for the evidence register and library evidence on assessed controls; none was loosened. Platform phase G3 (organization context and inventory, ADR-024) added `tests/unit/inventory.test.ts`, `tests/integration/inventory.test.ts`, `tests/integration/organization.test.ts` and `tests/e2e/inventory.spec.ts`. Platform phase G2 (shared record kit, ADR-023) added `tests/unit/record-kit.test.ts`, `tests/integration/record-kit.test.ts` and `tests/e2e/record-kit.spec.ts` and extended `saved-view.test.ts`. Platform phase G0 added `docs-consistency.test.ts` with 6 tests and no application code. The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
+Counts are from platform phase G9 (control library v2 and the Policy and Control Mapping blade, ADR-030), which added `tests/unit/control-library.test.ts`, `tests/integration/control-library.test.ts` and `tests/e2e/control-library.spec.ts` and changed `authz.test.ts`, `global-search.test.ts`, `my-work.test.ts`, `saved-view.test.ts`, `policy-library.test.ts` (unit and integration), `evidence-library.spec.ts` and `risk-workflow.spec.ts` for the new permissions, register and navigation, as described in the G9 section above; none was loosened. Platform phase G8 (metric registry, global filters and charts, ADR-029) added `tests/unit/metric-registry.test.ts`, `tests/integration/metric-registry.test.ts` and `tests/e2e/metric-registry.spec.ts` and changed no existing test. Platform phase G7 (global search, ADR-028) added `tests/unit/global-search.test.ts`, `tests/integration/global-search.test.ts` and `tests/e2e/global-search.spec.ts` and changed no existing test. Platform phase G6 (scheduler, notifications and My Work, ADR-027) added `tests/unit/my-work.test.ts`, `tests/integration/my-work.test.ts` and `tests/e2e/my-work.spec.ts`. Platform phase G5 (workflow and approval engine with the Policy Library, ADR-026) added `tests/unit/workflow-definition.test.ts`, `tests/unit/policy-library.test.ts`, `tests/integration/policy-library.test.ts` and `tests/e2e/policy-library.spec.ts` (described in the G5 section above) and changed `authz.test.ts`, `saved-view.test.ts` and `db-protections.test.ts` for the new permissions, register and protections; none was loosened. Platform phase G4 (shared evidence library, ADR-025) added `tests/unit/evidence-library.test.ts` (classification floor, expiry boundaries, review blocker, completeness by role, library filters and saved views), `tests/integration/evidence-library.test.ts` (catalog and numbering, reuse across two controls and an exception, refused links without access to either side, wrong organization, scope and clearance, stale `rowVersion`, the hidden-link count, export, download IDOR, reviewer separation of duties in the service and the database, append-only reviews, the expiry boundary, library evidence on assessed controls, the classification floor, frozen documents, and the rollback with record preservation) and `tests/e2e/evidence-library.spec.ts` (upload once, link to a second control and an exception, review by someone else; a read-only user without export). It changed `authz.test.ts` to state the new evidence grants exactly, `exception-authz.test.ts` for the owner clause in the evidence filter, and `saved-view.test.ts` and `governance.test.ts` for the evidence register and library evidence on assessed controls; none was loosened. Platform phase G3 (organization context and inventory, ADR-024) added `tests/unit/inventory.test.ts`, `tests/integration/inventory.test.ts`, `tests/integration/organization.test.ts` and `tests/e2e/inventory.spec.ts`. Platform phase G2 (shared record kit, ADR-023) added `tests/unit/record-kit.test.ts`, `tests/integration/record-kit.test.ts` and `tests/e2e/record-kit.spec.ts` and extended `saved-view.test.ts`. Platform phase G0 added `docs-consistency.test.ts` with 6 tests and no application code. The paragraphs below describe the exception management Phase 3 change (evidence, 3 December 2026), whose test files they list. It added
 unit tests for the file policy, scanner protocol, Markdown renderer, cross-site check and
 evidence rules (and evidence cases in `exception-authz.test.ts` and `db-protections.test.ts`),
 the integration file `evidence.test.ts` (files, refused files, scanner stubs, hash tamper

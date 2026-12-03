@@ -328,6 +328,8 @@ export const exceptionFilterSchema = z.object({
   minRenewals: z.preprocess(blank, z.coerce.number().int().min(1).max(100).optional()),
   /** Closed through independent validation; on time when the closure was requested before the exception expired, late when after. */
   closure: z.preprocess(blank, z.enum(CLOSURE_FILTERS).optional()),
+  /** Deviates from a policy in the Policy Library (a linked policy version, not only a free-text reference). */
+  deviatesFromPolicy: flag,
 });
 export type ExceptionFilters = z.infer<typeof exceptionFilterSchema>;
 

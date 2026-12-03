@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { canonicalColumns, type RegisterColumn } from "@/lib/register";
+import { CONTROL_COLUMNS, CONTROL_SORT_FIELDS, controlFilterSchema } from "@/server/domains/control/schemas";
 import { EVIDENCE_COLUMNS, EVIDENCE_SORT_FIELDS, evidenceFilterSchema } from "@/server/domains/evidence/schemas";
 import { EXCEPTION_COLUMNS, EXCEPTION_SORT_FIELDS, exceptionFilterSchema } from "@/server/domains/exception/schemas";
 import { POLICY_COLUMNS, POLICY_SORT_FIELDS, policyFilterSchema } from "@/server/domains/policy/schemas";
@@ -73,6 +74,13 @@ const MODULES = {
     defaultDir: "asc",
     columns: POLICY_COLUMNS,
     path: "/policies",
+  },
+  controls: {
+    shape: controlFilterSchema.extend(sortAndDir(CONTROL_SORT_FIELDS)),
+    defaultSort: "controlCode",
+    defaultDir: "asc",
+    columns: CONTROL_COLUMNS,
+    path: "/controls",
   },
 } as const satisfies Record<string, ModuleRules>;
 

@@ -264,10 +264,11 @@ test("a risk manager can edit a draft risk, add a control and export the registe
   await expect(page.getByRole("cell", { name: "risk.updated", exact: true })).toBeVisible();
 
   const controlName = `E2E control ${Date.now()}`;
-  await page.goto("/controls");
+  await page.goto("/controls/new");
   await page.getByLabel("Control name").fill(controlName);
-  await page.getByRole("button", { name: "Add control" }).click();
-  await expect(page.getByRole("cell", { name: controlName })).toBeVisible();
+  await page.getByRole("button", { name: "Create control" }).click();
+  await page.waitForURL(/\/controls\/CTL-\d{4}-\d{4,}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(controlName);
 
   const exported = await page.request.get(`/api/v1/risks/export?q=${encodeURIComponent(title)}`);
   expect(exported.status()).toBe(200);

@@ -154,6 +154,65 @@ enum ControlImplementationStatus {
   RETIRED
 }
 
+/// The area of security practice a control belongs to (G9). A project list, not taken from any framework.
+enum ControlDomain {
+  GOVERNANCE
+  RISK_MANAGEMENT
+  ASSET_MANAGEMENT
+  IDENTITY_AND_ACCESS
+  DATA_PROTECTION
+  CRYPTOGRAPHY
+  NETWORK_SECURITY
+  ENDPOINT_SECURITY
+  CLOUD_SECURITY
+  SECURE_DEVELOPMENT
+  VULNERABILITY_MANAGEMENT
+  CHANGE_MANAGEMENT
+  LOGGING_AND_MONITORING
+  INCIDENT_RESPONSE
+  BUSINESS_CONTINUITY
+  THIRD_PARTY
+  AWARENESS_AND_TRAINING
+  PHYSICAL_SECURITY
+  PRIVACY
+  OTHER
+}
+
+enum ControlType {
+  ADMINISTRATIVE
+  TECHNICAL
+  PHYSICAL
+}
+
+/// How often a control operates, or how often it is tested.
+enum ControlFrequency {
+  CONTINUOUS
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  SEMI_ANNUALLY
+  ANNUALLY
+  EVENT_DRIVEN
+}
+
+/// A stated maturity on a five-step project scale. It is a judgment, not a test result.
+enum ControlMaturity {
+  INITIAL
+  DEVELOPING
+  DEFINED
+  MANAGED
+  OPTIMIZING
+}
+
+/// What a control applicability row names: exactly one business unit, legal entity, region or asset.
+enum ControlScopeType {
+  BUSINESS_UNIT
+  LEGAL_ENTITY
+  REGION
+  ASSET
+}
+
 enum Confidence {
   LOW
   MEDIUM
@@ -325,6 +384,8 @@ model Organization {
   policyVersionUnits       PolicyVersionBusinessUnit[]
   policyVersionRegions     PolicyVersionRegion[]
   policyControls           PolicyControl[]
+  controlApplicability     ControlApplicability[]
+  controlCompensations     ControlCompensation[]
   jobRuns                  JobRun[]
   notifications            Notification[]
   notificationDeliveries   NotificationDelivery[]
@@ -346,6 +407,7 @@ model LegalEntity {
   scopeAssignments  UserScopeAssignment[]
   assets            Asset[]
   businessProcesses BusinessProcess[]
+  controlScopes     ControlApplicability[]
 
   @@unique([organizationId, name])
 }
@@ -363,6 +425,7 @@ model Region {
   assets            Asset[]
   businessProcesses BusinessProcess[]
   policyVersions    PolicyVersionRegion[]
+  controlScopes     ControlApplicability[]
 
   @@unique([organizationId, name])
 }
@@ -383,6 +446,7 @@ model BusinessUnit {
   assets            Asset[]
   businessProcesses BusinessProcess[]
   policyVersions    PolicyVersionBusinessUnit[]
+  controlScopes     ControlApplicability[]
 
   @@unique([organizationId, name])
 }
@@ -413,7 +477,12 @@ model User {
   submittedAssessments        RiskAssessment[]                @relation("AssessmentSubmitter")
   approvedAssessments         RiskAssessment[]                @relation("AssessmentApprover")
   treatmentPlans              RiskAssessment[]                @relation("AssessmentTreatmentOwner")
-  ownedControls               Control[]
+  ownedControls               Control[]                       @relation("ControlOwner")
+  operatedControls            Control[]                       @relation("ControlOperator")
+  businessOwnedControls       Control[]                       @relation("ControlBusinessOwner")
+  createdControls             Control[]                       @relation("ControlCreatedBy")
+  controlApplicabilityAdded   ControlApplicability[]
+  controlCompensationsAdded   ControlCompensation[]
   ownedTreatments             RiskTreatment[]
   completedTreatments         RiskTreatment[]                 @relation("TreatmentCompletedBy")
   validatedTreatments         RiskTreatment[]                 @relation("TreatmentValidatedBy")
@@ -591,6 +660,7 @@ model Asset {
   processes  ProcessAsset[]
   scopeItems ExceptionScopeItem[]
   comments   Comment[]
+  controls   ControlApplicability[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -1073,8 +1143,10 @@ model AssessmentImpactRating {
   @@unique([assessmentId, stage, dimension])
 }
 
-// ─────────────────────────── Controls (Phase 1 subset) ───────────────────────────
+// ─────────────────────────── Controls (master library, G9) ───────────────────────────
 
+/// A master control, independent of any framework. Every column added in G9 is nullable and starts
+/// empty: a missing value is shown as not recorded, never defaulted. Effectiveness is not stored here.
 model Control {
   id                   String                      @id @default(cuid())
   organizationId       String
@@ -1084,24 +1156,108 @@ model Control {
   description          String?
   objective            String?
   ownerId              String?
-  owner                User?                       @relation(fields: [ownerId], references: [id])
+  owner                User?                       @relation("ControlOwner", fields: [ownerId], references: [id])
   nature               ControlNature
   automation           ControlAutomation           @default(MANUAL)
   implementationStatus ControlImplementationStatus @default(IMPLEMENTED)
   createdAt            DateTime                    @default(now()) @db.Timestamptz(6)
+
+  domain                    ControlDomain?
+  category                  String?
+  controlType               ControlType?
+  /// The person who performs the control day to day. The owner is accountable for it.
+  operatorId                String?
+  operator                  User?             @relation("ControlOperator", fields: [operatorId], references: [id])
+  businessOwnerId           String?
+  businessOwner             User?             @relation("ControlBusinessOwner", fields: [businessOwnerId], references: [id])
+  /// Set only by holders of `control.classify`, with a rationale in the audit history. Null means not recorded.
+  keyControl                Boolean?
+  /// Set only by holders of `control.classify`, with a rationale in the audit history. Null means not recorded.
+  soxRelevant               Boolean?
+  frequency                 ControlFrequency?
+  testingFrequency          ControlFrequency?
+  implementationDescription String?
+  maturity                  ControlMaturity?
+  evidenceRequirements      String?
+  /// Null for controls created before G9.
+  createdById               String?
+  createdBy                 User?             @relation("ControlCreatedBy", fields: [createdById], references: [id])
+  /// Null until the control is first changed after G9.
+  updatedAt                 DateTime?         @db.Timestamptz(6)
+  /// Optimistic concurrency token; incremented on every update.
+  rowVersion                Int               @default(1)
 
   risks         RiskControl[]
   assessments   AssessmentControl[]
   exceptions    ExceptionControl[]
   evidenceLinks EvidenceLink[]
   policies      PolicyControl[]
+  applicability ControlApplicability[]
+  /// Controls that compensate for this one.
+  compensatedBy ControlCompensation[]  @relation("CompensatedControl")
+  /// Controls this one compensates for.
+  compensates   ControlCompensation[]  @relation("CompensatingControl")
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
   searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"controlCode\", ''::text) || ' '::text) || COALESCE(name, ''::text)), ((COALESCE(description, ''::text) || ' '::text) || COALESCE(objective, ''::text)))"))
 
   @@unique([organizationId, controlCode])
+  @@index([organizationId, domain])
   @@index([searchVector], type: Gin)
+}
+
+/// Where a control applies: one business unit, legal entity, region or asset per row (an exclusive
+/// arc checked by `ControlApplicability_target_matches_type`). A control with no rows has no
+/// applicability recorded, which is not the same as applying everywhere.
+model ControlApplicability {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  controlId      String
+  control        Control          @relation(fields: [controlId], references: [id])
+  scopeType      ControlScopeType
+  businessUnitId String?
+  businessUnit   BusinessUnit?    @relation(fields: [businessUnitId], references: [id], onDelete: Restrict)
+  legalEntityId  String?
+  legalEntity    LegalEntity?     @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  regionId       String?
+  region         Region?          @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  assetId        String?
+  asset          Asset?           @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  createdById    String
+  createdBy      User             @relation(fields: [createdById], references: [id])
+  createdAt      DateTime         @default(now()) @db.Timestamptz(6)
+
+  @@unique([controlId, businessUnitId])
+  @@unique([controlId, legalEntityId])
+  @@unique([controlId, regionId])
+  @@unique([controlId, assetId])
+  @@index([organizationId, scopeType])
+  @@index([businessUnitId])
+  @@index([legalEntityId])
+  @@index([regionId])
+  @@index([assetId])
+}
+
+/// One control compensating for another, with the reason it is relied on. A control never
+/// compensates for itself (`ControlCompensation_not_self`).
+model ControlCompensation {
+  id                    String       @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id])
+  controlId             String
+  control               Control      @relation("CompensatedControl", fields: [controlId], references: [id])
+  compensatingControlId String
+  compensatingControl   Control      @relation("CompensatingControl", fields: [compensatingControlId], references: [id])
+  rationale             String
+  createdById           String
+  createdBy             User         @relation(fields: [createdById], references: [id])
+  createdAt             DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@unique([controlId, compensatingControlId])
+  @@index([compensatingControlId])
+  @@index([organizationId])
 }
 
 model RiskControl {

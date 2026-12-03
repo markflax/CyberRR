@@ -20,6 +20,7 @@ export function RegisterTable<R>({
   rowKey,
   cell,
   empty,
+  select,
 }: {
   /** Singular and plural nouns for the count, e.g. ["risk", "risks"]. */
   noun: readonly [string, string];
@@ -38,6 +39,8 @@ export function RegisterTable<R>({
   cell: (row: R, key: string) => ReactNode;
   /** Shown when nothing matches. */
   empty: ReactNode;
+  /** Row checkboxes for a bulk action. They join the form with id `form` and submit `name=value(row)`. */
+  select?: { form: string; name: string; value: (row: R) => string; label: (row: R) => string };
 }) {
   return (
     <div className="panel">
@@ -56,6 +59,11 @@ export function RegisterTable<R>({
           <table className="w-full border-collapse">
             <thead>
               <tr>
+                {select && (
+                  <th scope="col" className="th w-8">
+                    <span className="sr-only">Select</span>
+                  </th>
+                )}
                 {columns.map((c) => (
                   <SortHeader key={c.key} column={c} sort={sort} dir={dir} hrefFor={hrefFor} />
                 ))}
@@ -64,6 +72,11 @@ export function RegisterTable<R>({
             <tbody>
               {rows.map((row) => (
                 <tr key={rowKey(row)} className="hover:bg-surface-2">
+                  {select && (
+                    <td className="td w-8">
+                      <input type="checkbox" form={select.form} name={select.name} value={select.value(row)} aria-label={select.label(row)} />
+                    </td>
+                  )}
                   {columns.map((c) => (
                     <Fragment key={c.key}>{cell(row, c.key)}</Fragment>
                   ))}

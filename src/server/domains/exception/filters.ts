@@ -93,6 +93,7 @@ export function exceptionFilterWhere(f: ExceptionFilters, today: Date): Prisma.E
   if (f.pending) and.push({ status: { in: [...PENDING_DECISION] } });
   if (f.crownJewel) and.push({ crownJewel: true });
   if (f.sox) and.push({ soxRelevant: true });
+  if (f.deviatesFromPolicy) and.push({ deviatedPolicyVersionId: { not: null } });
   if (f.likelihood) and.push({ assessment: { residualLikelihood: f.likelihood } });
   if (f.impact) and.push({ assessment: { residualImpact: f.impact } });
   if (f.createdFrom || f.createdTo) and.push({ createdAt: instantRange(f.createdFrom, f.createdTo) });
