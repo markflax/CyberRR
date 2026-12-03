@@ -1,3 +1,16 @@
+import { label } from "./format";
+
+/** Names that differ from the key's plain wording. The keys themselves never change. */
+const ROLE_LABELS: Record<string, string> = {
+  SYSTEM_ADMINISTRATOR: "Platform administrator",
+  SECURITY_ANALYST: "Risk analyst",
+};
+
+/** The name shown to people for a role key. */
+export function roleLabel(key: string): string {
+  return ROLE_LABELS[key] ?? label(key);
+}
+
 /** Role keys with a one-line summary of the authority each grants. Shown wherever roles are assigned. */
 export const ROLE_SUMMARIES: { key: string; summary: string }[] = [
   { key: "SYSTEM_ADMINISTRATOR", summary: "Manages users and configuration. Cannot assess or approve risk." },
@@ -16,4 +29,10 @@ export const ROLE_SUMMARIES: { key: string; summary: string }[] = [
   { key: "EXECUTIVE", summary: "View and export." },
   { key: "BOARD_VIEWER", summary: "View access to Public and Internal risks." },
   { key: "READ_ONLY_USER", summary: "View access to Public and Internal risks." },
+  { key: "CONTROL_TESTER", summary: "View access, including Confidential records. Control testing arrives in a later phase." },
+  { key: "VENDOR_MANAGER", summary: "View access to Public and Internal records. Third-party risk arrives in a later phase." },
+  { key: "PROCUREMENT", summary: "View access to Public and Internal records. Third-party intake arrives in a later phase." },
+  { key: "PRIVACY_OFFICER", summary: "View access, including Confidential records. Privacy review arrives in a later phase." },
+  { key: "EXTERNAL_AUDITOR", summary: "No access to internal records. Time-boxed auditor access arrives in a later phase." },
+  { key: "VENDOR_RESPONDENT", summary: "No access to internal records. The vendor portal arrives in a later phase." },
 ];

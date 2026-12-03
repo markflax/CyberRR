@@ -167,6 +167,23 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 - Deactivating a user does not reassign the risks they own.
 - No screens for organization structure or the risk category list.
 - One organization per user. No cross-organization administration.
+- **Access scope (G1)** covers risks and exceptions only. The controls library, evidence documents
+  (which follow their exception) and the methodology are not scoped.
+- A person with no scope assignment is organization-wide, so a new user reaches everything their roles
+  allow until an administrator limits them. Scope is opt-in per person; there is no "scoped by default" mode.
+- A record is in scope when any one of its business unit, legal entity or region matches (a unit also
+  matches through its legal entity or region). A record with none of the three set is outside every
+  scope, and is visible to a limited person only as a named party.
+- The organization-wide audit history and position snapshots are refused to limited people. There is
+  no scoped audit view yet.
+- The dashboard still tells a limited person how many risks it excludes, and the risk's Exceptions tab
+  shows how many linked exceptions are hidden, so counts (not content) reveal that records exist.
+- A scoped CSV import fails as a whole if a row places a risk outside the importer's scope.
+- Business units, legal entities and regions have no maintenance screens (platform phase G3).
+- The six new roles (control tester, vendor manager, procurement, privacy officer, external auditor,
+  vendor respondent) are view-only or empty until their modules arrive. The demonstration data has no
+  persona for them.
+- Scope assignments are replaced as a set and removed rows are not kept in a table; history is in the audit trail.
 
 ## Methodology change
 

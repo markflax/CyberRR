@@ -59,7 +59,7 @@ async function main() {
     const user = await db.user.create({
       data: { organizationId, email: emailOf(p), name: p.name, title: p.title, roles: { create: p.roles.map((role) => ({ organizationId, role })) } },
     });
-    people.set(p.key, { userId: user.id, organizationId, roles: p.roles, name: user.name, email: user.email, correlationId: `seed-${randomUUID()}` });
+    people.set(p.key, { userId: user.id, organizationId, roles: p.roles, scope: null, name: user.name, email: user.email, correlationId: `seed-${randomUUID()}` });
   }
   const as = (key: string) => must(people.get(key), `unknown person "${key}"`);
   const marcus = as("marcus");

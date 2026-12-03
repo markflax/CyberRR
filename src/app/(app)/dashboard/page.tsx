@@ -45,7 +45,7 @@ export default async function DashboardPage() {
         <div className="mb-3">
           <Alert tone="warning">
             {dashboard.hiddenByAccess} {dashboard.hiddenByAccess === 1 ? "risk is" : "risks are"} excluded from every figure on this page because of
-            confidentiality restrictions on your access. These totals do not represent the whole enterprise.
+            restrictions on your access: confidentiality, or the business units, legal entities and regions you are limited to. These totals do not represent the whole enterprise.
           </Alert>
         </div>
       )}

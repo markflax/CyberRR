@@ -266,13 +266,13 @@ and it does not count risks you cannot see.
 
 ## Users and Permissions
 
-System Administrators add people, change their roles and deactivate accounts here. See the
+System Administrators add people, change their roles and access scope and deactivate accounts here. See the
 [Administrator Guide](ADMIN_GUIDE.md).
 
 ## Not available yet
 
 Importing risks from Excel or JSON, updating existing risks by import, shared saved views, notifications, adding a
 treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
-reports. For exceptions: creating a risk from an exception, file upload, remediation plans,
+reports. For exceptions: creating a risk from an exception, remediation plans,
 reminders and the overview dashboard. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

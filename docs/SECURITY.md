@@ -18,7 +18,14 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 16 roles, 36 permissions, defined in one table (`src/server/authz/permissions.ts`).
+- 22 roles, 36 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+  grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
+- Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
+  A limited user reaches only risks and exceptions inside that scope, plus records they are named on.
+  The same filter applies to lists, counts, the dashboard and exports. Scope is set only by a
+  `user.manage` holder, never on oneself, with a reason and an audit entry (`user.scope_changed`).
+  The organization-wide audit history and position snapshots are refused to a limited user. A limited
+  user cannot create or move a record outside their scope. ADR-022.
 - Methodology and appetite: `methodology.edit` (CISO, Cyber Risk Manager) proposes; `methodology.approve`
   (CISO) decides. A proposer cannot decide their own change, in the service or in the database.
 - Each grant has a scope: any record, or only records where the user is a named party (owner,

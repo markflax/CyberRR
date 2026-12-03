@@ -12,17 +12,21 @@ import {
   type ExceptionStepSubject,
   type RequestContext,
 } from "@/server/authz/authorize";
-import { grantScope } from "@/server/authz/permissions";
+import { EXTERNAL_ROLES, grantScope } from "@/server/authz/permissions";
+import type { UserScope } from "@/server/authz/scope";
 
 const ALL_ROLES = Object.values(RoleKey);
 
-function ctx(roles: RoleKey[], userId = "me", organizationId = "org-a"): RequestContext {
-  return { userId, organizationId, roles, name: "Test", email: "t@example.test", correlationId: "c" };
+function ctx(roles: RoleKey[], userId = "me", organizationId = "org-a", scope: UserScope | null = null): RequestContext {
+  return { userId, organizationId, roles, scope, name: "Test", email: "t@example.test", correlationId: "c" };
 }
 
 function exception(overrides: Partial<ExceptionAccessFields> = {}): ExceptionAccessFields {
   return {
     organizationId: "org-a",
+    businessUnitId: null,
+    legalEntityId: null,
+    regionId: null,
     classification: "CONFIDENTIAL",
     requesterId: "requester",
     exceptionOwnerId: "owner",
@@ -50,8 +54,8 @@ function step(overrides: Partial<ExceptionStepSubject> = {}): ExceptionStepSubje
 }
 
 describe("exception permissions", () => {
-  it("lets every role view exceptions, subject to clearance", () => {
-    for (const role of ALL_ROLES) expect(can(ctx([role]), "exception.view")).toBe(true);
+  it("lets every internal role view exceptions, subject to clearance, and no external role", () => {
+    for (const role of ALL_ROLES) expect(can(ctx([role]), "exception.view"), role).toBe(!EXTERNAL_ROLES.includes(role));
   });
 
   it("grants creation to requesting roles and not to oversight or administration", () => {

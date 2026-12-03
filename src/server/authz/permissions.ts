@@ -1,7 +1,11 @@
 import type { Classification, RoleKey } from "@/generated/prisma/enums";
+import { EXCEPTION_GRANTS } from "./grants/exception";
+import { PLATFORM_GRANTS } from "./grants/platform";
+import { RISK_GRANTS } from "./grants/risk";
 
 /**
- * Authorization policy: a flat, exhaustively unit-tested table.
+ * Authorization policy: one table, composed from per-domain files in `grants/` and exhaustively
+ * unit tested.
  *
  * Each role grants a permission with a scope:
  *   "any"   on any record in the user's organization that their clearance allows them to see
@@ -55,139 +59,6 @@ export const PERMISSIONS = [
 
 export type Permission = (typeof PERMISSIONS)[number];
 export type Scope = "any" | "party";
-type Grants = Partial<Record<Permission, Scope>>;
-
-const VIEW: Grants = { "dashboard.view": "any", "risk.view": "any", "exception.view": "any" };
-
-export const ROLE_GRANTS: Record<RoleKey, Grants> = {
-  SYSTEM_ADMINISTRATOR: {
-    ...VIEW,
-    "risk.export": "any",
-    "exception.export": "any",
-    "audit.view": "any",
-    "config.manage": "any",
-    "integration.manage": "any",
-    "user.manage": "any",
-  },
-  CISO: {
-    ...VIEW,
-    "risk.create": "any",
-    "risk.import": "any",
-    "risk.edit": "any",
-    "risk.assignOwner": "any",
-    "risk.assess": "any",
-    "risk.review": "any",
-    "risk.approve": "any",
-    "risk.escalate": "any",
-    "risk.close": "any",
-    "risk.reopen": "any",
-    "risk.export": "any",
-    "control.manage": "any",
-    "audit.view": "any",
-    "methodology.edit": "any",
-    "methodology.approve": "any",
-    "snapshot.capture": "any",
-    "snapshot.view": "any",
-    "exception.create": "any",
-    "exception.edit": "any",
-    "exception.assess": "any",
-    "exception.securityReview": "any",
-    "exception.accept": "any",
-    "exception.export": "any",
-    "exception.suspend": "any",
-    "exception.revoke": "any",
-    "exception.validateClosure": "any",
-    "exception.review": "any",
-    "exception.evidenceManage": "any",
-    "exception.comment": "any",
-  },
-  CYBER_RISK_MANAGER: {
-    ...VIEW,
-    "risk.create": "any",
-    "risk.import": "any",
-    "risk.edit": "any",
-    "risk.assignOwner": "any",
-    "risk.assess": "any",
-    "risk.review": "any",
-    "risk.escalate": "any",
-    "risk.reopen": "any",
-    "risk.export": "any",
-    "control.manage": "any",
-    "audit.view": "any",
-    "methodology.edit": "any",
-    "snapshot.capture": "any",
-    "snapshot.view": "any",
-    "exception.create": "any",
-    "exception.edit": "any",
-    "exception.assess": "any",
-    "exception.securityReview": "any",
-    "exception.export": "any",
-    "exception.suspend": "any",
-    "exception.validateClosure": "any",
-    "exception.review": "any",
-    "exception.evidenceManage": "any",
-    "exception.comment": "any",
-  },
-  SECURITY_ANALYST: {
-    ...VIEW,
-    "risk.create": "any",
-    "risk.edit": "party",
-    "risk.assess": "party",
-    "risk.export": "any",
-    "exception.create": "any",
-    "exception.edit": "party",
-    "exception.assess": "party",
-    "exception.export": "any",
-    "exception.review": "party",
-    "exception.comment": "party",
-  },
-  BUSINESS_RISK_OWNER: {
-    ...VIEW,
-    "risk.create": "any",
-    "risk.edit": "party",
-    "risk.assess": "party",
-    "risk.accept": "party",
-    "risk.escalate": "party",
-    "risk.export": "any",
-    "exception.create": "any",
-    "exception.edit": "party",
-    "exception.assess": "party",
-    "exception.accept": "party",
-    "exception.export": "any",
-    "exception.review": "party",
-    "exception.comment": "party",
-  },
-  CONTROL_OWNER: { ...VIEW, "control.manage": "any", "exception.create": "any", "exception.edit": "party", "exception.review": "party", "exception.comment": "party" },
-  TREATMENT_OWNER: { ...VIEW, "exception.create": "any", "exception.edit": "party", "exception.comment": "party" },
-  RISK_ASSESSOR: {
-    ...VIEW,
-    "risk.create": "any",
-    "risk.assess": "any",
-    "risk.export": "any",
-    "exception.create": "any",
-    "exception.edit": "party",
-    "exception.assess": "any",
-    "exception.export": "any",
-    "exception.comment": "party",
-  },
-  RISK_APPROVER: {
-    ...VIEW,
-    "risk.review": "any",
-    "risk.approve": "any",
-    "risk.export": "any",
-    "audit.view": "any",
-    "exception.accept": "any",
-    "exception.export": "any",
-    "exception.comment": "any",
-  },
-  INTERNAL_AUDITOR: { ...VIEW, "risk.export": "any", "exception.export": "any", "audit.view": "any" },
-  COMPLIANCE_MANAGER: { ...VIEW, "risk.export": "any", "exception.export": "any", "audit.view": "any" },
-  LEGAL_REVIEWER: { ...VIEW },
-  FINANCE_REVIEWER: { ...VIEW },
-  EXECUTIVE: { ...VIEW, "risk.export": "any", "exception.export": "any" },
-  BOARD_VIEWER: { ...VIEW },
-  READ_ONLY_USER: { ...VIEW },
-};
 
 const CLASSIFICATION_RANK: Record<Classification, number> = {
   PUBLIC: 0,
@@ -214,7 +85,27 @@ export const ROLE_CLEARANCE: Record<RoleKey, Classification> = {
   EXECUTIVE: "CONFIDENTIAL",
   BOARD_VIEWER: "INTERNAL",
   READ_ONLY_USER: "INTERNAL",
+  CONTROL_TESTER: "CONFIDENTIAL",
+  VENDOR_MANAGER: "INTERNAL",
+  PROCUREMENT: "INTERNAL",
+  PRIVACY_OFFICER: "CONFIDENTIAL",
+  EXTERNAL_AUDITOR: "PUBLIC",
+  VENDOR_RESPONDENT: "PUBLIC",
 };
+
+/**
+ * Grants are kept per domain in `grants/` and composed here into the one table. A new module adds
+ * a file of its own. The external auditor and the vendor respondent hold nothing: they are wired to
+ * their own limited surfaces in later phases (G26, G30) and read no internal record.
+ */
+export const EXTERNAL_ROLES: readonly RoleKey[] = ["EXTERNAL_AUDITOR", "VENDOR_RESPONDENT"];
+
+const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, PLATFORM_GRANTS] as const;
+
+export const ROLE_GRANTS: Record<RoleKey, Partial<Record<Permission, Scope>>> = Object.fromEntries(
+  (Object.keys(ROLE_CLEARANCE) as RoleKey[]).map((role) => [role, Object.assign({}, ...DOMAIN_GRANTS.map((domain) => domain[role] ?? {}))]),
+) as Record<RoleKey, Partial<Record<Permission, Scope>>>;
+
 
 export function classificationRank(c: Classification): number {
   return CLASSIFICATION_RANK[c];

@@ -38,7 +38,8 @@ pure rule modules        src/server/db.ts → Prisma → PostgreSQL (role crip_a
 | `src/components` | UI components; `shell/` for the application frame |
 | `src/lib` | navigation definition and formatting helpers |
 | `src/server/auth` | next-auth options, configuration checks, session to context |
-| `src/server/authz` | permission table and record-level authorization |
+| `src/server/authz` | permission table (composed from `grants/`, one file per domain), record-level authorization, and `scope.ts` (business unit, legal entity and region scope; pure) |
+| `src/server/domains/user` | user, role and scope administration; `loadUserScope` builds the scope for each request context |
 | `src/server/audit` | audit writer and reader |
 | `src/server/bootstrap` | creates an organization with default methodology, appetite and categories |
 | `src/server/domains/scoring` | scoring engine (pure), repository, methodology overview |

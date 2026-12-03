@@ -26,7 +26,8 @@ document explains the model; it does not repeat every column.
 Organization ─┬─ LegalEntity
               ├─ Region
               ├─ BusinessUnit
-              ├─ User ── RoleAssignment
+              ├─ User ─┬─ RoleAssignment
+              │        └─ UserScopeAssignment ── BusinessUnit | LegalEntity | Region (exactly one)
               ├─ RiskCategory
               ├─ IdCounter
               ├─ ScoringModel ── ScoringModelVersion ─┬─ ScoringLevel
@@ -82,6 +83,7 @@ Organization ─┬─ LegalEntity
 | `StoredFile`, `FileBlob`, `FileScanResult` | an uploaded file's metadata (SHA-256, size, sniffed type, sanitized name, backend, random key), its bytes (PostgreSQL backend) and scan results. Subject-agnostic and append-only for the runtime role |
 | `Evidence`, `EvidenceVersion`, `EvidenceLink` | a titled evidence document with labels, legal hold and retention date; append-only versions holding exactly one of a file, a note or a link, with SHA-256 and classification; links to a subject (`subjectType` plus one nullable key per subject, `exceptionId` only so far) with a role (the document purpose) and a required flag |
 | `Comment` | append-only discussion with an exclusive-arc subject and an optional reference to the comment it corrects |
+| `UserScopeAssignment` | one row per business unit, legal entity or region a user is limited to (exactly one set, checked); no rows means organization-wide. Replaced as a set by the scope service; a trigger refuses units or users from another organization and a check refuses a person setting their own scope |
 | `ApprovalRequest` | request to approve an assessment and its decision |
 | `ExceptionCategory` | exception taxonomy; `parentId` for subcategories; linked risk category (for appetite), review frequency, optional maximum duration, required fields and document kinds; retired, never deleted |
 | `ExceptionPolicyVersion` | the exception governance policy (`policy` JSON validated by `exception/policy.ts`): durations by rating, approver roles, target days; `status` and one active per organization |
@@ -104,7 +106,7 @@ Organization ─┬─ LegalEntity
 
 ## Enumerations
 
-`RoleKey` (16 roles), `LifecycleStatus` (11 states), `RiskAssessmentState`, `AssessmentStatus`,
+`RoleKey` (22 roles), `LifecycleStatus` (11 states), `RiskAssessmentState`, `AssessmentStatus`,
 `ApprovalStatus`, `ApprovalType`, `TreatmentStrategy`, `TreatmentStatus`, `AcceptanceStatus`,
 `MonitoringStatus`, `AppetiteStatus`, `RiskRating`, `EffectivenessState`, `ControlNature`,
 `ControlAutomation`, `ControlImplementationStatus`, `Confidence`, `ImpactDimension`,

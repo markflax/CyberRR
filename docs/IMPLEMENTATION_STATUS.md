@@ -9,8 +9,9 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | Phase | Status |
 |---|---|
 | G0: CI, baseline documentation, platform ADR (ADR-021) | delivered: GitHub Actions workflow, documentation corrected, plan and specification saved in `docs/` |
-| G1: new roles and business-unit, legal entity and region access | next |
-| G2 to G41 | not started; see section 8 of the plan |
+| G1: new roles and business-unit, legal entity and region access | delivered: six roles, `UserScopeAssignment`, scope on risks, exceptions, exports, counts and the dashboard (ADR-022) |
+| G2: shared record kit | next |
+| G3 to G41 | not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -21,7 +22,7 @@ folded into the platform plan.
 |---|---|
 | Application shell | authenticated layout, navigation with unbuilt modules hidden and expandable groups shown by permission, breadcrumbs |
 | Authentication | next-auth sessions; development sign-in outside production |
-| Authorization | 16 roles, 36 permissions, record scope, classification clearance, organization isolation |
+| Authorization | 22 roles, 36 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks and exceptions |
 | Organization hierarchy | legal entities, regions, business units as risk attributes and filters |
 | Risk register | create, edit (with concurrency check), standardized statement, identifiers, search, filters, sort, paging |
 | Ownership | explicit owner assignment; owner required to leave Draft (service and database) |

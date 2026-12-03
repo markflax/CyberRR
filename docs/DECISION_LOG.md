@@ -695,3 +695,61 @@ approval model is enough). Enabling placeholder navigation before a module works
 or migration. Later phases add tables only through additive migrations that keep existing
 records valid. Each phase's acceptance criteria are tracked in the plan against the spec's 16
 criteria.
+
+## ADR-022: Business unit, legal entity and region scope; six new roles (platform phase G1)
+
+**Status:** accepted (decisions M3 and M4 of the platform plan)
+
+**Context.** Exception plan decision D5 deferred business-unit and regional access. The platform
+plan applies it to risks, exceptions and every later module, and adds six roles.
+
+**Decisions.**
+
+1. **Scope narrows, it never widens.** `UserScopeAssignment` limits a user to business units,
+   legal entities or regions. A user with no rows is organization-wide, so nothing changes for
+   existing users. This default is opt-in per person; it was chosen so that G1 changes no
+   existing user's access and so that the CISO, cyber risk manager and internal auditor stay
+   organization-wide (M4) without a special case. A "scoped unless exempt" mode would be a
+   different decision.
+2. **One rule, applied in both places.** Visibility is `organization and (named party or
+   (clearance and in scope))`, in `canViewRisk` and `riskVisibilityWhere`, and the same for
+   exceptions. Every list, count, export, dashboard metric, detail page, approval queue and
+   linked-record lookup already went through those two functions, so the scope reaches them
+   without a change to each caller. A record outside the scope is reported as not found.
+3. **Matching.** A record is in scope when any one of its business unit, legal entity or region is
+   assigned. Assigned legal entities and regions are expanded, when the request context is built,
+   to the business units under them, so a record that names only its business unit is still
+   reached. A record that names none of the three is outside every scope. The expansion happens
+   once per request; changing an organizational unit mid-request cannot change the answer.
+4. **Named parties keep their records.** Being made an owner, sponsor, risk manager, assessor,
+   creator or (for exceptions) requester or named owner never removes access to the record.
+5. **Writes stay inside the scope.** Creating a risk or exception draft, importing risks, or moving
+   a record to a unit, entity or region outside the caller's scope is refused, so a limited person
+   cannot create a record they then cannot see or hand records outside their area.
+6. **Whole-organization views are refused to limited people.** The organization-wide audit history
+   and position snapshots are the same for everyone and cannot be filtered per record without a
+   separate design, so `requireOrganizationWide` refuses them. A risk's own activity tab stays.
+7. **Administration.** `setUserScope` follows the role administration rules: `user.manage` only,
+   not on oneself (service and a database check), a reason of at least ten characters, an audit
+   entry `user.scope_changed` with previous and new scope, the caller's authority re-read under a
+   lock on the organization. A trigger refuses a user or unit from another organization. The set is
+   replaced whole; removed rows are not kept (the audit trail is the history).
+8. **Roles.** `CONTROL_TESTER`, `VENDOR_MANAGER`, `PROCUREMENT` and `PRIVACY_OFFICER` hold the
+   three view permissions and no more (clearance Confidential, Internal, Internal, Confidential).
+   `EXTERNAL_AUDITOR` and `VENDOR_RESPONDENT` hold nothing and Public clearance; they are wired to
+   their own limited surfaces in G26 and G30. The two enum migrations and the table migration are
+   separate and additive. The interface shows `SYSTEM_ADMINISTRATOR` as "Platform administrator"
+   and `SECURITY_ANALYST` as "Risk analyst"; keys and audit history are unchanged.
+9. **Permission grants in per-domain files** (`authz/grants/`), composed into the one table. The
+   composed result for the sixteen existing roles was compared to the previous table before the
+   change and is identical.
+
+**Alternatives not taken.** Row-level security in PostgreSQL for scope (not adopted; the existing
+isolation is in the application and tests, see SECURITY.md). A scope column per role (a person with
+two roles would then have two scopes to reason about). Scoping the audit history by record type
+and unit now (deferred; refused instead of leaking).
+
+**Consequence.** Every later module's visibility function must apply `scopeWhere` the same way, and
+the plan's G2 record registry carries the scope dimensions. Controls and evidence are not scoped
+yet. `RequestContext` has a required `scope` field, so a context built anywhere else fails to
+compile.

@@ -45,7 +45,7 @@ L (a week or more). Nothing here has been started unless noted.
 | — E2 remainder: create a new Draft risk from an exception, prefilled and linked; a separate renewal draft so a rejected renewal leaves the working copy untouched | M |
 | — E3 evidence: done in Phase 3 (versions, upload with type and size checks, hashing, optional malware scanning, append-only comments). Remaining: object storage backend, retention enforcement, comment-correction control | S |
 | — E4 compensating control testing history and remediation plans with tasks: platform phases G11 (findings and remediation actions) and G12 (control testing) | L |
-| — E5 business-unit and regional scoping of exception access (D5): platform phase G1, widened to risks and every new module | M |
+| — E5 business-unit and regional scoping of exception access (D5): done in platform phase G1 for risks and exceptions (ADR-022); every new module applies it as it is built | M |
 | — E6 exception overview dashboard, charts, saved views for the exception register, snapshots and as-of validity, reports, printable exception report, My Workspace widget: platform phases G2, G6, G8, G27 and G32 | L |
 | — E7 notifications, expiry and review reminders, idempotent sweep, delegation and escalation: platform phase G6 | L |
 | — E8 policy and category administration (propose and approve, as ADR-015): a small exception PR after G5; the policy library and framework catalogs are G5 and G10 | M |

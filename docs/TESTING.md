@@ -179,6 +179,19 @@ renewal, and is revoked when the cyber risk manager rejects its retrospective re
    audit history; cannot change their own roles; a risk manager cannot reach user administration.
 5. Unauthenticated requests are redirected or refused; the health check answers.
 
+## Scope and roles (platform phase G1)
+
+- `tests/unit/scope.test.ts`: building a scope from assignments, matching a record, the database filter
+  equivalent, write refusal, the visibility rules for risks and exceptions with a scope (including
+  named parties, clearance and other organizations), and the whole-organization guard.
+- `tests/unit/authz.test.ts`: the 22-role table, the empty external roles and the view-only new roles.
+- `tests/integration/scope.test.ts`: scope administration (allowed, audited, refused for other roles,
+  oneself, missing reason, unchanged and foreign units), database constraints, and risks and
+  exceptions under a scope (list, detail, export, dashboard, party access, writes, legal entity
+  expansion, clearance, organization isolation, audit and snapshot refusal, external roles).
+- `tests/e2e/scope.spec.ts`: an administrator limits a new user to a region; that user sees fewer
+  risks, an export that matches, and a 404 for a risk outside the region.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:

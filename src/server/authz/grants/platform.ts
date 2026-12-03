@@ -1,0 +1,80 @@
+import type { RoleKey } from "@/generated/prisma/enums";
+import type { Permission } from "../permissions";
+import type { Grants } from "./types";
+
+type PlatformPermission = Exclude<Permission, `risk.${string}` | `exception.${string}`>;
+
+/** The dashboard, controls, audit history, methodology, snapshots and administration. */
+export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>>> = {
+  SYSTEM_ADMINISTRATOR: {
+    "dashboard.view": "any",
+    "audit.view": "any",
+    "config.manage": "any",
+    "integration.manage": "any",
+    "user.manage": "any",
+  },
+  CISO: {
+    "dashboard.view": "any",
+    "control.manage": "any",
+    "audit.view": "any",
+    "methodology.edit": "any",
+    "methodology.approve": "any",
+    "snapshot.capture": "any",
+    "snapshot.view": "any",
+  },
+  CYBER_RISK_MANAGER: {
+    "dashboard.view": "any",
+    "control.manage": "any",
+    "audit.view": "any",
+    "methodology.edit": "any",
+    "snapshot.capture": "any",
+    "snapshot.view": "any",
+  },
+  SECURITY_ANALYST: {
+    "dashboard.view": "any",
+  },
+  BUSINESS_RISK_OWNER: {
+    "dashboard.view": "any",
+  },
+  CONTROL_OWNER: {
+    "dashboard.view": "any",
+    "control.manage": "any",
+  },
+  TREATMENT_OWNER: {
+    "dashboard.view": "any",
+  },
+  RISK_ASSESSOR: {
+    "dashboard.view": "any",
+  },
+  RISK_APPROVER: {
+    "dashboard.view": "any",
+    "audit.view": "any",
+  },
+  INTERNAL_AUDITOR: {
+    "dashboard.view": "any",
+    "audit.view": "any",
+  },
+  COMPLIANCE_MANAGER: {
+    "dashboard.view": "any",
+    "audit.view": "any",
+  },
+  LEGAL_REVIEWER: {
+    "dashboard.view": "any",
+  },
+  FINANCE_REVIEWER: {
+    "dashboard.view": "any",
+  },
+  EXECUTIVE: {
+    "dashboard.view": "any",
+  },
+  BOARD_VIEWER: {
+    "dashboard.view": "any",
+  },
+  READ_ONLY_USER: {
+    "dashboard.view": "any",
+  },
+  CONTROL_TESTER: { "dashboard.view": "any" },
+  VENDOR_MANAGER: { "dashboard.view": "any" },
+  PROCUREMENT: { "dashboard.view": "any" },
+  PRIVACY_OFFICER: { "dashboard.view": "any" },
+};

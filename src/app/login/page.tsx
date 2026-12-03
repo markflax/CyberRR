@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { LoginPanel } from "@/components/LoginPanel";
-import { label } from "@/lib/format";
+import { roleLabel } from "@/lib/roles";
 import { devLoginEnabled, entraConfig } from "@/server/auth/config";
 import { getOptionalContext } from "@/server/auth/session";
 import { getDb } from "@/server/db";
@@ -28,7 +28,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           orderBy: { name: "asc" },
           select: { email: true, name: true, title: true, roles: { select: { role: true } } },
         })
-      ).map((u) => ({ email: u.email, name: u.name, title: u.title, roles: u.roles.map((r) => label(r.role)).join(", ") }))
+      ).map((u) => ({ email: u.email, name: u.name, title: u.title, roles: u.roles.map((r) => roleLabel(r.role)).join(", ") }))
     : [];
 
   return (

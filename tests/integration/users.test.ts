@@ -49,7 +49,7 @@ describe("organization bootstrap with a first administrator", () => {
     expect(events[0]).toMatchObject({ action: "organization.bootstrapped", actorId: result.administrator!.id, sourceSystem: "bootstrap-command" });
 
     // The new administrator can then add the people who will hold risk authority.
-    const ctx: RequestContext = { userId: result.administrator!.id, organizationId: result.organization.id, roles: ["SYSTEM_ADMINISTRATOR"], name: "First Admin", email: address.toLowerCase(), correlationId: randomUUID() };
+    const ctx: RequestContext = { userId: result.administrator!.id, organizationId: result.organization.id, roles: ["SYSTEM_ADMINISTRATOR"], scope: null, name: "First Admin", email: address.toLowerCase(), correlationId: randomUUID() };
     const user = await createUser(ctx, { name: "First Ciso", email: email("ciso"), roles: ["CISO"] });
     expect(user.organizationId).toBe(result.organization.id);
   });

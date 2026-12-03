@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { UserCreateForm } from "@/components/UserForms";
 import { Alert, Badge, PageHeader, Panel } from "@/components/ui";
-import { fmtDate, label } from "@/lib/format";
+import { fmtDate } from "@/lib/format";
+import { roleLabel } from "@/lib/roles";
 import { getContext } from "@/server/auth/session";
 import { can } from "@/server/authz/authorize";
 import { listUsers } from "@/server/domains/user/service";
@@ -42,7 +43,7 @@ export default async function UsersPage() {
                   <td className="td">{u.email}</td>
                   <td className="td">
                     <div className="flex flex-wrap gap-1">
-                      {u.roles.map((r) => <Badge key={r.role} className="border-line bg-surface-2 text-fg">{label(r.role)}</Badge>)}
+                      {u.roles.map((r) => <Badge key={r.role} className="border-line bg-surface-2 text-fg">{roleLabel(r.role)}</Badge>)}
                     </div>
                   </td>
                   <td className="td whitespace-nowrap">{u.isActive ? "Active" : <span className="font-medium text-moderate">Inactive</span>}</td>

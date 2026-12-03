@@ -34,7 +34,8 @@ It creates no password; the administrator signs in through Entra ID with that em
 - Add a user with a name, email address and at least one role.
 - Change roles, or deactivate and reactivate an account. Each needs a written reason, and is
   recorded in audit history with the previous and new values.
-- You cannot change your own roles or status. A second administrator has to, so nobody can give
+- Set a person's **access scope**: the business units, legal entities and regions their roles reach. Nothing selected means organization-wide. The change needs a reason and takes effect on their next request. See "Access scope" below.
+- You cannot change your own roles, scope or status. A second administrator has to, so nobody can give
   themselves approval authority. A sole administrator should add a second one early.
 - Users are never deleted, so that history stays attributable.
 - The list shows how many open risks each person owns. Reassign those before deactivating
@@ -58,6 +59,30 @@ Roles and what they grant are defined in `src/server/authz/permissions.ts` and s
 | Internal Auditor, Compliance Manager | view, export, audit |
 | Executive | view, export |
 | Treatment Owner, Legal Reviewer, Finance Reviewer, Board Viewer, Read-only User | view |
+| Control Tester, Privacy Officer | view, up to Confidential. Their own functions arrive in later phases |
+| Vendor Manager, Procurement | view, up to Internal. Their own functions arrive in later phases |
+| External Auditor, Vendor Respondent | nothing. They read no internal record; their limited surfaces arrive in later phases |
+
+In the interface System Administrator is shown as "Platform administrator" and Security Analyst as "Risk analyst". The role keys, and so audit history, are unchanged.
+
+### Access scope
+
+By default a person is organization-wide: their roles reach every risk and exception their clearance allows. An
+administrator can instead limit a person to chosen business units, legal entities and regions on the user's page.
+
+- A legal entity or region also covers the business units under it. A record is inside the scope when its own
+  business unit, legal entity or region matches. A record that names none of the three is outside every scope.
+- Scope narrows; it never widens. Roles and clearance still apply inside the scope.
+- A person always keeps access to records they are named on (owner, sponsor, risk manager, assessor, creator;
+  for exceptions the requester, named owners and assessor), even outside the scope.
+- Lists, counts, the dashboard and CSV exports all follow the scope. The dashboard says how many risks are excluded.
+- A limited person cannot create a risk or exception outside their scope, or move one outside it.
+- The organization-wide audit history and position snapshots are not available to a limited person, because they
+  cannot be filtered per record. A risk's own activity tab is.
+- Limit people who work in one area. The CISO, Cyber Risk Manager and Internal Auditor are normally left organization-wide.
+- Every change is audited as `user.scope_changed` with the previous and new scope and your reason. Nobody can set
+  their own scope.
+- Business units, legal entities and regions are created by the seed or the bootstrap data today; screens to maintain them arrive with phase G3.
 
 Exceptions (see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md)): every role can view
 exceptions within its clearance. CISO and Cyber Risk Manager create, edit, assess and give

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { canViewRisk, requirePermission, RISK_ACCESS_SELECT, type RequestContext } from "@/server/authz/authorize";
+import { canViewRisk, requireOrganizationWide, requirePermission, RISK_ACCESS_SELECT, type RequestContext } from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
 import { notFound } from "@/server/errors";
 import { parse } from "@/server/validation";
@@ -17,6 +17,7 @@ export const auditQuerySchema = z.object({
 /** Organization-wide audit history. Requires audit.view. */
 export async function listAuditEvents(ctx: RequestContext, raw: unknown) {
   requirePermission(ctx, "audit.view");
+  requireOrganizationWide(ctx);
   const query = parse(auditQuerySchema, raw);
   const where = {
     organizationId: ctx.organizationId,

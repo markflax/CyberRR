@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { RoleKey } from "@/generated/prisma/enums";
 import type { RequestContext } from "@/server/authz/authorize";
+import type { UserScope } from "@/server/authz/scope";
 import { bootstrapOrganization } from "@/server/bootstrap/organization";
 import { getDb } from "@/server/db";
 
@@ -10,7 +11,7 @@ export async function createTestOrg(name = "Test Org") {
   const boot = await bootstrapOrganization(db, { name, slug });
   const organizationId = boot.organization.id;
 
-  async function user(label: string, roles: RoleKey[]): Promise<RequestContext> {
+  async function user(label: string, roles: RoleKey[], scope: UserScope | null = null): Promise<RequestContext> {
     const u = await db.user.create({
       data: {
         organizationId,
@@ -19,7 +20,7 @@ export async function createTestOrg(name = "Test Org") {
         roles: { create: roles.map((role) => ({ organizationId, role })) },
       },
     });
-    return { userId: u.id, organizationId, roles, name: u.name, email: u.email, correlationId: randomUUID() };
+    return { userId: u.id, organizationId, roles, scope, name: u.name, email: u.email, correlationId: randomUUID() };
   }
 
   const category = (name: string) => boot.categories.find((c) => c.name === name)!;

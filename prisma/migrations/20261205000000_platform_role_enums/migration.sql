@@ -1,0 +1,7 @@
+-- AlterEnum: roles for the platform expansion (G1). Enum values only; no data is touched.
+ALTER TYPE "RoleKey" ADD VALUE 'CONTROL_TESTER';
+ALTER TYPE "RoleKey" ADD VALUE 'VENDOR_MANAGER';
+ALTER TYPE "RoleKey" ADD VALUE 'PROCUREMENT';
+ALTER TYPE "RoleKey" ADD VALUE 'PRIVACY_OFFICER';
+ALTER TYPE "RoleKey" ADD VALUE 'EXTERNAL_AUDITOR';
+ALTER TYPE "RoleKey" ADD VALUE 'VENDOR_RESPONDENT';

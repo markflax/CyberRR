@@ -6,12 +6,13 @@ import { cache } from "react";
 import type { RequestContext } from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
 import { assertDatabaseProtections } from "@/server/db-protections";
+import { loadUserScope } from "@/server/domains/user/service";
 import { buildAuthOptions } from "./options";
 
 /**
  * Resolves the caller for the current request, or null when there is no valid session.
  *
- * The session token only identifies the user. Organization, active status and roles are read
+ * The session token only identifies the user. Organization, active status, roles and scope are read
  * from the database on every request, so deactivating a user or removing a role takes effect
  * immediately rather than when the token expires.
  */
@@ -30,6 +31,7 @@ export const getOptionalContext = cache(async (): Promise<RequestContext | null>
     userId: user.id,
     organizationId: user.organizationId,
     roles: user.roles.map((r) => r.role),
+    scope: await loadUserScope(getDb(), user.organizationId, user.id),
     name: user.name,
     email: user.email,
     correlationId,

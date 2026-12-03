@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROLE_GRANTS } from "@/server/authz/permissions";
+import { EXTERNAL_ROLES, ROLE_GRANTS } from "@/server/authz/permissions";
 import { DUE_SOON_DAYS, assessmentGroup, daysUntil, dueState, partyRolesOn } from "@/server/domains/workspace/rules";
 
 const TODAY = new Date("2026-12-02T00:00:00Z");
@@ -50,7 +50,7 @@ describe("assessment grouping", () => {
 describe("who may use saved views and the workspace", () => {
   it("is every role that can view the register, because both read only what the register would show", () => {
     for (const [role, grants] of Object.entries(ROLE_GRANTS)) {
-      expect(grants["risk.view"], role).toBe("any");
+      expect(grants["risk.view"], role).toBe(EXTERNAL_ROLES.some((r) => r === role) ? undefined : "any");
     }
   });
 

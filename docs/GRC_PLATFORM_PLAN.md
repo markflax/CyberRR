@@ -532,6 +532,7 @@ These come from the repository rules:
   - integration: an out-of-scope risk or exception returns not found; export and count match the list; party access survives scoping; scope changes are audited
   - e2e: a regional user sees only their region
 - Done when: business-unit, legal entity and region boundaries hold everywhere risks and exceptions are read. Criteria: 11.
+- **Delivered** (see ADR-022 in `DECISION_LOG.md`). Differences from this text: scope is applied inside `riskVisibilityWhere`, `exceptionVisibilityWhere`, `canViewRisk` and `canViewException`, so it reaches every caller; the organization-wide audit history and snapshots are refused to limited users rather than filtered; a limited user cannot create or move a record outside their scope; the grant files are `grants/{risk,exception,platform}.ts`.
 
 **G2. Shared record kit**
 - Scope:

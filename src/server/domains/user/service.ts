@@ -3,7 +3,8 @@ import { RoleKey } from "@/generated/prisma/enums";
 import { recordAudit } from "@/server/audit/audit";
 import { requirePermission, type RequestContext } from "@/server/authz/authorize";
 import { grantScope } from "@/server/authz/permissions";
-import { getDb, type Tx } from "@/server/db";
+import { expandScope, type UserScope } from "@/server/authz/scope";
+import { getDb, type Db, type Tx } from "@/server/db";
 import { forbidden, notFound, validation } from "@/server/errors";
 import { optionalText, parse, text } from "@/server/validation";
 
@@ -20,6 +21,9 @@ import { optionalText, parse, text } from "@/server/validation";
  * - The caller's authority is re-read inside the transaction, after taking a lock on the
  *   organization, so two administrators cannot act on stale authority at the same time.
  * - Users are deactivated, never deleted: their history must stay attributable.
+ * - Scope (business units, legal entities, regions) narrows what a user's roles reach. It is
+ *   administered like roles: by `user.manage` only, never on oneself, with a rationale and an
+ *   audit entry holding the previous and new scope. No assignment means organization-wide.
  */
 
 const ROLE_VALUES = Object.values(RoleKey) as [RoleKey, ...RoleKey[]];
@@ -47,6 +51,15 @@ export const userCreateSchema = z.object({
 });
 
 export const userRolesSchema = z.object({ roles: rolesSchema, rationale });
+
+const idList = z.array(z.string().min(1).max(64)).max(200).default([]).transform((ids) => [...new Set(ids)].sort());
+
+export const userScopeSchema = z.object({
+  businessUnitIds: idList,
+  legalEntityIds: idList,
+  regionIds: idList,
+  rationale,
+});
 
 export const userActiveSchema = z.object({ isActive: z.boolean(), rationale });
 
@@ -191,5 +204,125 @@ export async function setUserActive(ctx: RequestContext, userId: string, raw: un
       rationale: input.rationale,
     });
     return { id: user.id, isActive: input.isActive, openRisksOwned: user._count.ownedRisks };
+  });
+}
+
+// ───────────────────────────── Scope ─────────────────────────────
+
+/**
+ * The scope a user is limited to, or null when organization-wide. Called when a request context
+ * is built, so a scope change takes effect on the user's next request.
+ */
+export async function loadUserScope(db: Db | Tx, organizationId: string, userId: string): Promise<UserScope | null> {
+  const rows = await db.userScopeAssignment.findMany({
+    where: { organizationId, userId },
+    select: { businessUnitId: true, legalEntityId: true, regionId: true },
+  });
+  if (rows.length === 0) return null;
+  const businessUnitIds = rows.flatMap((r) => (r.businessUnitId ? [r.businessUnitId] : []));
+  const legalEntityIds = rows.flatMap((r) => (r.legalEntityId ? [r.legalEntityId] : []));
+  const regionIds = rows.flatMap((r) => (r.regionId ? [r.regionId] : []));
+  const units =
+    legalEntityIds.length + regionIds.length > 0
+      ? await db.businessUnit.findMany({ where: { organizationId }, select: { id: true, legalEntityId: true, regionId: true } })
+      : [];
+  return expandScope({ businessUnitIds, legalEntityIds, regionIds }, units);
+}
+
+const named = { select: { id: true, name: true }, orderBy: { name: "asc" as const } };
+
+/** What an administrator needs to set a user's scope: the current assignment and the units to choose from. */
+export async function getUserScopeSettings(ctx: RequestContext, userId: string) {
+  requirePermission(ctx, "user.manage");
+  const db = getDb();
+  const org = { organizationId: ctx.organizationId };
+  const user = await db.user.findFirst({ where: { id: userId, ...org }, select: { id: true } });
+  if (!user) throw notFound("User");
+  const [assignments, businessUnits, legalEntities, regions] = await Promise.all([
+    db.userScopeAssignment.findMany({ where: { ...org, userId }, select: { businessUnitId: true, legalEntityId: true, regionId: true } }),
+    db.businessUnit.findMany({ where: org, ...named }),
+    db.legalEntity.findMany({ where: org, ...named }),
+    db.region.findMany({ where: org, ...named }),
+  ]);
+  return {
+    assigned: {
+      businessUnitIds: assignments.flatMap((a) => (a.businessUnitId ? [a.businessUnitId] : [])),
+      legalEntityIds: assignments.flatMap((a) => (a.legalEntityId ? [a.legalEntityId] : [])),
+      regionIds: assignments.flatMap((a) => (a.regionId ? [a.regionId] : [])),
+    },
+    options: { businessUnits, legalEntities, regions },
+  };
+}
+
+type NamedUnit = { id: string; name: string };
+
+/**
+ * Replaces a user's scope with the given business units, legal entities and regions. An empty
+ * selection makes the user organization-wide again. Identifiers from another organization are
+ * refused as unknown, in the service and by a database trigger.
+ */
+export async function setUserScope(ctx: RequestContext, userId: string, raw: unknown) {
+  requirePermission(ctx, "user.manage");
+  const input = parse(userScopeSchema, raw);
+  if (userId === ctx.userId) throw forbidden("You cannot change your own scope. Another administrator must do it.");
+  const db = getDb();
+  return db.$transaction(async (tx) => {
+    await lockAndReauthorize(tx, ctx);
+    const user = await tx.user.findFirst({ where: { id: userId, organizationId: ctx.organizationId }, select: { id: true, email: true } });
+    if (!user) throw notFound("User");
+
+    const org = { organizationId: ctx.organizationId };
+    const [businessUnits, legalEntities, regions] = await Promise.all([
+      tx.businessUnit.findMany({ where: { ...org, id: { in: input.businessUnitIds } }, select: { id: true, name: true } }),
+      tx.legalEntity.findMany({ where: { ...org, id: { in: input.legalEntityIds } }, select: { id: true, name: true } }),
+      tx.region.findMany({ where: { ...org, id: { in: input.regionIds } }, select: { id: true, name: true } }),
+    ]);
+    const unknown = (path: string, wanted: string[], found: NamedUnit[]) =>
+      wanted.some((id) => !found.some((f) => f.id === id)) ? [{ path, message: "One of these is not in your organization." }] : [];
+    const issues = [
+      ...unknown("businessUnitIds", input.businessUnitIds, businessUnits),
+      ...unknown("legalEntityIds", input.legalEntityIds, legalEntities),
+      ...unknown("regionIds", input.regionIds, regions),
+    ];
+    if (issues.length > 0) throw validation("Some fields need attention.", issues);
+
+    const existing = await tx.userScopeAssignment.findMany({
+      where: { ...org, userId },
+      select: {
+        id: true,
+        businessUnit: { select: { id: true, name: true } },
+        legalEntity: { select: { id: true, name: true } },
+        region: { select: { id: true, name: true } },
+      },
+    });
+    const before = {
+      businessUnits: existing.flatMap((e) => (e.businessUnit ? [e.businessUnit] : [])),
+      legalEntities: existing.flatMap((e) => (e.legalEntity ? [e.legalEntity] : [])),
+      regions: existing.flatMap((e) => (e.region ? [e.region] : [])),
+    };
+    const sameIds = (a: NamedUnit[], b: NamedUnit[]) => a.length === b.length && a.every((x) => b.some((y) => y.id === x.id));
+    if (sameIds(before.businessUnits, businessUnits) && sameIds(before.legalEntities, legalEntities) && sameIds(before.regions, regions)) {
+      throw validation("Some fields need attention.", [{ path: "businessUnitIds", message: "This is the scope the user already has." }]);
+    }
+
+    await tx.userScopeAssignment.deleteMany({ where: { ...org, userId } });
+    await tx.userScopeAssignment.createMany({
+      data: [
+        ...businessUnits.map((u) => ({ ...org, userId, createdById: ctx.userId, businessUnitId: u.id })),
+        ...legalEntities.map((u) => ({ ...org, userId, createdById: ctx.userId, legalEntityId: u.id })),
+        ...regions.map((u) => ({ ...org, userId, createdById: ctx.userId, regionId: u.id })),
+      ],
+    });
+    const after = { businessUnits, legalEntities, regions };
+    await recordAudit(tx, ctx, {
+      action: "user.scope_changed",
+      recordType: "User",
+      recordId: user.id,
+      recordLabel: user.email,
+      previousValues: before,
+      newValues: { ...after, organizationWide: businessUnits.length + legalEntities.length + regions.length === 0 },
+      rationale: input.rationale,
+    });
+    return { id: user.id, ...after };
   });
 }
