@@ -5,7 +5,7 @@ import { can, requirePermission, type RequestContext } from "@/server/authz/auth
 import { getDb, type Db, type Tx } from "@/server/db";
 import { conflict, notFound, validation, workflow } from "@/server/errors";
 import { parse, todayUtc, toDate } from "@/server/validation";
-import { builtInCatalogs, loadBuiltInCatalog } from "./builtin";
+import { builtInCatalogs, identifierCatalogs, loadBuiltInCatalog } from "./builtin";
 import { licensedContentMatch, needsAttestation, normalizeImport, type CatalogFramework, type CatalogRequirement, type CatalogVersion } from "./catalog";
 import { computeSuccession, deadlineState, successionSummary, unknownReplacements, versionDecisionBlocker, type DeadlineState } from "./rules";
 import {
@@ -103,7 +103,7 @@ export async function listFrameworks(ctx: RequestContext) {
   }
   const added = new Set(frameworks.flatMap((f) => f.versions.filter((v) => v.status !== "REJECTED").map((v) => `${f.key}@${v.label}`)));
   const builtIns = can(ctx, "framework.import")
-    ? builtInCatalogs()
+    ? [...builtInCatalogs(), ...identifierCatalogs()]
         .filter((b) => !added.has(`${b.catalog.framework.key}@${b.catalog.version.label}`))
         .map((b) => ({
           file: b.file,
@@ -112,6 +112,7 @@ export async function listFrameworks(ctx: RequestContext) {
           publisher: b.catalog.framework.publisher,
           label: b.catalog.version.label,
           licenceType: b.catalog.version.licenceType,
+          contentScope: b.catalog.version.contentScope,
           requirementCount: b.catalog.requirements.length,
           sourceUrl: b.catalog.version.sourceUrl,
         }))
@@ -540,7 +541,11 @@ export async function importFrameworkVersion(ctx: RequestContext, raw: unknown, 
   );
 }
 
-/** Adds a shipped public catalog (NIST CSF 2.0, SP 800-53 Rev. 5, GDPR, the HIPAA Security Rule, the SEC rules) as a version awaiting activation. */
+/**
+ * Adds a shipped catalog as a version awaiting activation: a public one (NIST CSF 2.0, SP 800-53
+ * Rev. 5, GDPR, the HIPAA Security Rule, the SEC rules) or the ISO/IEC 27001:2022 Annex A
+ * identifiers, which hold no titles or text and need no attestation.
+ */
 export async function addBuiltInFramework(ctx: RequestContext, raw: unknown, now: Date = new Date()) {
   requirePermission(ctx, "framework.import");
   const { file } = parse(builtInSchema, raw);

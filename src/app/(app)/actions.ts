@@ -115,6 +115,21 @@ import {
 import { createDelegation, revokeDelegation } from "@/server/domains/delegation/service";
 import { createMapping, decideMappingStep, retireMapping, reviseMapping, submitMapping, updateMapping } from "@/server/domains/framework/mapping";
 import {
+  addSoaControl,
+  attestSoaLicence,
+  createSoa,
+  decideSoaStep,
+  linkSoaEvidence,
+  linkSoaRisk,
+  removeSoaControl,
+  submitSoa,
+  unlinkSoaEvidence,
+  unlinkSoaRisk,
+  updateSoa,
+  updateSoaEntry,
+  withdrawSoa,
+} from "@/server/domains/soa/service";
+import {
   addBuiltInFramework,
   addObligationDeadline,
   checkFrameworkImport,
@@ -1081,5 +1096,61 @@ export async function deficiencyAction(findingId: string, action: keyof typeof D
   if (!Object.hasOwn(DEFICIENCY_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
   const result = await run((ctx) => DEFICIENCY_ACTIONS[action](ctx, findingId, input));
   if (result.ok) revalidateControlTesting();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+// ───────────────────────────── Statement of Applicability (G13) ─────────────────────────────
+
+function revalidateSoa() {
+  revalidatePath("/soa", "layout");
+  revalidatePath("/approvals");
+  revalidatePath("/my-work");
+}
+
+export async function createSoaAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => createSoa(ctx, input));
+  if (result.ok) revalidateSoa();
+  return result.ok ? { ok: true as const, data: { id: result.data.id } } : result;
+}
+
+const SOA_ACTIONS = {
+  update: updateSoa,
+  attest: attestSoaLicence,
+  addControl: addSoaControl,
+  submit: submitSoa,
+  withdraw: withdrawSoa,
+} as const;
+
+/** Edit, attest, add a control to, submit or withdraw a statement. The service authorizes, validates, checks the row version and audits. */
+export async function soaAction(soaId: string, action: keyof typeof SOA_ACTIONS, input: Record<string, unknown>) {
+  if (!Object.hasOwn(SOA_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run(async (ctx) => (await SOA_ACTIONS[action](ctx, soaId, input)).id);
+  if (result.ok) revalidateSoa();
+  return result;
+}
+
+const SOA_ENTRY_ACTIONS = {
+  update: (ctx: RequestContext, id: string, input: Record<string, unknown>) => updateSoaEntry(ctx, id, input),
+  remove: (ctx: RequestContext, id: string, input: Record<string, unknown>) => removeSoaControl(ctx, id, input),
+  linkRisk: (ctx: RequestContext, id: string, input: Record<string, unknown>) => linkSoaRisk(ctx, id, input),
+  linkEvidence: (ctx: RequestContext, id: string, input: Record<string, unknown>) => linkSoaEvidence(ctx, id, input),
+  unlinkRisk: (ctx: RequestContext, _id: string, input: Record<string, unknown>) => unlinkSoaRisk(ctx, String(input.linkId ?? "")),
+  unlinkEvidence: (ctx: RequestContext, _id: string, input: Record<string, unknown>) => unlinkSoaEvidence(ctx, String(input.linkId ?? "")),
+} as const;
+
+/** Change one entry of a statement: its decision, links, or removal of an organization control. */
+export async function soaEntryAction(entryId: string, action: keyof typeof SOA_ENTRY_ACTIONS, input: Record<string, unknown>) {
+  if (!Object.hasOwn(SOA_ENTRY_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
+  const result = await run(async (ctx) => {
+    await SOA_ENTRY_ACTIONS[action](ctx, entryId, input);
+  });
+  if (result.ok) revalidateSoa();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+/** One decision on one statement approval step, bound to the record version and hash the approver was shown. */
+export async function decideSoaStepAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => decideSoaStep(ctx, input));
+  if (result.ok) revalidateSoa();
   return result.ok ? { ok: true as const, data: undefined } : result;
 }

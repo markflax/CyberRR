@@ -7,6 +7,7 @@ import { listMyNotifications } from "@/server/domains/notification/service";
 import { listMyControlTests } from "@/server/domains/controltest/service";
 import { listMyFindings } from "@/server/domains/finding/service";
 import { listMyMappingApprovals } from "@/server/domains/framework/mapping";
+import { listMySoaApprovals } from "@/server/domains/soa/service";
 import { listMyAcknowledgements, listMyPolicyApprovals, listMyPolicyReviews } from "@/server/domains/policy/service";
 import { listMyRemediation } from "@/server/domains/remediation/service";
 import { listMyRisks } from "@/server/domains/risk/service";
@@ -117,18 +118,19 @@ export type Workspace = Awaited<ReturnType<typeof getWorkspace>>;
 /**
  * My Work (G6): the risk workspace above, for people with risk access, plus everything else waiting
  * for the person: approvals from every approval source (risk assessments, exception steps, policy
- * steps and control mapping steps), their exceptions' deadlines, evidence they are responsible for that is expiring, policy
+ * steps, control mapping steps and Statement of Applicability steps), their exceptions' deadlines, evidence they are responsible for that is expiring, policy
  * reviews and acknowledgements, findings they own, remediation actions they own or may validate
  * (G11), control tests they are drafting or may review (G12), their approval delegations and their unread notifications. Each
  * list is read from the service that owns it, under the same access rules as that module's pages.
  * Like the workspace it changes nothing.
  */
 export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
-  const [risk, exceptionApprovals, policyApprovals, mappingApprovals, exceptions, evidence, policyReviews, acknowledgements, findings, remediation, controlTests, delegations, notifications] = await Promise.all([
+  const [risk, exceptionApprovals, policyApprovals, mappingApprovals, soaApprovals, exceptions, evidence, policyReviews, acknowledgements, findings, remediation, controlTests, delegations, notifications] = await Promise.all([
     can(ctx, "risk.view") ? getWorkspace(ctx, now) : Promise.resolve(null),
     listMyExceptionApprovalSteps(ctx),
     listMyPolicyApprovals(ctx, now),
     listMyMappingApprovals(ctx, now),
+    listMySoaApprovals(ctx, now),
     listMyExceptionDeadlines(ctx, now, WORKSPACE_LIST_LIMIT),
     listMyEvidenceDeadlines(ctx, now, WORKSPACE_LIST_LIMIT),
     listMyPolicyReviews(ctx, now, WORKSPACE_LIST_LIMIT),
@@ -156,6 +158,7 @@ export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
       })),
       policies: policyApprovals,
       mappings: mappingApprovals,
+      soas: soaApprovals,
     },
     exceptions: can(ctx, "exception.view") ? exceptions : null,
     evidence: can(ctx, "evidence.view") ? evidence : null,

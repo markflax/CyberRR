@@ -50,9 +50,9 @@ export default async function FrameworkLibraryPage() {
         </Panel>
 
         {can.import && (
-          <Panel title="Public catalogs shipped with the platform" actions="Public-domain or openly licensed text only">
+          <Panel title="Catalogs shipped with the platform" actions="Public text, or identifiers only">
             <p className="px-3 pt-2 text-muted">
-              Built from the publisher&apos;s machine-readable or official text, with the source and version recorded. ISO, SIG, CAIQ and other licensed catalogs are not shipped: import them under your own licence, with an attestation, or as identifiers only.
+              Public catalogs are built from the publisher&apos;s machine-readable or official text, with the source and version recorded. The text of ISO, SIG, CAIQ and other licensed catalogs is not shipped: import it under your own licence, with an attestation. For ISO/IEC 27001:2022 the Annex A identifiers are shipped, without titles or text, so that a Statement of Applicability can be prepared.
             </p>
             {builtIns.length === 0 ? (
               <EmptyState title="Every shipped catalog is in the library" />
@@ -66,7 +66,7 @@ export default async function FrameworkLibraryPage() {
                     <tr key={b.file}>
                       <td className="td">{b.name}<p className="text-xs text-muted">{label(b.kind)}{b.publisher ? ` · ${b.publisher}` : ""}</p></td>
                       <td className="td">{b.label}</td>
-                      <td className="td">{LICENCE_LABEL[b.licenceType]}</td>
+                      <td className="td">{LICENCE_LABEL[b.licenceType]}{b.contentScope === "IDENTIFIERS_ONLY" && <p className="text-xs text-muted">No titles or text</p>}</td>
                       <td className="td tabular-nums">{b.requirementCount}</td>
                       <td className="td max-w-72 break-all text-xs">{b.sourceUrl ?? <span className="text-muted">Not recorded</span>}</td>
                       <td className="td"><BuiltInCatalogButton file={b.file} name={b.name} /></td>

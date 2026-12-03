@@ -12,7 +12,7 @@ import {
   PERIOD_UNITS,
 } from "@/lib/frameworks";
 import { isoDate, optionalId, patchDate, text } from "@/server/validation";
-import { BUILT_IN_CATALOG_FILES } from "./builtin";
+import { SHIPPED_CATALOG_FILES } from "./builtin";
 import { MAX_IMPORT_BYTES } from "./catalog";
 
 const blank = (v: unknown) => (v === "" || v == null ? undefined : v);
@@ -57,7 +57,7 @@ export const importSchema = importCheckSchema.extend({
   attestation: nullableText(2000),
 });
 
-export const builtInSchema = z.object({ file: z.enum(BUILT_IN_CATALOG_FILES, { error: "Choose a catalog." }) });
+export const builtInSchema = z.object({ file: z.enum(SHIPPED_CATALOG_FILES, { error: "Choose a catalog." }) });
 
 export const versionDecisionSchema = z.object({
   versionId: id,

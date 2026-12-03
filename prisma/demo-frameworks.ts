@@ -8,7 +8,8 @@
  * activated by its importer. Mappings are written and submitted by the cyber risk manager and
  * approved through the default mapping workflow by the compliance manager, who neither wrote nor
  * submitted them and does not own the controls. One mapping is left in review and one in draft.
- * No licensed catalog (ISO, SIG, CAIQ) is seeded.
+ * No licensed catalog (SIG, CAIQ) or licensed text is seeded; the ISO/IEC 27001:2022 identifiers,
+ * without titles or text, are added for the Statement of Applicability in `demo-soa.ts`.
  */
 import type { Db } from "@/server/db";
 import type { RequestContext } from "@/server/authz/authorize";

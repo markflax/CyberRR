@@ -142,4 +142,5 @@ export const CHANGE_HISTORY_RECORD_TYPES = [
   "ObligationDetail",
   "ControlTest",
   "ControlTestRegister",
+  "StatementOfApplicability",
 ] as const;

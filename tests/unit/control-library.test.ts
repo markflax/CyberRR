@@ -190,6 +190,7 @@ describe("Policy and Control Mapping navigation (Blade 3)", () => {
       ["/controls", "control.view"],
       ["/frameworks", "framework.view"],
       ["/frameworks/mapping", "framework.view"],
+      ["/soa", "soa.view"],
       ["/controls/tests", "control.view"],
       ["/evidence", "evidence.view"],
       ["/controls/deficiencies", "finding.view"],
@@ -197,7 +198,7 @@ describe("Policy and Control Mapping navigation (Blade 3)", () => {
       ["/obligations", "framework.view"],
       ["/controls/history", "audit.view"],
     ]);
-    for (const later of ["/soa", "/controls/assessments"]) {
+    for (const later of ["/controls/assessments"]) {
       expect(child(later)?.enabled, later).toBe(false);
     }
   });
@@ -222,6 +223,7 @@ describe("Policy and Control Mapping navigation (Blade 3)", () => {
       "PolicyDocument",
       "PolicyLibrary",
       "PolicyVersion",
+      "StatementOfApplicability",
     ]);
   });
 });
