@@ -12,7 +12,7 @@ import { roleLabel } from "@/lib/roles";
  */
 
 /** People a record type can name, so a definition can exclude them from approving. */
-export const WORKFLOW_PARTIES = ["SUBMITTER", "AUTHOR", "OWNER"] as const;
+export const WORKFLOW_PARTIES = ["SUBMITTER", "AUTHOR", "OWNER", "ASSESSOR"] as const;
 export type WorkflowParty = (typeof WORKFLOW_PARTIES)[number];
 
 export type FactValue = string | boolean | null;

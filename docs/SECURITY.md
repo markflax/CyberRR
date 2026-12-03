@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 80 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 85 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.

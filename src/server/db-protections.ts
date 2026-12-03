@@ -11,7 +11,7 @@ import { getDb } from "@/server/db";
  *
  * When a migration adds a protection, add its name here and to the tests.
  */
-export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization", "workflow_definition_integrity", "record_version_same_organization", "workflow_instance_integrity", "approval_step_integrity", "approval_decision_integrity", "approval_delegation_integrity", "policy_document_integrity", "policy_version_integrity", "policy_version_business_unit_integrity", "policy_version_region_integrity", "policy_control_same_organization", "workflow_instance_policy_version", "exception_deviated_policy_version", "job_run_integrity", "notification_integrity", "notification_delivery_same_organization", "user_notification_preference_same_organization", "policy_acknowledgement_campaign_integrity", "policy_acknowledgement_integrity", "control_integrity", "control_applicability_same_organization", "control_compensation_same_organization", "framework_integrity", "framework_version_integrity", "framework_requirement_integrity", "requirement_succession_integrity", "framework_applicability_integrity", "control_mapping_integrity", "workflow_instance_control_mapping", "obligation_detail_integrity", "obligation_deadline_integrity", "finding_integrity", "finding_link_integrity", "remediation_action_integrity", "remediation_due_date_change_integrity", "remediation_dependency_integrity", "control_test_plan_integrity", "control_test_integrity", "control_test_result_integrity", "control_deficiency_integrity", "exception_control_failed_test", "finding_deficiency_kept", "finding_link_deficiency_control", "soa_integrity", "soa_entry_integrity", "soa_entry_risk_integrity", "soa_entry_evidence_integrity", "soa_publication_integrity", "workflow_instance_soa", "assessment_template_integrity", "template_section_integrity", "template_question_integrity", "template_question_rule_integrity", "template_scoring_rule_integrity", "template_finding_rule_integrity", "template_mapping_integrity", "template_publication_integrity", "workflow_instance_template"] as const;
+export const REQUIRED_TRIGGERS = ["audit_event_no_update_delete", "audit_event_no_truncate", "exception_original_dates_immutable", "evidence_integrity", "evidence_link_integrity", "evidence_version_classification", "comment_corrects_same_subject", "comment_subject_same_organization", "asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization", "evidence_link_same_organization", "evidence_catalog_integrity", "evidence_review_integrity", "evidence_review_applied", "evidence_version_resets_review", "assessment_control_evidence_same_organization", "workflow_definition_integrity", "record_version_same_organization", "workflow_instance_integrity", "approval_step_integrity", "approval_decision_integrity", "approval_delegation_integrity", "policy_document_integrity", "policy_version_integrity", "policy_version_business_unit_integrity", "policy_version_region_integrity", "policy_control_same_organization", "workflow_instance_policy_version", "exception_deviated_policy_version", "job_run_integrity", "notification_integrity", "notification_delivery_same_organization", "user_notification_preference_same_organization", "policy_acknowledgement_campaign_integrity", "policy_acknowledgement_integrity", "control_integrity", "control_applicability_same_organization", "control_compensation_same_organization", "framework_integrity", "framework_version_integrity", "framework_requirement_integrity", "requirement_succession_integrity", "framework_applicability_integrity", "control_mapping_integrity", "workflow_instance_control_mapping", "obligation_detail_integrity", "obligation_deadline_integrity", "finding_integrity", "finding_link_integrity", "remediation_action_integrity", "remediation_due_date_change_integrity", "remediation_dependency_integrity", "control_test_plan_integrity", "control_test_integrity", "control_test_result_integrity", "control_deficiency_integrity", "exception_control_failed_test", "finding_deficiency_kept", "finding_link_deficiency_control", "soa_integrity", "soa_entry_integrity", "soa_entry_risk_integrity", "soa_entry_evidence_integrity", "soa_publication_integrity", "workflow_instance_soa", "assessment_template_integrity", "template_section_integrity", "template_question_integrity", "template_question_rule_integrity", "template_scoring_rule_integrity", "template_finding_rule_integrity", "template_mapping_integrity", "template_publication_integrity", "workflow_instance_template", "engagement_assessment_integrity", "engagement_assessment_assignment_integrity", "engagement_assessment_response_integrity", "engagement_assessment_reviewer_integrity", "engagement_assessment_asset_same_organization", "engagement_assessment_process_same_organization", "workflow_instance_engagement_assessment"] as const;
 
 export const REQUIRED_CHECK_CONSTRAINTS = [
   "Risk_active_requires_owner",
@@ -184,6 +184,12 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "SoaPublication_version_positive",
   "AssessmentTemplate_text_valid",
   "TemplatePublication_version_positive",
+  "EngagementAssessment_number_format",
+  "EngagementAssessment_text_valid",
+  "EngagementAssessment_template_publication_consistent",
+  "EngagementAssessment_dates_valid",
+  "EngagementAssessment_approved_version_matches_status",
+  "EngagementAssessmentAssignment_scope_valid",
   "ControlDeficiencyDetail_final_complete",
   "ControlDeficiencyDetail_proposal_complete",
   "ControlDeficiencyDetail_retest_matches",
@@ -275,6 +281,17 @@ export const REQUIRED_UNIQUE_INDEXES = [
   "TemplatePublication_templateId_version_key",
   "AssessmentTemplate_organizationId_templateNumber_key",
   "TemplateQuestion_templateId_questionKey_key",
+  "EngagementAssessment_organizationId_assessmentNumber_key",
+  "EngagementAssessment_submittedRecordVersionId_key",
+  "EngagementAssessment_approvedRecordVersionId_key",
+  "EngagementAssessmentAssignment_scope_unique",
+  "EngagementAssessmentResponse_assessmentId_questionKey_key",
+  "EngagementAssessmentReviewer_assessmentId_userId_key",
+  "EngagementAssessmentAsset_assessmentId_assetId_key",
+  "EngagementAssessmentProcess_assessmentId_processId_key",
+  "RecordVersion_engagementAssessmentId_version_key",
+  "WorkflowInstance_one_in_progress_per_engagement_assessment",
+  "EvidenceLink_evidenceId_engagementAssessmentId_key",
   "ControlDeficiencyDetail_findingId_key",
   "ControlDeficiencyDetail_testId_key",
 ] as const;
@@ -346,6 +363,8 @@ export const NO_DELETE_TABLES = [
   "TemplateFindingRule",
   "TemplateQuestionControlMapping",
   "QuestionLibraryItem",
+  "EngagementAssessment",
+  "EngagementAssessmentReviewer",
   "SoaEntry",
   "SoaEntryRisk",
   "SoaEntryEvidence",

@@ -2,6 +2,7 @@ import type { WorkflowRecordType } from "@/generated/prisma/enums";
 import { DEFAULT_MAPPING_WORKFLOW, MAPPING_WORKFLOW } from "@/server/domains/framework/workflow";
 import { DEFAULT_POLICY_WORKFLOW, POLICY_WORKFLOW } from "@/server/domains/policy/workflow";
 import { DEFAULT_SOA_WORKFLOW, SOA_WORKFLOW } from "@/server/domains/soa/workflow";
+import { DEFAULT_ENGAGEMENT_WORKFLOW, ENGAGEMENT_WORKFLOW } from "@/server/domains/engagement/workflow";
 import { DEFAULT_TEMPLATE_WORKFLOW, TEMPLATE_WORKFLOW } from "@/server/domains/template/workflow";
 import type { RecordTypeDescriptor, WorkflowDefinition } from "./definition";
 
@@ -29,5 +30,10 @@ export const WORKFLOW_RECORD_TYPES: Record<
     descriptor: TEMPLATE_WORKFLOW,
     defaultDefinition: DEFAULT_TEMPLATE_WORKFLOW,
     changeSummary: "Default assessment template approval: one approval by the CISO, who did not submit or edit it.",
+  },
+  ENGAGEMENT_ASSESSMENT: {
+    descriptor: ENGAGEMENT_WORKFLOW,
+    defaultDefinition: DEFAULT_ENGAGEMENT_WORKFLOW,
+    changeSummary: "Default engagement assessment approval: one approval by the CISO, who did not submit or assess it.",
   },
 };

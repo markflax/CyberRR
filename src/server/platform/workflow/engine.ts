@@ -30,7 +30,8 @@ export type WorkflowSubject =
   | { type: "POLICY_VERSION"; policyVersionId: string }
   | { type: "CONTROL_MAPPING"; mappingId: string }
   | { type: "STATEMENT_OF_APPLICABILITY"; soaId: string }
-  | { type: "ASSESSMENT_TEMPLATE"; assessmentTemplateId: string };
+  | { type: "ASSESSMENT_TEMPLATE"; assessmentTemplateId: string }
+  | { type: "ENGAGEMENT_ASSESSMENT"; engagementAssessmentId: string };
 
 function subjectWhere(subject: WorkflowSubject) {
   switch (subject.type) {
@@ -42,6 +43,8 @@ function subjectWhere(subject: WorkflowSubject) {
       return { subjectType: subject.type, soaId: subject.soaId } as const;
     case "ASSESSMENT_TEMPLATE":
       return { subjectType: subject.type, assessmentTemplateId: subject.assessmentTemplateId } as const;
+    case "ENGAGEMENT_ASSESSMENT":
+      return { subjectType: subject.type, engagementAssessmentId: subject.engagementAssessmentId } as const;
   }
 }
 
@@ -51,11 +54,13 @@ function runSubject(run: {
   mappingId: string | null;
   soaId: string | null;
   assessmentTemplateId: string | null;
+  engagementAssessmentId: string | null;
 }): WorkflowSubject {
   if (run.subjectType === "POLICY_VERSION" && run.policyVersionId) return { type: "POLICY_VERSION", policyVersionId: run.policyVersionId };
   if (run.subjectType === "CONTROL_MAPPING" && run.mappingId) return { type: "CONTROL_MAPPING", mappingId: run.mappingId };
   if (run.subjectType === "STATEMENT_OF_APPLICABILITY" && run.soaId) return { type: "STATEMENT_OF_APPLICABILITY", soaId: run.soaId };
   if (run.subjectType === "ASSESSMENT_TEMPLATE" && run.assessmentTemplateId) return { type: "ASSESSMENT_TEMPLATE", assessmentTemplateId: run.assessmentTemplateId };
+  if (run.subjectType === "ENGAGEMENT_ASSESSMENT" && run.engagementAssessmentId) return { type: "ENGAGEMENT_ASSESSMENT", engagementAssessmentId: run.engagementAssessmentId };
   throw new Error("Workflow run without a subject.");
 }
 
@@ -229,6 +234,7 @@ export async function decideStep(tx: Tx, ctx: RequestContext, input: DecideStepI
           mappingId: true,
           soaId: true,
           assessmentTemplateId: true,
+          engagementAssessmentId: true,
           submittedById: true,
           excludedPartyIds: true,
           decisions: { select: { decidedById: true, onBehalfOfId: true } },

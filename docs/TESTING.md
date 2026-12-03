@@ -642,9 +642,23 @@ in G21); what they check is unchanged.
   `tests/unit/global-search.test.ts` and `tests/unit/my-work.test.ts` pin the new total of 76
   permissions; `tests/unit/control-library.test.ts` expects the Statement of Applicability tab to
   be enabled and the change history to include its record type, with Control Assessments still
-  disabled, and `tests/e2e/control-library.spec.ts` expects the Statement of Applicability tab to
-  be visible and open the register, with Control Assessments still hidden; `tests/integration/policy-library.test.ts` expects three workflow record types;
+  enabled, and `tests/e2e/control-library.spec.ts` expects the Statement of Applicability and
+  Control Assessments tabs among the blade's working tabs; `tests/integration/policy-library.test.ts` expects five workflow record types after G15;
   `tests/integration/migrations.ts` keeps the G13 enum migration on rollback.
+
+### Engagement assessments (G15)
+
+- `tests/unit/engagement.test.ts`: lifecycle transitions, submission rules (including reviewer ≠
+  assessor), default workflow definition hash, and five `engagement.*` permissions.
+- `tests/integration/engagement.test.ts`: create from a published template (frozen publication and
+  methodology), assignee edits scoped questions, stale `rowVersion` refused, submit and approve bind
+  an immutable record version.
+- `tests/e2e/engagement.spec.ts`: assign a question, save an answer, submit and approve through the
+  UI.
+- Changed tests: permission totals raised to 85; `tests/unit/saved-view.test.ts` includes the
+  `engagements` register module; `tests/unit/global-search.test.ts` excludes `ENGAGEMENT_ASSESSMENT`
+  from global search until an adapter exists; `tests/integration/policy-library.test.ts` expects
+  five default workflow record types.
 
 ### Assessment templates (G14)
 

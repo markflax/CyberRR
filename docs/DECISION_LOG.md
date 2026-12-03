@@ -1800,3 +1800,27 @@ questionnaires before assessments (G15) can run.
 
 **Consequence.** G15 can reference published template versions. Finding rules are stored; execution
 waits for G16.
+
+## ADR-036: G15 engagement assessment records
+
+**Date:** 2025-12-03 **Status:** Accepted
+
+**Context.** G14 published immutable template versions. G15 runs assessments against a frozen
+publication and scoring model, with scoped assignees, workflow approval and segregation between
+assessor and reviewer.
+
+**Decisions.**
+
+1. **`EngagementAssessment`** rows reference `templatePublicationId` and `scoringModelVersionId` at
+   create time (immutable for the run).
+2. **Workflow subject** `ENGAGEMENT_ASSESSMENT` with parties SUBMITTER and ASSESSOR; default
+   definition hash pinned in unit tests (`c3267a710e…`).
+3. **Submission content** stores answers keyed by template question keys; assignees edit only
+   scoped questions; submit starts workflow with status UNDER_REVIEW.
+4. **Five permissions (85 total).** `engagement.view`, `engagement.manage`, `engagement.respond`,
+   `engagement.approve`, `engagement.export`.
+5. **Record kit** comments and evidence on `ENGAGEMENT_ASSESSMENT`; global search excludes the type
+   until a dedicated search adapter is needed.
+
+**Consequence.** G16 can evaluate finding rules against stored responses. Control-effectiveness
+preset filters `AssessmentType.SECURITY_ARCHITECTURE` starter templates.

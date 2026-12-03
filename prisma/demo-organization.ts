@@ -19,6 +19,7 @@ import { seedDemoFrameworks } from "./demo-frameworks";
 import { seedDemoPolicies } from "./demo-policies";
 import { seedDemoSoa } from "./demo-soa";
 import { seedDemoAssessmentTemplates } from "./demo-assessment-templates";
+import { seedDemoEngagementAssessments } from "./demo-engagement-assessments";
 import { BUSINESS_UNITS, CONTROLS, DEMO_ORG, LEGAL_ENTITIES, PEOPLE, REGIONS, RISKS, emailOf as personEmail, type DemoPerson, type DemoRisk } from "./demo-data";
 
 const EFFECTIVENESS = { E: "EFFECTIVE", P: "PARTIALLY_EFFECTIVE", I: "INEFFECTIVE", N: "NOT_TESTED", X: "INSUFFICIENT_EVIDENCE" } as const;
@@ -230,6 +231,7 @@ export async function seedDemoOrganization(db: Db, org: { name: string; slug: st
   const controlTests = await seedDemoControlTests(db, as, { controls });
   const soa = await seedDemoSoa(db, as, { controls, riskIds });
   const assessmentTemplateId = await seedDemoAssessmentTemplates(db, as);
+  await db.$transaction((tx) => seedDemoEngagementAssessments(tx, as("marcus"), assessmentTemplateId));
 
   return { organizationId, people, emailOf, counts, exceptionCounts, inventory, evidence, policies, frameworks, findings, controlTests, soa, assessmentTemplateId };
 }

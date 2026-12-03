@@ -41,7 +41,7 @@ test.describe("Statement of Applicability", () => {
     await nav.getByRole("button", { name: "Policy and Control Mapping" }).click();
     await nav.getByRole("link", { name: "Statement of Applicability" }).click();
     await page.waitForURL("**/soa");
-    await expect(page.getByRole("link", { name: "Control Assessments" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Control Assessments" })).toBeVisible();
     await page.getByTestId("soa-list").getByRole("link", { name: /Statement of Applicability \(demo\)/ }).click();
     await page.waitForURL(/\/soa\/[^/?]+$/);
     soaPath = new URL(page.url()).pathname;

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AcknowledgeButton, DelegationForm, NotificationLink, RevokeDelegationForm } from "@/components/MyWorkForms";
 import { Alert, AppetiteBadge, Badge, EmptyState, PageHeader, Panel, RatingBadge, StatusBadge } from "@/components/ui";
 import { RATING_CLASS, fmtDate, fmtDateTime, label } from "@/lib/format";
+import { ENGAGEMENT_STATUS_LABEL } from "@/lib/engagement";
 import { REMEDIATION_STATUS_LABEL } from "@/lib/findings";
 import { MAPPING_DISCLAIMER } from "@/lib/frameworks";
 import { SOA_DISCLAIMER } from "@/lib/soa";
@@ -316,6 +317,42 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
                   </Table>
                   <More shown={work.findings.rows.length} total={work.findings.total} />
                 </>
+              )}
+            </div>
+          </Panel>
+        )}
+
+        {work.engagementAssessments && (
+          <Panel
+            title="My assessment engagements"
+            actions={
+              <Link className="link text-muted" href="/assessments/all">
+                Open all assessments
+              </Link>
+            }
+          >
+            <div data-testid="my-engagement-assessments">
+              {work.engagementAssessments.length === 0 ? (
+                <p className="px-3 py-2 text-muted">You have no open assessment engagement as assessor, owner, creator or assignee.</p>
+              ) : (
+                <Table headers={["Assessment", "Title", "Status", "Due"]}>
+                  {work.engagementAssessments.map((e) => (
+                    <tr key={e.id} data-assessment={e.assessmentNumber} className="hover:bg-surface-2">
+                      <td className="td whitespace-nowrap">
+                        <Link className="link font-mono text-xs" href={`/assessments/${e.assessmentNumber}`}>
+                          {e.assessmentNumber}
+                        </Link>
+                      </td>
+                      <td className="td min-w-56">{e.title}</td>
+                      <td className="td">
+                        <StatusBadge value={ENGAGEMENT_STATUS_LABEL[e.status]} />
+                      </td>
+                      <td className="td whitespace-nowrap tabular-nums">
+                        {e.dueOn ? fmtDate(e.dueOn) : <span className="text-muted">Not set</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </Table>
               )}
             </div>
           </Panel>

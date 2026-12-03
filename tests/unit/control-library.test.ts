@@ -161,7 +161,6 @@ describe("control register", () => {
 describe("Policy and Control Mapping navigation (Blade 3)", () => {
   const group = NAVIGATION.find((g) => g.label === "Policy and Control Mapping");
   const parent = group?.items[0] as NavItem & { children: NavItem[] };
-  const child = (href: string) => parent.children.find((c) => c.href === href);
 
   it("replaces the Control Assurance group with one parent item whose children are its tabs", () => {
     expect(NAVIGATION.find((g) => g.label === "Control Assurance")).toBeUndefined();
@@ -191,6 +190,7 @@ describe("Policy and Control Mapping navigation (Blade 3)", () => {
       ["/frameworks", "framework.view"],
       ["/frameworks/mapping", "framework.view"],
       ["/soa", "soa.view"],
+      ["/controls/assessments", "engagement.view"],
       ["/controls/tests", "control.view"],
       ["/evidence", "evidence.view"],
       ["/controls/deficiencies", "finding.view"],
@@ -198,9 +198,6 @@ describe("Policy and Control Mapping navigation (Blade 3)", () => {
       ["/obligations", "framework.view"],
       ["/controls/history", "audit.view"],
     ]);
-    for (const later of ["/controls/assessments"]) {
-      expect(child(later)?.enabled, later).toBe(false);
-    }
   });
 
   it("does not offer the blade to external roles", () => {

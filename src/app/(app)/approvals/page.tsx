@@ -12,7 +12,9 @@ import { listMyMappingApprovals } from "@/server/domains/framework/mapping";
 import { listMyPolicyApprovals } from "@/server/domains/policy/service";
 import { SOA_DISCLAIMER } from "@/lib/soa";
 import { listMySoaApprovals } from "@/server/domains/soa/service";
+import { listMyEngagementApprovals } from "@/server/domains/engagement/service";
 import { listMyTemplateApprovals } from "@/server/domains/template/service";
+import { assessmentTypeLabel } from "@/lib/engagement";
 import { ASSESSMENT_TYPE_LABEL, TEMPLATE_STARTER_NOTE } from "@/lib/template";
 
 export const metadata: Metadata = { title: "Approvals" };
@@ -20,13 +22,14 @@ export const metadata: Metadata = { title: "Approvals" };
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const ctx = await getContext();
   const view = (await searchParams).view === "decided" ? "DECIDED" : "PENDING";
-  const [rows, exceptionSteps, policySteps, mappingSteps, soaSteps, templateSteps] = await Promise.all([
+  const [rows, exceptionSteps, policySteps, mappingSteps, soaSteps, templateSteps, engagementSteps] = await Promise.all([
     can(ctx, "risk.view") ? listApprovals(ctx, view) : Promise.resolve([]),
     countMyExceptionApprovals(ctx),
     view === "PENDING" ? listMyPolicyApprovals(ctx) : Promise.resolve([]),
     view === "PENDING" ? listMyMappingApprovals(ctx) : Promise.resolve([]),
     view === "PENDING" ? listMySoaApprovals(ctx) : Promise.resolve([]),
     view === "PENDING" ? listMyTemplateApprovals(ctx) : Promise.resolve([]),
+    view === "PENDING" ? listMyEngagementApprovals(ctx) : Promise.resolve([]),
   ]);
 
   return (
@@ -108,6 +111,32 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                   <td className="td">
                     <Link className="link" href={`/assessments/templates/${s.templateId}?tab=approval`}>{s.title}</Link>
                     <span className="text-muted"> · {ASSESSMENT_TYPE_LABEL[s.assessmentType]}</span>
+                  </td>
+                  <td className="td">{s.stage}: {s.step}</td>
+                  <td className="td whitespace-nowrap">{s.submittedBy}, {fmtDate(s.submittedAt)}</td>
+                  <td className="td whitespace-nowrap">
+                    {s.slaDueAt ? fmtDate(s.slaDueAt) : "No target"}
+                    {s.overdue && <span className="ml-1 font-semibold text-high">Overdue</span>}
+                  </td>
+                  <td className="td text-muted">{s.escalated ? `Escalated to you for follow-up${s.blocker ? `. ${s.blocker}` : ""}` : "Waiting for your decision"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+      )}
+      {engagementSteps.length > 0 && (
+        <Panel title="Engagement assessment approvals" actions="Decide each step on the assessment's Approval tab" className="mb-3">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>{["Assessment", "Step", "Submitted", "Due", ""].map((h, i) => <th key={h || i} scope="col" className="th">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {engagementSteps.map((s) => (
+                <tr key={s.stepId}>
+                  <td className="td">
+                    <Link className="link" href={`/assessments/${s.assessmentNumber}?tab=approval`}>{s.title}</Link>
+                    <span className="text-muted"> · {assessmentTypeLabel(s.assessmentType)}</span>
                   </td>
                   <td className="td">{s.stage}: {s.step}</td>
                   <td className="td whitespace-nowrap">{s.submittedBy}, {fmtDate(s.submittedAt)}</td>

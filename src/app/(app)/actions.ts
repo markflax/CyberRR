@@ -147,6 +147,15 @@ import {
   withdrawTemplate,
 } from "@/server/domains/template/service";
 import {
+  assignEngagement,
+  createEngagementAssessment,
+  decideEngagementStep,
+  saveEngagementResponse,
+  submitEngagement,
+  updateEngagementMetadata,
+  withdrawEngagement,
+} from "@/server/domains/engagement/service";
+import {
   addBuiltInFramework,
   addObligationDeadline,
   checkFrameworkImport,
@@ -1249,5 +1258,56 @@ export async function templateRuleAction(templateId: string, action: "create" | 
 export async function archiveTemplateAction(templateId: string, rowVersion: number) {
   const result = await run((ctx) => archiveTemplate(ctx, templateId, rowVersion));
   if (result.ok) revalidateTemplates();
+  return result;
+}
+
+// ───────────────────────────── Engagement assessments (G15) ─────────────────────────────
+
+function revalidateEngagements() {
+  revalidatePath("/assessments", "layout");
+  revalidatePath("/controls/assessments");
+  revalidatePath("/approvals");
+  revalidatePath("/workspace");
+}
+
+export async function createEngagementAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => createEngagementAssessment(ctx, input));
+  if (result.ok) revalidateEngagements();
+  return result.ok ? { ok: true as const, data: result.data } : result;
+}
+
+export async function updateEngagementAction(assessmentNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => updateEngagementMetadata(ctx, assessmentNumber, input));
+  if (result.ok) revalidateEngagements();
+  return result;
+}
+
+export async function assignEngagementAction(assessmentNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => assignEngagement(ctx, assessmentNumber, input));
+  if (result.ok) revalidateEngagements();
+  return result;
+}
+
+export async function saveEngagementResponseAction(assessmentNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => saveEngagementResponse(ctx, assessmentNumber, input));
+  if (result.ok) revalidateEngagements();
+  return result;
+}
+
+export async function submitEngagementAction(assessmentNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => submitEngagement(ctx, assessmentNumber, input));
+  if (result.ok) revalidateEngagements();
+  return result;
+}
+
+export async function decideEngagementStepAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => decideEngagementStep(ctx, input));
+  if (result.ok) revalidateEngagements();
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function withdrawEngagementAction(assessmentNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => withdrawEngagement(ctx, assessmentNumber, input));
+  if (result.ok) revalidateEngagements();
   return result;
 }

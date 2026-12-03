@@ -537,6 +537,81 @@ export function findingVisibilityWhere(ctx: RequestContext): Prisma.FindingWhere
   };
 }
 
+// ───────────────────────────── Engagement assessments ─────────────────────────────
+
+export interface EngagementAccessFields extends ScopeDimensions {
+  organizationId: string;
+  dataClassification: Classification | null;
+  ownerId: string | null;
+  businessOwnerId: string | null;
+  technicalOwnerId: string | null;
+  assessorId: string | null;
+  createdById: string;
+}
+
+export const ENGAGEMENT_ACCESS_SELECT = {
+  ...SCOPE_SELECT,
+  organizationId: true,
+  dataClassification: true,
+  ownerId: true,
+  businessOwnerId: true,
+  technicalOwnerId: true,
+  assessorId: true,
+  createdById: true,
+} as const;
+
+export function isEngagementParty(ctx: Pick<RequestContext, "userId">, e: Pick<EngagementAccessFields, "ownerId" | "businessOwnerId" | "technicalOwnerId" | "assessorId" | "createdById">): boolean {
+  return (
+    e.ownerId === ctx.userId ||
+    e.businessOwnerId === ctx.userId ||
+    e.technicalOwnerId === ctx.userId ||
+    e.assessorId === ctx.userId ||
+    e.createdById === ctx.userId
+  );
+}
+
+export function canViewEngagement(ctx: RequestContext, e: EngagementAccessFields): boolean {
+  if (e.organizationId !== ctx.organizationId) return false;
+  if (!can(ctx, "engagement.view")) return false;
+  if (isEngagementParty(ctx, e)) return true;
+  const classification = e.dataClassification ?? "INTERNAL";
+  return visibleClassifications(ctx.roles).includes(classification) && recordInScope(ctx.scope, e);
+}
+
+export function canOnEngagement(ctx: RequestContext, permission: Permission, e: EngagementAccessFields): boolean {
+  if (!canViewEngagement(ctx, e)) return false;
+  const scope = grantScope(ctx.roles, permission);
+  if (scope === null) return false;
+  return scope === "any" || isEngagementParty(ctx, e);
+}
+
+export function requireOnEngagement<T extends EngagementAccessFields>(ctx: RequestContext, permission: Permission, e: T | null): asserts e is T {
+  if (!e || !canViewEngagement(ctx, e)) throw notFound("Assessment");
+  if (!canOnEngagement(ctx, permission, e)) throw forbidden();
+}
+
+export function engagementVisibilityWhere(ctx: RequestContext): Prisma.EngagementAssessmentWhereInput {
+  if (!can(ctx, "engagement.view")) return { id: "__none__" };
+  const cleared: Prisma.EngagementAssessmentWhereInput = {
+    OR: [
+      { dataClassification: null },
+      { dataClassification: { in: visibleClassifications(ctx.roles) } },
+    ],
+  };
+  return {
+    organizationId: ctx.organizationId,
+    OR: [
+      ctx.scope ? { AND: [cleared, scopeWhere(ctx.scope)] } : cleared,
+      { ownerId: ctx.userId },
+      { businessOwnerId: ctx.userId },
+      { technicalOwnerId: ctx.userId },
+      { assessorId: ctx.userId },
+      { createdById: ctx.userId },
+      { assignments: { some: { assigneeId: ctx.userId } } },
+    ],
+  };
+}
+
 // ───────────────────────────── Remediation actions ─────────────────────────────
 
 /**
