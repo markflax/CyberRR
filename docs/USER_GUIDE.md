@@ -8,6 +8,26 @@ screen, your role does not include it.
 Use your organization's Microsoft sign-in. In a development environment the sign-in page instead
 lists demo personas to choose from.
 
+## Search and the command palette
+
+Press **Ctrl+K** (Cmd+K on a Mac) anywhere, or choose **Search records and pages…** in the
+header, to open the command palette.
+
+- With nothing typed it lists pages from your menu; typing filters them by name.
+- From two characters it also finds risks, exceptions, policies, controls, evidence documents,
+  assets and business processes by identifier (for example `CYB-2026-0001`, or just `2026-0001`),
+  title or name, or words in their description. Each word you type must start a word in the
+  record, so `ransom` finds "ransomware". Up to five records of each type are shown, best match
+  first.
+- Use the **Up** and **Down** arrow keys to choose a result and **Enter** to open it, or click it.
+  **Escape** closes the palette.
+- You only ever see records you could open from their register. Nothing tells you about records
+  you cannot see, so "No records you can see match this search" does not mean none exist.
+- Searches are not recorded in the audit history. Each register still has its own search box and
+  filters for longer lists.
+
+See [GLOBAL_SEARCH.md](GLOBAL_SEARCH.md) for exactly what is searched.
+
 ## Executive Dashboard
 
 Shows the current position of the register. Each tile is a count of risks.

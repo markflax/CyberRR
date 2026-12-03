@@ -6,7 +6,7 @@ import { notFound } from "@/server/errors";
 import { listExceptionsForRisk } from "@/server/domains/exception/service";
 import { listRiskInventory } from "@/server/domains/inventory/service";
 import type { RecordAdapter } from "@/server/platform/records/types";
-import { listRisks } from "./service";
+import { searchVisible } from "@/server/platform/search/match";
 
 /** The risk module's adapter in the record registry. Every answer comes from the risk module's own visibility rules. */
 
@@ -44,9 +44,11 @@ export const riskRecords: RecordAdapter<"RISK"> = {
     return !!risk && canViewRisk(ctx, risk);
   },
   visibilityWhere: riskVisibilityWhere,
-  async search(ctx, q, limit) {
+  async search(ctx, query, limit) {
     if (!can(ctx, "risk.view")) return [];
-    const { rows } = await listRisks(ctx, { q, pageSize: limit });
+    const rows = await searchVisible("Risk", ctx.organizationId, query, limit, (ids) =>
+      getDb().risk.findMany({ where: { AND: [riskVisibilityWhere(ctx), { id: { in: ids } }] }, select: { id: true, riskNumber: true, title: true, classification: true } }),
+    );
     return rows.map((r) => ({ type: "RISK", id: r.id, label: r.riskNumber, title: r.title, href: href(r.riskNumber), classification: r.classification }));
   },
   async listRelated(ctx, id) {

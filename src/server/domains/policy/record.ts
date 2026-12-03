@@ -1,8 +1,9 @@
-import { canOnPolicy, policyVisibilityWhere, requireOnPolicy, type RequestContext } from "@/server/authz/authorize";
+import { can, canOnPolicy, policyVisibilityWhere, requireOnPolicy, type RequestContext } from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
 import { AppError, notFound } from "@/server/errors";
 import type { EvidenceSubject, EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects";
 import type { RecordAdapter, RecordHandle, RelatedRecords } from "@/server/platform/records/types";
+import { searchVisible } from "@/server/platform/search/match";
 import { MAX_EVIDENCE_PER_POLICY_VERSION, POLICY_EVIDENCE_FROZEN_STATUSES, POLICY_EVIDENCE_ROLES, POLICY_FROZEN_MESSAGE, policyEvidenceFrozen } from "./rules";
 import {
   findPolicyDocumentRecord,
@@ -10,7 +11,6 @@ import {
   getPolicyDetail,
   listPolicyActivity,
   lockPolicyVersionForEvidence,
-  searchPolicies,
   type EvidencePolicyVersionRecord,
 } from "./service";
 
@@ -124,8 +124,14 @@ export const policyRecords: RecordAdapter<"POLICY_DOCUMENT"> = {
   },
   canView: (ctx, id) => visible(() => findPolicyDocumentRecord(getDb(), ctx, id)),
   visibilityWhere: policyVisibilityWhere,
-  async search(ctx, q, limit) {
-    const rows = await searchPolicies(ctx, q, limit);
+  async search(ctx, query, limit) {
+    if (!can(ctx, "policy.view")) return [];
+    const rows = await searchVisible("PolicyDocument", ctx.organizationId, query, limit, (ids) =>
+      getDb().policyDocument.findMany({
+        where: { AND: [policyVisibilityWhere(ctx), { id: { in: ids } }] },
+        select: { id: true, policyNumber: true, title: true, classification: true },
+      }),
+    );
     return rows.map((r) => ({ type: "POLICY_DOCUMENT", id: r.id, label: r.policyNumber, title: r.title, href: href(r.policyNumber), classification: r.classification }));
   },
   async listRelated(ctx, id) {

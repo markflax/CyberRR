@@ -15,9 +15,10 @@ import { getDb } from "@/server/db";
 import { AppError } from "@/server/errors";
 import type { EvidenceSubject, EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects";
 import type { RecordAdapter, RecordHandle } from "@/server/platform/records/types";
+import { searchVisible } from "@/server/platform/search/match";
 import { EVIDENCE_FROZEN_STATUSES, evidenceFrozen, FROZEN_MESSAGE, MAX_EVIDENCE_PER_EXCEPTION } from "./evidence-rules";
 import { describePolicyVersion } from "@/server/domains/policy/service";
-import { findExceptionForEvidence, listExceptionActivity, listExceptions, lockExceptionForEvidence, type EvidenceExceptionRecord } from "./service";
+import { findExceptionForEvidence, listExceptionActivity, lockExceptionForEvidence, type EvidenceExceptionRecord } from "./service";
 
 /** The exception module's adapter in the record registry. Every answer comes from the exception module's own visibility rules. */
 
@@ -91,9 +92,14 @@ export const exceptionRecords: RecordAdapter<"EXCEPTION"> & { evidence: Evidence
     }
   },
   visibilityWhere: exceptionVisibilityWhere,
-  async search(ctx, q, limit) {
+  async search(ctx, query, limit) {
     if (!can(ctx, "exception.view")) return [];
-    const { rows } = await listExceptions(ctx, { q, pageSize: limit });
+    const rows = await searchVisible("Exception", ctx.organizationId, query, limit, (ids) =>
+      getDb().exception.findMany({
+        where: { AND: [exceptionVisibilityWhere(ctx), { id: { in: ids } }] },
+        select: { id: true, exceptionNumber: true, title: true, classification: true },
+      }),
+    );
     return rows.map((r) => ({ type: "EXCEPTION", id: r.id, label: r.exceptionNumber, title: r.title, href: href(r.exceptionNumber), classification: r.classification }));
   },
   async listRelated(ctx, id) {

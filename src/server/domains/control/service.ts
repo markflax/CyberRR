@@ -118,20 +118,6 @@ export async function listControlActivity(ctx: RequestContext, controlId: string
   });
 }
 
-/** Controls matching a free-text query on code or name, for record search. */
-export async function searchControls(ctx: RequestContext, q: string, limit: number) {
-  if (!can(ctx, "risk.view")) return [];
-  return getDb().control.findMany({
-    where: {
-      organizationId: ctx.organizationId,
-      OR: [{ controlCode: { contains: q, mode: "insensitive" } }, { name: { contains: q, mode: "insensitive" } }],
-    },
-    select: { id: true, controlCode: true, name: true },
-    orderBy: { controlCode: "asc" },
-    take: limit,
-  });
-}
-
 /** Controls the caller may link library evidence to: all of them, for someone who maintains the controls library. */
 export async function listControlsForEvidence(ctx: RequestContext, limit = 300) {
   if (!can(ctx, "risk.view") || !can(ctx, "control.manage")) return [];

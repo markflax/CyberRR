@@ -156,6 +156,11 @@ performed. A dependency audit runs in CI (see the gaps table).
   in force and to name the decider). A policy acknowledgement is recorded only by the person
   asked, once, while the request is open; outstanding names are shown only to people who manage
   the document.
+- Global search (ADR-028) adds no permission. Each record type is searched only for people with
+  its view permission and through its own visibility filter (the one its register uses), in the
+  caller's organization only. Hidden records are never returned and never counted; candidates are
+  read in pages until enough visible ones are found, so hidden matches cannot crowd out visible
+  ones. Result rows hold only the identifier, title, classification and link the register shows.
 - Enforced in domain services for pages, server actions and API alike. The proxy only checks
   that a session exists.
 
@@ -171,12 +176,16 @@ performed. A dependency audit runs in CI (see the gaps table).
   privileges.
 - Not tamper-proof: the schema owner or a superuser can bypass the triggers. There is no hash
   chain and no export to external immutable storage.
-- Read access (viewing a risk) is not audited.
+- Read access (viewing a risk) is not audited. Searches are not audited, and the search text is
+  sent in a POST body so it does not appear in URLs or access logs; the application does not log it.
 
 ## Input and output
 
 - All input validated with Zod at the service boundary.
-- Database access through Prisma; no string-built SQL in application code.
+- Database access through Prisma; no string-built SQL in application code. Global search runs a
+  parameterized raw query: the text-search query is built by the server from letters and digits
+  only (no operators, quotes or backslashes reach `to_tsquery`) and bound as a parameter, and table
+  and column names come from a fixed map in code.
 - React escapes output; no use of raw HTML injection.
 - CSV export prefixes cells that begin with `=`, `+`, `-`, `@`, tab or carriage return so
   spreadsheet applications do not evaluate them.
@@ -240,6 +249,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 | No rate limiting or lockout | brute force and scraping are not throttled |
 | No row-level security in the database | organization isolation depends on application queries |
 | No audit of read access | cannot show who viewed a restricted risk |
+| Search response time is not padded | a person might infer from timing that hidden records match a query (the search reads more candidates when matches are hidden); results and counts never disclose them |
 | No audit hash chain or external log shipping | a database administrator could alter history |
 | No session revocation list | a session lasts until expiry, though role and active checks apply on each request |
 | No field-level encryption | relies on database and disk encryption, which are not configured here |

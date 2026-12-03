@@ -16,7 +16,7 @@ L (a week or more). Nothing here has been started unless noted.
 | 7 | Done (on demand): point-in-time snapshots | | follow-ups: scheduled capture (a job runner exists since G6, ADR-027; the capture job is not built); trends across many snapshots; show change since the last snapshot on the dashboard; snapshot API endpoints; export a comparison; restrict snapshot rows by classification so a lower-cleared role can view them |
 | 8 | Done (personal): saved views and My Work (renamed in G6, with notifications, delegations, acknowledgements and deadlines); saved views per register with columns, including the exception register (platform phase G2, ADR-023) | | follow-ups: views on the exception preset lists; shared or team views with their own permission; rename a view; a default view; saved views and workspace data through the API; workspace counts in the navigation; link the workspace lists to pre-filtered register views; notifications when work arrives (Phase 2) |
 | 9 | Excel export; printable risk report | S | same authorization and audit as CSV |
-| 10 | Command palette; additional register layouts | S | convenience |
+| 10 | Done: command palette with global search (platform phase G7, ADR-028). Remaining: additional register layouts | S | follow-ups: palette actions (create a record), a "show all" link to registers filtered by the same words, stemming or a language configuration per organization, searching policy text and attachments |
 
 ## Hardening (can run alongside)
 

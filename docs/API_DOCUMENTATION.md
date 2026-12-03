@@ -1,7 +1,7 @@
 # API Documentation
 
-Base path: `/api/v1`. The API is small in Phase 1: one public health check and four read
-endpoints. All writes go through the web application.
+Base path: `/api/v1`. The API is small: one public health check, read and export endpoints, file
+uploads and global search. All record changes go through the web application.
 
 ## Authentication
 
@@ -190,6 +190,36 @@ supports), or a record they cannot see, is reported as 404.
 
 Policy changes, approval decisions and workflow definition proposals are made through the
 application's pages and server actions only; there is no API for them.
+
+## POST /api/v1/search
+
+Global search across the record types the caller may see (G7, ADR-028; see
+[GLOBAL_SEARCH.md](GLOBAL_SEARCH.md)). The query is sent in the body so that it never appears in
+a URL or an access log.
+
+Request body (JSON, at most 2 KB):
+
+```json
+{ "q": "CYB-2026-0001" }
+```
+
+`q` is 2 to 200 characters after trimming. Only its letters and digits are used, as up to eight
+words that must each start a word in the record.
+
+Response 200, `Cache-Control: no-store`:
+
+```json
+{ "data": { "groups": [ { "type": "RISK", "heading": "Risks", "rows": [
+  { "type": "RISK", "id": "…", "label": "CYB-2026-0001", "title": "…", "href": "/risks/CYB-2026-0001", "classification": "INTERNAL" }
+] } ] } }
+```
+
+Groups come in a fixed order (risks, exceptions, policies, controls, evidence, assets, business
+processes), hold at most five rows each, and are left out when empty. Each type is searched only
+with its view permission and returns only the records its register would show the caller; no
+count of other matches is returned. A body that is not JSON, or a `q` that is missing, too short
+or too long, returns 422; a body over 2 KB returns 422 as well. A cross-site request is refused
+with 403. Searches are not audited, and the query is not logged.
 
 ## My Work, notifications and delegation
 

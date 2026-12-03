@@ -3,6 +3,7 @@ import type { EvidenceSubjectType } from "@/generated/prisma/enums";
 import type { RequestContext } from "@/server/authz/authorize";
 import type { Db, Tx } from "@/server/db";
 import type { EvidenceSubjectAdapter } from "@/server/domains/evidence/subjects";
+import { evidenceRecords } from "@/server/domains/evidence/record";
 import { exceptionRecords } from "@/server/domains/exception/record";
 import { assessmentControlRecords } from "@/server/domains/assessment/record";
 import { controlRecords } from "@/server/domains/control/record";
@@ -11,6 +12,7 @@ import { policyRecords, policyVersionRecords } from "@/server/domains/policy/rec
 import { riskRecords } from "@/server/domains/risk/record";
 import { notFound } from "@/server/errors";
 import { parse } from "@/server/validation";
+import { parseSearchQuery, SEARCH_MAX_LENGTH, SEARCH_MIN_LENGTH } from "@/server/platform/search/query";
 import { RECORD_TYPES, type RecordAdapter, type RecordHandle, type RecordRef, type RecordType, type RelatedRecords } from "./types";
 
 /**
@@ -45,6 +47,7 @@ const REGISTRY: Registry = {
   ASSESSMENT_CONTROL: assessmentControlRecords,
   POLICY_DOCUMENT: policyRecords,
   POLICY_VERSION: policyVersionRecords,
+  EVIDENCE: evidenceRecords,
 };
 
 export const recordTypeSchema = z.enum(RECORD_TYPES);
@@ -95,14 +98,16 @@ export async function listRelatedRecords(ctx: RequestContext, raw: unknown): Pro
 }
 
 export const SEARCH_LIMIT = 10;
-const searchQuerySchema = z.string().trim().min(2).max(200);
+const searchQuerySchema = z.string().trim().min(SEARCH_MIN_LENGTH).max(SEARCH_MAX_LENGTH);
 
 /**
- * Records of the given types that match the query, each type through its own register filter and
- * visibility. Records the caller cannot see are never returned or counted.
+ * Records of the given types that match the query, each type through its own adapter and therefore
+ * its own visibility. Records the caller cannot see are never returned or counted. A query with no
+ * letters or digits matches nothing.
  */
 export async function searchRecords(ctx: RequestContext, rawQuery: unknown, types: readonly RecordType[] = RECORD_TYPES, limit = SEARCH_LIMIT) {
-  const q = parse(searchQuerySchema, rawQuery);
-  const results = await Promise.all(types.map((type) => adapterFor(type).search(ctx, q, limit)));
+  const query = parseSearchQuery(parse(searchQuerySchema, rawQuery));
+  if (!query) return [];
+  const results = await Promise.all(types.map((type) => adapterFor(type).search(ctx, query, limit)));
   return results.flat();
 }

@@ -78,10 +78,12 @@ Stated plainly so that nobody relies on something that is not there.
 
 ## Shared record kit (G2)
 
-- The record registry covers risks, exceptions, assets and business processes (G3). Controls, treatments, assessments and the
-  later modules are not registered yet, so they have no shared comments or related-record panels.
-- Registry search and related-record listing have no screen of their own until global search
-  (G7) and My Work (G6); the detail pages use the related records of their own domain.
+- The record registry covers risks, exceptions, assets, business processes, controls, assessed
+  controls, policies and policy versions, and evidence documents (G7). Treatments, assessments and
+  the later modules are not registered yet, so they have no shared comments or related-record
+  panels.
+- Related-record listing has no screen of its own; the detail pages use the related records of
+  their own domain. Registry search is used by global search (G7).
 - Comments are plain text. There are no mentions, notifications, attachments on comments,
   threads or reactions. A correction is shown as a new comment marked as a correction; the
   original stays.
@@ -218,6 +220,31 @@ Stated plainly so that nobody relies on something that is not there.
 - Rolling back the delegation migration keeps decisions taken under a delegation but drops who
   they were taken for; the audit events still record it. Rolling back the jobs migration removes
   every notification and run.
+
+## Global search (G7)
+
+- Each word must start a word in the record. There is no stemming (`backups` does not find
+  "backup"), no spelling tolerance, no phrase or OR search and no search inside a word (`ware`
+  does not find "ransomware"). The configuration is `simple`, so this holds in every language.
+- Searched text: identifiers, titles or names and the descriptive fields listed in
+  [GLOBAL_SEARCH.md](GLOBAL_SEARCH.md). Policy text, evidence version labels and file contents,
+  comments, treatments, assessments, assessed controls and policy versions are not searched;
+  types built later join when they are built.
+- At most five results per type, with no "show more" and no link to the register filtered by the
+  same words (each register's own search box uses a substring match, so it can list different
+  records). At most 1,000 candidates per type are examined; when more than that match and most
+  are hidden from the person, a visible match can be missed.
+- Ranking is by exact identifier, then PostgreSQL's `ts_rank` with title words weighted above
+  description words, then newest identifier. It does not consider status, recency of change or
+  how often a record is opened.
+- Response time is not padded, so it can differ when hidden records match; results and counts
+  never show them.
+- If the database fails unexpectedly during a search, the error message is logged as for any API
+  failure. The query sent to the database is built from letters and digits only, but such a
+  message could contain part of it.
+- The palette lists pages from the person's menu by name only. It has no actions (for example
+  "create a risk") and no recent searches; searches are not stored anywhere.
+- The header search that searched only the risk register is replaced by the palette.
 
 ## Exception management
 
