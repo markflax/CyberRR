@@ -187,7 +187,8 @@ renewal, and is revoked when the cyber risk manager rejects its retrospective re
   and both databases (it writes a `.env` with random credentials inside the runner; the
   workflow holds no application secrets), `npm ci`, `npm run db:generate`, `npm run verify`,
   `npm run build`, then `npm audit`.
-- Job `e2e`: the same database setup, then `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` with the
+- Job `e2e`: the same database setup, a `prisma migrate deploy` of the test database (Playwright
+  waits for `/api/v1/health`, which needs the schema, before its global setup would migrate), then `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` with the
   Chrome on the runner image. Test results and the Playwright report are uploaded when it fails.
 - `npm audit --omit=dev --audit-level=critical` fails the job. `npm audit --audit-level=high`
   is reported and does not fail it, because three high advisories in the Prisma toolchain have

@@ -88,6 +88,14 @@ jobs:
       - name: Create database roles and databases
         run: bash scripts/dev-db-setup.sh
       - run: npm run db:generate
+      - name: Migrate the test database
+        # Playwright waits for /api/v1/health before its global setup runs, and health needs the
+        # schema and its protections, so the migration cannot wait for the global setup.
+        run: >-
+          node --env-file=.env -e "require('node:child_process').execFileSync('npx',
+          ['prisma','migrate','deploy'],{stdio:'inherit',env:{...process.env,
+          MIGRATION_DATABASE_URL:process.env.TEST_MIGRATION_DATABASE_URL,
+          DATABASE_URL:process.env.TEST_MIGRATION_DATABASE_URL}})"
       - name: Playwright suite (installed Chrome)
         run: npm run test:e2e
       - name: Upload Playwright results on failure
