@@ -998,3 +998,107 @@ show content it did not rely on).
 **Consequence.** Existing exception evidence is unchanged and gains a number. A rollback of the
 catalog migration removes control and assessed-control links (documents linked only to controls
 stay, unlinked) and the numbers; re-applying numbers the documents again by creation time.
+
+---
+
+## ADR-026: Workflow and approval engine, with the Policy Library as its first user (platform phase G5)
+
+**Status:** accepted. Amends ADR-010.
+
+**Context.** ADR-010 fixed approval routing in code for Phase 1, and the exception module has its
+own step tables (ADR-018). Most later blades (framework mappings, the Statement of Applicability,
+templates, assessments, vendor reviews) need the same thing: a record version that someone else
+approves, routed by rules that governance can change without a release. G5 builds that engine
+once and uses it first for a Policy Library, which until now existed only as a free-text policy
+reference on exceptions.
+
+**Decisions.**
+
+1. **Lifecycle in code, routing in data.** Each record type's states and transitions stay in
+   code. A `WorkflowDefinitionVersion` holds, per organization and record type, a JSON document
+   validated by Zod and by checks against the record type's descriptor: stages run in order, the
+   steps of a stage run in parallel, a step may carry a condition on facts of the record (`in`,
+   `notIn`, `equals`, `all`, `any`, `not`, nested at most 4 deep), and its approvers are roles or a
+   role taken from a fact (`roleFromFact`, used for a policy's approval authority). A stage has
+   SLA days and escalation roles. Required fields per state and the excluded parties are part of
+   the definition. Every definition must keep at least one unconditional step and must exclude
+   the submitter. Named individual approvers and numeric thresholds are not supported: a policy
+   has no amounts, and naming people in configuration would bypass role and clearance checks.
+   Both can be added with a record type that needs them.
+2. **Definitions change by proposal (ADR-015).** `workflow.manage` proposes a new version
+   (validated; the JSON and a change summary are stored with their SHA-256), `workflow.approve`
+   activates or rejects it with a rationale. The decider is never the proposer, in the service and
+   in a CHECK (`WorkflowDefinitionVersion_decider_not_proposer`). Activation supersedes the
+   version in force in the same transaction; one active version per organization and record type
+   is a partial unique index. Every organization gets the default policy definition from the
+   migration (existing organizations) or from bootstrap (new ones). Runs in progress keep the
+   definition version and the steps they were routed with.
+3. **Approval binds to an immutable record version and its hash.** Submitting writes a
+   `RecordVersion` (insert-only for the runtime role) holding the canonical JSON of the material
+   content and its SHA-256 (`src/server/canonical.ts`: sorted keys, arrays as given, dates as
+   ISO strings; the services sort id lists before hashing). A `WorkflowInstance` records the
+   definition version, the record version, the submitter and the excluded party ids; its
+   `ApprovalStep` rows carry the record version, the hash, the eligible roles, the status
+   (waiting, pending, approved, returned, invalidated; a step whose condition does not apply is not created) and the SLA due time. A decision
+   names the record version and hash the decider saw; a mismatch is refused as stale. Decisions
+   (`ApprovalDecision`) are insert-only for the runtime role.
+4. **Segregation of duties in three places.** The engine refuses a decider who is excluded or who
+   does not hold an eligible role. The database refuses the same: a CHECK
+   (`ApprovalDecision_segregation_of_duties`) against the submitter and excluded party ids
+   recorded on the decision, and a trigger that refuses the insert unless those ids equal the
+   run's, the step is pending, the record version and hash are the step's, and the decider is an
+   active member holding one of the step's eligible roles. For a policy the excluded parties are
+   the submitter, the version's authors (the person who created it and the last editor) and the
+   document owner. One person decides at most one step of a run (a unique index on run and
+   decider). A submission with a step that no
+   eligible, non-excluded active person can decide is refused, naming the step.
+5. **A material change invalidates.** Saving a change to a version in review ends the run
+   (withdrawn), invalidates its open steps and returns the version to draft; resubmission creates a
+   new record version. A save that changes nothing material is reported as unchanged and leaves the
+   run alone. Resubmitting unchanged content after a withdrawal reuses the existing record version.
+   Withdrawing a version in review or approved needs a reason and ends the run the same way.
+   Returning a step ends the run and returns the version to draft.
+6. **Policy Library.** `PolicyDocument` (`POL-YYYY-NNNN`; policy, standard, procedure,
+   guideline or technical baseline; a named business owner; classification) and `PolicyVersion`
+   (text, change summary, effective and review dates, approval authority, audience, business units
+   and regions; status draft, in review, approved, published or superseded). One version at a time
+   is open and one is published; publishing an approved version supersedes the previous one. The
+   default definition routes a compliance review (compliance manager or cyber risk manager), then
+   the version's approval authority, plus the CISO for a document of type Policy whose authority
+   is someone else. Database triggers allow only the lifecycle transitions above and keep a
+   version's content unchanged once it is approved. Documents link to library controls (they
+   implement it) and exceptions may name the published version they deviate from.
+7. **Visibility.** Policies are organization-wide: visible with `policy.view` to the owner, the
+   creator and anyone cleared for the classification. G1 scope (business unit, legal entity,
+   region) does not narrow them; a version's business units and regions describe applicability,
+   not access. `policy.manage` is `any` for the CISO, cyber risk manager and compliance manager and
+   `party` (owned or created) for the security analyst, business risk owner and control owner.
+   `policy.approve` goes to the roles that can be a version's approval authority (CISO, cyber risk
+   manager, compliance manager, risk approver, executive); the executive gains it so a policy can
+   name an executive authority, and holds nothing else new. `policy.export`: CISO, cyber risk
+   manager, compliance manager, internal auditor. The permission count rises from 46 to 52.
+8. **Evidence on a policy version.** `POLICY_VERSION` is an evidence subject (supporting
+   document, consultation record, approval record, other). Evidence can be added while the version
+   is a draft or in review and is frozen once it is approved; evidence is not part of the hashed
+   content, so adding it during review does not invalidate decisions.
+9. **Exceptions.** `Exception.deviatedPolicyVersionId` (nullable) names a published policy
+   version. It is not called `policyVersionId` because that column already holds the exception
+   routing policy version (ADR-018). A trigger refuses a version that is not published or belongs
+   to another organization; the link becomes part of the exception's material content only when
+   set, so existing exception hashes are unchanged.
+10. **Escalation and delegation.** An overdue step is shown as overdue with its escalation roles,
+    and listed for those roles on the approvals page; nothing is sent (notifications are G6).
+    `ApprovalDelegation` is recorded with its checks (time-boxed, delegate differs from delegator)
+    but the engine does not use it until G6.
+
+**Alternatives not taken.** A general BPMN engine or library (large, and the lifecycle guards
+differ per record type; no new framework without need). Reusing the exception step tables (they
+are specific to the exception's routing policy and stay as they are). Bulk approval (forbidden by
+the plan). Recomputing the definition hash in SQL (the canonical form is defined in TypeScript;
+the stored hash is written by the service and checked for format only). Narrowing policies by G1
+scope (a policy applies across the organization even when its applicability is narrower).
+
+**Consequence.** ADR-010's routing for risks and ADR-018's for exceptions are unchanged; they can
+move onto the engine in later phases. A rollback of the policy migration removes the policy
+tables, the exception link and policy evidence links; a rollback of the engine migration removes
+definitions and runs. Re-applying gives every organization the default definition again.

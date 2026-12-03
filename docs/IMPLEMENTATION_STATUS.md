@@ -13,8 +13,9 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G2: shared record kit | delivered: one record registry absorbing the evidence subject adapters, shared comments (now also on risks, `risk.comment`), standard detail tabs, shared record and register components, column chooser, saved views per register with exception register views (ADR-023) |
 | G3: organization context and inventory | delivered: organization structure administration, asset and business process inventory with crown jewels, data classification, owners, scope and provenance, asset CSV import, risk to asset and process links, process to asset links, exception scope items pointing at assets (ADR-024) |
 | G4: shared evidence library | delivered: evidence on library controls and on assessed controls next to exception evidence, EVD numbers and catalog fields, review by someone other than the uploader (append-only), expiry derived when read, classification floor on linking, Evidence Library register and document page with hidden-link count, reuse across records, library evidence in the assessment wizard, completeness by required role, control detail page (ADR-025, [EVIDENCE_LIBRARY.md](EVIDENCE_LIBRARY.md)) |
-| G5: workflow and approval engine, with the Policy Library | next |
-| G6 to G41 | not started; see section 8 of the plan |
+| G5: workflow and approval engine, with the Policy Library | delivered: approval definitions as versioned data changed by proposal and approval (`/admin/workflows`), immutable record versions with SHA-256, approval runs and steps with SLA and escalation shown, append-only decisions bound to the record version and hash, segregation of duties in the service, engine and database, material change invalidating open steps; the Policy Library (`/policies`) with documents, versions, approval, publication, control links, evidence on a version, and exceptions naming the published version they deviate from (ADR-026, [POLICY_LIBRARY.md](POLICY_LIBRARY.md)) |
+| G6: scheduler, notifications and My Work | next |
+| G7 to G41 | not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -25,7 +26,7 @@ folded into the platform plan.
 |---|---|
 | Application shell | authenticated layout, navigation with unbuilt modules hidden and expandable groups shown by permission, breadcrumbs |
 | Authentication | next-auth sessions; development sign-in outside production |
-| Authorization | 22 roles, 46 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets and business processes |
+| Authorization | 22 roles, 52 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets and business processes |
 | Organization hierarchy | legal entities, regions, business units as risk, exception and inventory attributes and filters; administered at `/admin/organization` (create, rename, place a business unit in a legal entity and region; reason required; names unique ignoring case; audited; no deletion) |
 | Asset inventory | `/inventory/assets`: register with filters (kind, data classification, status, owner, business unit, region, crown jewels only), saved views, column chooser and CSV export; create, edit with concurrency check, retire and reactivate with reason (no deletion); detail page with related risks, business processes and exceptions (hidden ones counted), comments and history; CSV import with check, all-or-nothing import and provenance |
 | Business processes | `/inventory/processes`: register, saved views, export; create, edit, retire and reactivate; stated criticality and recovery time and point objectives; link and unlink the assets a process depends on |
@@ -37,6 +38,8 @@ folded into the platform plan.
 | Scoring engine | versioned 5×5, explanations, independent inherent, residual and target |
 | Controls | library with a detail page per control (overview, linked risks, evidence with design and operating coverage, history); per-assessment design and operating effectiveness with a library evidence item or an evidence reference |
 | Evidence library | `/evidence`: register of documents the reader may see with filters (type, review, expiry, records supported, owner, status), saved views, column chooser and audited CSV export; document page with catalog (edited with a concurrency check), review history and accept or reject by someone other than the uploader, versions and downloads, records supported (hidden ones counted, not named) and history; one document linked to several controls, assessed controls and exceptions with a role on each; linking refused below the record's classification; documents relied on by a closed record take no new versions |
+| Policy Library | `/policies`: register of the documents the reader may see with search, filters (type, state, classification, owner), saved views, column chooser and audited CSV export (without the text); create a document with its first draft; edit the draft (text, dates, approval authority, audience, business units, geography); submit, withdraw with reason, publish, start a new version; document page with overview, relationships (controls that implement it, exceptions that deviate from it), evidence on the open version, versions and approval runs, history. See [POLICY_LIBRARY.md](POLICY_LIBRARY.md) |
+| Workflow engine | approval definitions per record type validated by schema and record type, proposed and approved by different people (`/admin/workflows`); runs routed by condition with sequential stages and parallel steps; decisions on the policy page bound to an immutable record version and its hash; policy steps listed on the approvals page; overdue steps shown with their escalation roles; delegation recorded but unused (G6) |
 | Appetite | enterprise and per-category statements; evaluation; Accept does not hide a breach |
 | Treatment | strategy, action, owner, due date, target risk; treatment record created on approval |
 | Treatment progress | start, report complete with evidence reference, independent validation or rejection, cancel with reason, change due date with reason (original kept); segregation of duties (service and database); risk lifecycle follows its treatments; rating never changed |
@@ -54,12 +57,12 @@ folded into the platform plan.
 | Exception management (Phase 1) | see [EXCEPTION_MANAGEMENT.md](EXCEPTION_MANAGEMENT.md): request from scratch or from a risk; seven-step guided form with saved drafts and live submission checks shared with the server; four independently assessed positions scored by the engine; compensating controls from the library; immutable versions with SHA-256; routed approval (security concurrence, then acceptance by the named risk owner with a tier approver by rating or tolerance); segregation of duties and one decision per person per version (service and database); information requests and resubmission; rejection and withdrawal; no backdating; validity and expiry derived from dates when read; authorization periods and risk acceptance records (append-only); register with filters, sort, paging and CSV export; My Exceptions, My Approvals with a navigation count, Expiring, Overdue, Risk Acceptance Records and exception audit history; Exceptions tab and Request exception action on risks; 19 default categories with 4 subcategories and policy v1 for every organization |
 | Exception management (Phase 2) | renewal as a new approved version (no automatic extension, no backdating after a lapse, history and cumulative age kept, CISO escalation from the third renewal) with a Renewal Requests list; suspension and reinstatement (expiry unchanged); revocation by the CISO with period termination; closure with independent validation (service and database); emergency path (CISO-only approval, 72-hour limit, mandatory retrospective review that revokes on rejection, no renewal); periodic reviews with review-overdue status and filters; reassessment flags on linked risks, cleared by an approved risk assessment; non-waivable requirements in the policy (empty by default); policy v2 and workflow `exception-v2` |
 | Exception management (Phase 3) | evidence on exceptions in a shared, subject-agnostic library (see [ADR-020](DECISION_LOG.md)): upload of PDF, PNG, JPEG, Word, Excel, PowerPoint and text files up to 10 MiB checked by content, SHA-256 on every file and verified on download, optional ClamAV scanning (off by default, fail closed), notes in a safe Markdown subset and external links, immutable versions with a change note, classification per version that cannot fall, required flag, legal hold and retention date, supersede with reason, completeness of the category's required documentation, evidence frozen on terminal exceptions, append-only comments; every mutation and download audited; cross-site check on every mutating API route |
-| Export | CSV of the filtered risk, exception, asset, business process and evidence registers; authorized, audited, formula-safe |
-| API | `GET /api/v1/health`, `/risks`, `/risks/export`, `/exceptions`, `/exceptions/export`, `/assets/export`, `/processes/export`; exception evidence: `GET` and `POST /exceptions/{number}/evidence`, `POST .../{evidenceId}/versions`, `GET .../versions/{version}` (download); evidence library: `POST /evidence/upload`, `POST /evidence/{evidenceId}/versions`, `GET /evidence/{evidenceId}/versions/{version}`, `GET /evidence/export` |
+| Export | CSV of the filtered risk, exception, asset, business process, evidence and policy registers; authorized, audited, formula-safe |
+| API | `GET /api/v1/health`, `/risks`, `/risks/export`, `/exceptions`, `/exceptions/export`, `/assets/export`, `/processes/export`; exception evidence: `GET` and `POST /exceptions/{number}/evidence`, `POST .../{evidenceId}/versions`, `GET .../versions/{version}` (download); evidence library: `POST /evidence/upload`, `POST /evidence/{evidenceId}/versions`, `GET /evidence/{evidenceId}/versions/{version}`, `GET /evidence/export`; policy library: `GET /policies/export` |
 | User administration | add users, change roles, deactivate and reactivate; reason required; no self-change; authority re-checked inside the transaction; audited |
 | Organization bootstrap | `npm run org:bootstrap` creates a real organization and its first administrator in one transaction |
 | Database protection check | the application refuses to serve if audit triggers, integrity constraints or audit privilege restrictions are missing |
-| Demo data | fictional enterprise, 54 risks and 26 exceptions (including renewed, renewal pending, suspended, closure pending, closed, revoked and emergency examples), 10 assets and 4 business processes marked as simulated, with 17 links to risks, 5 control evidence documents (3 reviewed, 1 expired, 1 also supporting an exception), created through domain services; removal script |
+| Demo data | fictional enterprise, 54 risks and 26 exceptions (including renewed, renewal pending, suspended, closure pending, closed, revoked and emergency examples), 10 assets and 4 business processes marked as simulated, with 17 links to risks, 5 control evidence documents (3 reviewed, 1 expired, 1 also supporting an exception), 4 policy documents (2 in force, 1 waiting for the CISO's approval, 1 draft), created through domain services; removal script |
 
 ## Delivered, not verified
 
@@ -91,7 +94,7 @@ notifications and scheduled processing to G6, integrations and AI to G20 and G36
 
 Not started: control testing, evidence on modules other than controls, assessed controls and
 exceptions (each later module adds its own subject), framework mapping in the product, POA&M,
-configurable workflow, notifications, indicators, integrations, incident materiality,
+configurable workflow for records other than policies, notifications, indicators, integrations, incident materiality,
 quantification, board reporting, and the five platform blades (assessments, third-party risk,
 policy and control mapping, dashboards and reporting, AI and analytics).
 
@@ -152,6 +155,15 @@ protections check refuses requests until the new triggers, checks and the revoke
 and TRUNCATE on `EvidenceReview` are present. The demo control evidence appears only after the
 demo organization is removed and re-seeded, which needs the owner's approval; without it the
 library holds only existing exception evidence.
+
+The G5 migrations (`20261209000000_policy_enums`, `20261209000100_workflow_engine`,
+`20261209000200_policy_library`) are additive: every existing organization receives the default
+policy approval definition, existing exceptions keep their free-text policy reference and start
+with no Policy Library link. Apply them with `npm run db:deploy` and regenerate the client with
+`npm run db:generate`; the protections check refuses requests until the new triggers, checks,
+unique indexes and revoked privileges are present. The demo policies appear only after the demo
+organization is removed and re-seeded, which needs the owner's approval; without it the Policy
+Library is empty.
 
 ## Repository
 

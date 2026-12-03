@@ -26,6 +26,9 @@ document explains the model; it does not repeat every column.
 | `20261207000100_inventory` | organization context and inventory (G3, ADR-024): `Asset`, `BusinessProcess`, `ProcessAsset`, `RiskAsset`, `RiskProcess`; `ExceptionScopeItem.assetId` (nullable, next to the text identifier); `Comment.assetId` and `Comment.businessProcessId` as third and fourth arcs of the comment subject; `ImportBatch.module` (default `risks`, so existing batches become risk imports); the checks, triggers and unique indexes listed below; DELETE and TRUNCATE on `Asset` and `BusinessProcess` revoked from the runtime role. DDL generated from the schema diff; rules written by hand. Rollback SQL: `prisma/rollback/20261207000100_inventory.sql` (it deletes every asset, process, inventory link, inventory comment and asset import batch; exception scope items keep their text) |
 | `20261208000000_evidence_subject_enums` | `EvidenceType`, `EvidenceCollectionMethod` and `EvidenceReviewStatus` types, `CounterKind` value `EVIDENCE` and `EvidenceSubjectType` values `CONTROL` and `ASSESSMENT_CONTROL` (G4). Enum only, separate for the same reason as above; not rolled back |
 | `20261208000100_evidence_catalog` | shared evidence library (G4, ADR-025): catalog columns, `evidenceNumber` (backfilled per organization and year in creation order, counters moved past them), review summary columns and `ownerId` on `Evidence`; `EvidenceLink.controlId` and `assessmentControlId` with one unique index each; `EvidenceReview`; `AssessmentControl.evidenceId`; the checks, triggers and privilege restriction listed below. Rollback SQL: `prisma/rollback/20261208000100_evidence_catalog.sql` |
+| `20261209000000_policy_enums` | `WorkflowRecordType` (`POLICY_VERSION`), `WorkflowInstanceStatus`, `ApprovalStepStatus`, `ApprovalDecisionKind`, `PolicyDocumentType` and `PolicyVersionStatus` types; `CounterKind` value `POLICY` and `EvidenceSubjectType` value `POLICY_VERSION`. Separate because new enum values cannot be used in the transaction that adds them. Rollback: none (enum values are left in place; unused) |
+| `20261209000100_workflow_engine` | workflow and approval engine (G5, ADR-026): `WorkflowDefinitionVersion`, `RecordVersion`, `WorkflowInstance`, `ApprovalStep`, `ApprovalDecision`, `ApprovalDelegation`, with the checks, triggers and privilege restrictions listed below; every existing organization receives the default policy approval definition (version 1, active). Rollback SQL: `prisma/rollback/20261209000100_workflow_engine.sql` |
+| `20261209000200_policy_library` | Policy Library (G5, ADR-026): `PolicyDocument`, `PolicyVersion`, `PolicyVersionBusinessUnit`, `PolicyVersionRegion`, `PolicyControl`; `policyVersionId` arcs on `RecordVersion`, `WorkflowInstance` and `EvidenceLink`; `Exception.deviatedPolicyVersionId` (nullable, starts empty); the checks and triggers listed below. Rollback SQL: `prisma/rollback/20261209000200_policy_library.sql` |
 
 ## Entities
 
@@ -46,7 +49,12 @@ Organization ─┬─ LegalEntity
               │              └─ FileScanResult
               ├─ Evidence ─┬─ EvidenceVersion ── StoredFile
               │            ├─ EvidenceReview (of one version)
-              │            └─ EvidenceLink ── Exception | Control | AssessmentControl
+              │            └─ EvidenceLink ── Exception | Control | AssessmentControl | PolicyVersion
+              ├─ WorkflowDefinitionVersion (per record type; one active, one pending)
+              ├─ PolicyDocument ─┬─ PolicyVersion ─┬─ PolicyVersionBusinessUnit · PolicyVersionRegion
+              │                  │                 └─ RecordVersion ── WorkflowInstance ── ApprovalStep ── ApprovalDecision
+              │                  └─ PolicyControl ── Control
+              ├─ ApprovalDelegation (recorded; used from G6)
               ├─ Comment (exclusive-arc subject: Risk, Exception, Asset or BusinessProcess)
               ├─ Asset (owners, business unit, legal entity, region, provenance)
               ├─ BusinessProcess ── ProcessAsset ── Asset
@@ -118,6 +126,16 @@ Organization ─┬─ LegalEntity
 | `ExceptionRenewal` | one renewal request: sequence, status (draft, pending, approved, rejected, withdrawn, cancelled), justification, progress, previous expiry, who and when, the submitted version, the decision time and note, and the period it granted |
 | `ExceptionReview` | one periodic review: who, when, outcome, notes, the date it was due and the next review date. Append-only for the runtime role |
 | `RiskAcceptanceRecord` | formal acceptance of an exception's residual risk: who, under which authority, accepted score and rating, appetite status, scoring, exception and policy versions, conditions, validity. Append-only for the runtime role |
+| `WorkflowDefinitionVersion` | an approval definition for one record type: version, status (pending approval, active, superseded, rejected), `isActive`, the JSON definition and its SHA-256, change summary, proposer, approver or rejecter and rationale. One active and one pending per organization and record type |
+| `RecordVersion` | the immutable material content of a record as submitted (`content` JSON and its SHA-256), version number, reason (submission or resubmission), who; an exclusive arc to the subject (`policyVersionId`). Insert-only for the runtime role |
+| `WorkflowInstance` | one approval run: the definition version and record version it was routed with, status (in progress, approved, returned, withdrawn), submitter, excluded party ids, completion time; subject arc `policyVersionId`, one run in progress per policy version |
+| `ApprovalStep` | one routed step of a run: stage and key, labels, eligible roles, escalation roles, record version and hash, status (waiting, pending, approved, returned, invalidated), SLA due time, decision time |
+| `ApprovalDecision` | the decision on a step: approve or return, rationale, the record version and hash decided, the decider, and the run's submitter and excluded parties copied for the database check. One per step and one per person per run; insert-only for the runtime role |
+| `ApprovalDelegation` | a time-boxed delegation of approval from one person to another, with reason. Recorded with its checks; not used for decisions until G6 |
+| `PolicyDocument` | a governed document: number (`POL-YYYY-NNNN`), title, type, owner, classification, creator, `rowVersion` |
+| `PolicyVersion` | one version of a document: number, status (draft, in review, approved, published, superseded), text, change summary, effective and review dates, approval authority (a role), audience, the approved record version, approval, publication and supersession times, creator and last editor, `rowVersion`. One open and one published per document |
+| `PolicyVersionBusinessUnit`, `PolicyVersionRegion` | the business units and regions a version applies to; none means all. Fixed once the version leaves draft |
+| `PolicyControl` | a library control that implements a document: who linked it and when |
 | `AuditEvent` | append-only history |
 
 ## Enumerations
@@ -135,7 +153,10 @@ SUBMITTED is defined but not used as a resting state), `ExceptionRequestSource`,
 and `ExceptionTerminationReason`. The evidence layer adds `EvidenceContentKind`,
 `FileStorageBackend`, `FileScanStatus` and `EvidenceSubjectType` (`EXCEPTION`, `CONTROL`, `ASSESSMENT_CONTROL`); the library adds `EvidenceType`, `EvidenceCollectionMethod` and `EvidenceReviewStatus` (`ACCEPTED`, `REJECTED`). The inventory adds `AssetKind`,
 `InventoryStatus`, `ProcessCriticality` and `VerificationStatus` (`VERIFIED`, `UNVERIFIED`,
-`SIMULATED`, `AI_DRAFT`; the service refuses `AI_DRAFT` on inventory records).
+`SIMULATED`, `AI_DRAFT`; the service refuses `AI_DRAFT` on inventory records). The workflow engine adds `WorkflowRecordType`,
+`WorkflowInstanceStatus`, `ApprovalStepStatus` and `ApprovalDecisionKind`; the Policy Library adds
+`PolicyDocumentType` and `PolicyVersionStatus`, the `CounterKind` value `POLICY` and the
+`EvidenceSubjectType` value `POLICY_VERSION`.
 
 `AcceptanceStatus` and `MonitoringStatus` are set on approval (an Accept strategy marks the risk
 as requiring formal acceptance) but have no workflow of their own yet; formal acceptance
@@ -214,6 +235,14 @@ records arrive in Phase 2.
 | One open (draft or pending) renewal per exception; one termination per period | partial unique index `ExceptionRenewal_one_open_per_exception`; unique index `ExceptionPeriodTermination_periodId_key` |
 | Terminations and reviews have a note of at least 10 characters; a reassessment flag has a reason and time | checks `ExceptionPeriodTermination_note_required`, `ExceptionReview_notes_required`, `ExceptionRiskLink_reassessment_recorded` |
 | Runtime role cannot UPDATE, DELETE or TRUNCATE period terminations or reviews | privileges revoked from `crip_app` (no trigger; the owner role can) |
+| Record versions and approval decisions cannot be updated, deleted or truncated; definitions, runs, steps, delegations, policy documents and policy versions cannot be deleted or truncated | privileges revoked from `crip_app`; checked at start-up |
+| A definition's decider is not its proposer; a decision records who and when; active matches status; one active and one pending per record type; the stored definition and its hash do not change after proposal | checks `WorkflowDefinitionVersion_decider_not_proposer`, `_decision_recorded`, `_active_matches_status`, partial unique indexes `_one_active`, `_one_pending`, trigger `workflow_definition_integrity` |
+| A run excludes its submitter; its completion matches its status; its subject is the one its type names, in its organization, with only allowed status changes | checks `WorkflowInstance_submitter_excluded`, `WorkflowInstance_completion_matches_status`, `WorkflowInstance_subject_matches_type`, triggers `workflow_instance_integrity`, `workflow_instance_policy_version` |
+| A step has an approver role, a valid SLA, times that match its status and only allowed status changes; it moves to approved or returned only with a decision | checks `ApprovalStep_has_approver`, `ApprovalStep_sla_valid`, `ApprovalStep_times_match_status`, trigger `approval_step_integrity` |
+| A decision is by someone other than the submitter and the excluded parties, for a pending step of a run in progress, on the step's record version and hash, by an active member holding an eligible role; one per step and one per person per run | check `ApprovalDecision_segregation_of_duties`, trigger `approval_decision_integrity`, unique indexes `ApprovalDecision_stepId_key`, `ApprovalDecision_instanceId_decidedById_key` |
+| A policy number has its published form; a version's review date is after its effective date; text is bounded; approval, publication and supersession are recorded with their status; one open and one published version per document; only allowed status changes; content cannot change once approved; applicability rows change only while the version is a draft | checks `PolicyDocument_number_format`, `PolicyVersion_review_after_effective`, `PolicyVersion_text_bounded`, `PolicyVersion_lifecycle_recorded`, partial unique indexes `PolicyVersion_one_open_per_document`, `PolicyVersion_one_published_per_document`, triggers `policy_version_integrity`, `policy_version_business_unit_integrity`, `policy_version_region_integrity` |
+| An exception names only a published policy version of its organization; policy controls, record versions and evidence links stay in their organization | triggers `exception_deviated_policy_version`, `policy_control_same_organization`, `record_version_same_organization`, `evidence_link_same_organization` |
+| Evidence is attached to a policy version only before it is approved | trigger `evidence_link_same_organization` |
 | Band ranges valid; tolerance not below appetite; levels positive; counters non-negative | check constraints |
 
 Limitation: the table owner or a superuser can disable triggers. Audit history is

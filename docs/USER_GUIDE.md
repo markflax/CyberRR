@@ -127,6 +127,9 @@ assessment with a reason.
 On approval the risk shows its new position, the previous approved assessment is kept as
 history, and a treatment record is created unless the strategy is Accept.
 
+Policy approval steps waiting for you are listed under **Policy approvals** on the same page.
+Each links to the policy, where you read the version and decide it.
+
 ## Risk detail
 
 Tabs: Overview, Assessment, Controls, Treatment, Approvals, Assets and Processes, Exceptions and
@@ -338,6 +341,36 @@ that you can see (and how many others exist, without naming them), and its histo
 - **Closed records.** Once a document supports a closed exception or a submitted assessment, it
   takes no new versions. Add a new document instead.
 
+## Policy Library
+
+**Control Assurance → Policy Library** lists the policies, standards, procedures, guidelines and
+technical baselines you may see: those you own or created, and those within your clearance.
+Filter by type, state (in force, not yet in force, in review, review overdue), classification and
+owner, save views, and export (CISO, Cyber Risk Manager, Compliance Manager, Internal Auditor).
+See [POLICY_LIBRARY.md](POLICY_LIBRARY.md) for the full rules.
+
+- **Writing.** The CISO, a Cyber Risk Manager or a Compliance Manager can create a document; a
+  Security Analyst, Business Risk Owner or Control Owner can manage documents they own or created.
+  **New policy document** asks for the title, type, owner (a named business person) and
+  confidentiality, and creates an empty first draft. On the **Versions and approval** tab, write
+  the text, choose the effective and next review dates, the approval authority, the audience and,
+  if it applies only to some, the business units and geography. The tab lists what is still
+  missing before you can submit.
+- **Approval.** **Submit for approval** sends the version to a compliance review, then to the
+  approval authority you chose, and also to the CISO for a document of type Policy whose authority
+  is someone else. The submitter, the authors and the owner cannot approve it. An approver reads
+  the version on the same tab, chooses Approve or Return for changes, writes a rationale and
+  confirms which record version they reviewed. Changing a version in review ends its approval:
+  it goes back to draft and must be submitted again.
+- **Publishing.** When every step has approved, someone who can manage the document publishes
+  it. It is then in force, and the previous version is superseded. To revise it, **Start a new
+  version**; a summary of changes is required.
+- **Relationships and evidence.** Link the controls that implement a document on its
+  **Relationships** tab, where the exceptions that deviate from it are also listed. Attach
+  supporting documents on the **Evidence** tab until the version is approved.
+- **Exceptions.** In step 2 of an exception request, **Policy Library document** names the
+  published version the exception deviates from.
+
 ## Position Snapshots
 
 Open **Position Snapshots** (CISO and cyber risk manager). Enter a unique label and choose
@@ -379,6 +412,6 @@ System Administrators add people, change their roles and access scope and deacti
 Importing risks or assets from Excel or JSON, updating existing risks or assets by import,
 importing business processes, deleting organization structure entries, shared saved views (views are personal), notifications, adding a
 treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
-reports. For evidence: removing a link, and a report of stored files no document uses. For exceptions: creating a risk from an exception, remediation plans,
+reports. For evidence: removing a link, and a report of stored files no document uses. For policies: acknowledgements, review reminders, retiring a document, bulk approval and delegation. For exceptions: creating a risk from an exception, remediation plans,
 reminders and the overview dashboard. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

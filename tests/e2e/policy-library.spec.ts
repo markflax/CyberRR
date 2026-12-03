@@ -40,9 +40,10 @@ test("a standard is written, reviewed and approved by others, published, and ref
   await signInAs(page, "Marcus Oyelaran");
   await page.goto("/policies");
   await page.getByRole("link", { name: "New policy document" }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
-  await page.getByLabel("Document type", { exact: true }).selectOption({ label: "Standard" });
-  await page.getByLabel("Owner", { exact: true }).selectOption({ label: "Sam Okafor (Identity and Access Lead)" });
+  await page.waitForURL("**/policies/new");
+  await page.getByLabel(/^Title/).fill(title);
+  await page.getByLabel(/^Document type/).selectOption({ label: "Standard" });
+  await page.getByLabel(/^Owner/).selectOption({ label: "Sam Okafor (Identity and Access Lead)" });
   await page.getByRole("button", { name: "Create policy document" }).click();
   await page.waitForURL(/\/policies\/POL-\d{4}-\d{4,}\?tab=versions$/);
   const policyNumber = new URL(page.url()).pathname.split("/").at(-1)!;
