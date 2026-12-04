@@ -238,7 +238,6 @@ export async function publishVendorIntakeStarterTemplate(tx: Tx, submitter: Requ
 
   const definition = await activeDefinition(tx, submitter.organizationId, "ASSESSMENT_TEMPLATE");
   const { content, bundle } = await workingContent(tx, t);
-  const sha = templateContentSha256(content);
   const issues = templateSubmissionIssues(definition.definition, submissionSource(t, bundle, null));
   if (issues.length) throw workflow("The vendor intake template is not ready to publish.");
 
