@@ -110,6 +110,16 @@ import {
   startVendorIntake,
 } from "@/server/domains/vendor/intake/service";
 import {
+  createVendorContract,
+  recordContractLegalSignOff,
+  reviewContractClause,
+} from "@/server/domains/vendor/contracts/service";
+import {
+  completeOffboardingItem,
+  startVendorOffboarding,
+  validateOffboardingItem,
+} from "@/server/domains/vendor/offboarding/service";
+import {
   createBusinessUnit,
   createLegalEntity,
   createRegion,
@@ -912,6 +922,54 @@ export async function approveVendorOnboardingAction(vendorNumber: string, rowVer
   if (result.ok) {
     revalidatePath("/vendors/intake");
     revalidatePath(`/vendors/intake/${vendorNumber}`);
+    revalidatePath(`/vendors/inventory/${vendorNumber}`);
+  }
+  return result;
+}
+
+export async function createVendorContractAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => createVendorContract(ctx, input));
+  if (result.ok) {
+    revalidatePath("/vendors/contracts");
+    if (result.data.vendorNumber) revalidatePath(`/vendors/inventory/${result.data.vendorNumber}`);
+    if (result.data.contractNumber) revalidatePath(`/vendors/contracts/${result.data.contractNumber}`);
+  }
+  return result;
+}
+
+export async function reviewContractClauseAction(contractNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => reviewContractClause(ctx, contractNumber, input));
+  if (result.ok) revalidatePath(`/vendors/contracts/${contractNumber}`);
+  return result;
+}
+
+export async function recordContractLegalSignOffAction(contractNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => recordContractLegalSignOff(ctx, contractNumber, input));
+  if (result.ok) revalidatePath(`/vendors/contracts/${contractNumber}`);
+  return result;
+}
+
+export async function startVendorOffboardingAction(vendorNumber: string, rowVersion: number) {
+  const result = await run((ctx) => startVendorOffboarding(ctx, { vendorNumber, rowVersion }));
+  if (result.ok) {
+    revalidatePath("/vendors/offboarding");
+    revalidatePath(`/vendors/offboarding/${vendorNumber}`);
+    revalidatePath(`/vendors/inventory/${vendorNumber}`);
+  }
+  return result;
+}
+
+export async function completeOffboardingItemAction(vendorNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => completeOffboardingItem(ctx, vendorNumber, input));
+  if (result.ok) revalidatePath(`/vendors/offboarding/${vendorNumber}`);
+  return result;
+}
+
+export async function validateOffboardingItemAction(vendorNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => validateOffboardingItem(ctx, vendorNumber, input));
+  if (result.ok) {
+    revalidatePath("/vendors/offboarding");
+    revalidatePath(`/vendors/offboarding/${vendorNumber}`);
     revalidatePath(`/vendors/inventory/${vendorNumber}`);
   }
   return result;

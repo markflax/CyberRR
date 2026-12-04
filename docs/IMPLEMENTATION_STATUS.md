@@ -32,7 +32,8 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G21: vendor inventory and tiering | delivered: vendor register with tiering model `g21-tier-v1`, services and contacts schema, risk links, Third-Party Risk Management blade (inventory tab only), five `vendor.*` permissions (95 total); see [VENDOR_INVENTORY.md](VENDOR_INVENTORY.md) and ADR-042 |
 | G22: vendor intake and lifecycle | delivered: twelve-question intake template, routing for security/privacy/legal reviews, onboarding lifecycle `vendor-lifecycle-v1`, generalized `RiskAcceptanceRecord` for vendor approval with open linked risks, Vendor Intake tab; no new permissions; see [VENDOR_INTAKE.md](VENDOR_INTAKE.md) and ADR-043 |
 | G23: due diligence and vendor assessments | delivered: vendor evidence with due-diligence roles, `EvidenceAttestationDetail`, six original questionnaire starters plus licensed-template attestation on publish; vendor-linked engagement assessments; finding and exception presets; Due Diligence through Vendor Exceptions tabs; no new permissions (95); see [VENDOR_DUE_DILIGENCE.md](VENDOR_DUE_DILIGENCE.md) and ADR-044 |
-| G24 to G41 | G24 contract reviews next; remainder not started; see section 8 of the plan |
+| G24: contract security reviews and offboarding | delivered: `VendorContract` (CTR-) with the spec's 21-requirement checklist, legal sign-off by `LEGAL_REVIEWER`, expiry derived when read and contract reminders for named vendor owners; offboarding checklist with evidence, independent validation and archive on completion; Contract Reviews and Offboarding tabs; no new permissions (95); see [VENDOR_CONTRACTS.md](VENDOR_CONTRACTS.md) and ADR-045 |
+| G25 to G41 | G25 continuous monitoring next; remainder not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -51,6 +52,9 @@ folded into the platform plan.
 | Business processes | `/inventory/processes`: register, saved views, export; create, edit, retire and reactivate; stated criticality and recovery time and point objectives; link and unlink the assets a process depends on |
 | Vendor inventory | `/vendors/inventory` (`vendor.*`): register with filters, saved views, column chooser and audited CSV export; create, edit, retire and reactivate; tiering factors, recommended tier with explanation, confirm or override; risk links from the risk register; see [VENDOR_INVENTORY.md](VENDOR_INVENTORY.md) |
 | Vendor intake | `/vendors/intake` (`vendor.*`): start intake, twelve-question assessment, routing for security/privacy/legal reviews, onboarding lifecycle stages and approval with vendor risk acceptance when linked risks remain open; see [VENDOR_INTAKE.md](VENDOR_INTAKE.md) |
+| Vendor due diligence | `/vendors/due-diligence`, questionnaires and assessments (`vendor.*`, `template.view`, `engagement.view`); see [VENDOR_DUE_DILIGENCE.md](VENDOR_DUE_DILIGENCE.md) |
+| Contract reviews | `/vendors/contracts` (`vendor.*`): CTR- records, 21-item security checklist (not legal approval), legal sign-off by Legal Reviewer, end and renewal reminders; see [VENDOR_CONTRACTS.md](VENDOR_CONTRACTS.md) |
+| Vendor offboarding | `/vendors/offboarding` (`vendor.*`): ten-step checklist with optional evidence, owner completion and independent validation; see [VENDOR_CONTRACTS.md](VENDOR_CONTRACTS.md) |
 | Inventory links | Assets and Processes tab on a risk: link and unlink assets, processes and vendors (needs risk edit on the risk and view access to the target record; audited on the risk); an exception scope item may point at an asset the requester can see |
 | Risk register | create, edit (with concurrency check), standardized statement, identifiers, search, filters, sort, paging |
 | Ownership | explicit owner assignment; owner required to leave Draft (service and database) |
@@ -272,6 +276,12 @@ The G22 migrations (`20261225000000_g22_enums`, `20261225000100_vendor_lifecycle
 existing exception acceptance rows are unchanged. Apply them with `npm run db:deploy` and
 `npm run db:generate`; the protections check refuses requests until
 `RiskAcceptanceRecord_subject_exactly_one` is present.
+
+The G24 migrations (`20261227000000_g24_enums`, `20261227000100_contracts_offboarding`) are additive: they
+add contract and offboarding tables, the `CONTRACT` counter kind and notification rule `contract.expiring`;
+no existing row changes. Apply them with `npm run db:deploy` and regenerate the client with
+`npm run db:generate`; the protections check refuses requests until the new triggers, checks and revoked
+DELETE privileges are present.
 
 ## Repository
 

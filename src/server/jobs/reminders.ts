@@ -5,6 +5,7 @@ import { listMyExceptionApprovalSteps, listMyExceptionDeadlines } from "@/server
 import { dueWindow, uniqueItems, type WorkItem } from "@/server/domains/notification/rules";
 import { listMyMappingApprovals } from "@/server/domains/framework/mapping";
 import { listMyEngagementDeadlines } from "@/server/domains/engagement/service";
+import { listContractDeadlinesForOwners } from "@/server/domains/vendor/contracts/service";
 import { listMyAcknowledgements, listMyPolicyApprovals, listMyPolicyReviews } from "@/server/domains/policy/service";
 import { listMySoaApprovals } from "@/server/domains/soa/service";
 import { todayUtc } from "@/server/validation";
@@ -21,7 +22,7 @@ const day = (d: Date) => todayUtc(d);
  */
 export async function collectWorkItems(ctx: RequestContext, now: Date): Promise<WorkItem[]> {
   const today = todayUtc(now);
-  const [riskApprovals, exceptionSteps, policySteps, mappingSteps, soaSteps, deadlines, evidence, reviews, acknowledgements, engagementDeadlines] = await Promise.all([
+  const [riskApprovals, exceptionSteps, policySteps, mappingSteps, soaSteps, deadlines, evidence, reviews, acknowledgements, engagementDeadlines, contractDeadlines] = await Promise.all([
     can(ctx, "risk.view") ? listMyApprovals(ctx, RISK_APPROVAL_SCAN) : Promise.resolve(null),
     listMyExceptionApprovalSteps(ctx),
     listMyPolicyApprovals(ctx, now),
@@ -32,6 +33,7 @@ export async function collectWorkItems(ctx: RequestContext, now: Date): Promise<
     listMyPolicyReviews(ctx, now),
     listMyAcknowledgements(ctx, now),
     listMyEngagementDeadlines(ctx, now),
+    can(ctx, "vendor.view") ? listContractDeadlinesForOwners(ctx, now) : Promise.resolve([]),
   ]);
   const items: WorkItem[] = [];
 
@@ -112,6 +114,19 @@ export async function collectWorkItems(ctx: RequestContext, now: Date): Promise<
       dueOn: e.nextReassessmentOn,
       phase: e.nextReassessmentOn && e.nextReassessmentOn < today ? "OVERDUE" : "DUE_SOON",
     });
+  }
+  for (const c of contractDeadlines) {
+    if (c.dueOn) {
+      items.push({
+        rule: "contract.expiring",
+        subjectType: "VendorContract",
+        subjectId: c.id,
+        reference: `${c.contractNumber} (${c.vendor.vendorNumber})`,
+        href: `/vendors/contracts/${c.contractNumber}`,
+        dueOn: c.dueOn,
+        phase: c.expiry === "EXPIRED" ? "EXPIRED" : "DUE_SOON",
+      });
+    }
   }
   return uniqueItems(items);
 }

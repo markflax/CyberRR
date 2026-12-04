@@ -23,6 +23,7 @@ import { syncVendorBusinessUnits, vendorScalarData } from "../service";
 import { vendorInputSchema } from "../schemas";
 import { routeVendorIntake, VENDOR_INTAKE_ROUTING_VERSION, type VendorIntakeAnswers } from "./routing";
 import { ensureVendorIntakeTemplate } from "./template";
+import { assertContractReviewCompleteForVendor } from "../contracts/service";
 
 const startIntakeSchema = vendorInputSchema.extend({
   title: z.string().trim().min(3).max(200).optional(),
@@ -231,6 +232,9 @@ export async function advanceVendorOnboarding(ctx: RequestContext, vendorNumber:
     };
     const next = nextOnboardingStatus(vendor.lifecycleStatus, routing);
     if (!next) throw workflow("There is no next onboarding stage from this status.");
+    if (vendor.lifecycleStatus === "CONTRACT_REVIEW" && next === "PENDING_APPROVAL") {
+      await assertContractReviewCompleteForVendor(tx, ctx, vendor.id);
+    }
     await tx.vendor.update({ where: { id: vendor.id }, data: { lifecycleStatus: next, rowVersion: { increment: 1 } } });
     await tx.vendorIntake.update({ where: { id: intake.id }, data: { rowVersion: { increment: 1 } } });
     await recordAudit(tx, ctx, {

@@ -2030,3 +2030,26 @@ G24 contract reviews advance lifecycle beyond onboarding.
    `finding.view` and `exception.view`.
 
 **Consequence.** G24 adds contract security reviews; G26 adds the vendor respondent portal behind a flag.
+
+## ADR-045: Contract security reviews and offboarding (platform phase G24)
+
+**Status:** accepted. Implements G24 of the platform plan (Blade 2).
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261227000000_g24_enums` adds contract and offboarding enums plus
+   `CounterKind.CONTRACT`; `20261227000100_contracts_offboarding` adds `VendorContract`, clause reviews,
+   `VendorOffboarding` and items, with segregation-of-duties checks on validation.
+2. **Contracts** use `CTR-` identifiers, 21 fixed `VendorContractClauseRequirement` values, and statuses
+   including `PENDING_LEGAL`. Legal sign-off is a separate field recorded only by users with the
+   `LEGAL_REVIEWER` role. Onboarding cannot leave `CONTRACT_REVIEW` until the checklist is complete and
+   legal sign-off is recorded. Every UI shows that the checklist is not legal approval.
+3. **Reminders** reuse the G6 job with rule `contract.expiring` for named vendor owners when end or renewal
+   dates are within 30 days or past.
+4. **Offboarding** creates ten checklist items with default assignees from vendor owners; completion is
+   self-reported with optional evidence; validation refuses the completer and assigned owner (service and CHECK).
+   When every item is validated the vendor moves to `ARCHIVED`.
+5. **No new permissions** (95 total). Existing `vendor.view` and `vendor.manage` apply; legal sign-off is
+   role-gated only.
+
+**Consequence.** G25 adds continuous monitoring and fourth-party dependencies.
