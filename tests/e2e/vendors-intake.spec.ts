@@ -9,6 +9,11 @@ async function signInAs(page: Page, name: string) {
   await page.waitForURL("**/dashboard");
 }
 
+async function switchTo(page: Page, name: string) {
+  await page.context().clearCookies();
+  await signInAs(page, name);
+}
+
 test("procurement starts intake and the CISO approves through pending approval", async ({ page }) => {
   const vendorName = `E2E Intake Vendor ${Date.now()}`;
   await signInAs(page, "Marcus Oyelaran");
@@ -23,6 +28,7 @@ test("procurement starts intake and the CISO approves through pending approval",
   await page.getByRole("checkbox", { name: "Venue Operations" }).check();
   await page.getByRole("button", { name: "Start intake" }).click();
   await page.waitForURL(/\/vendors\/intake\/VND-\d{4}-\d{4}$/);
+  const vendorIntakeUrl = page.url();
 
   await page.getByLabel("What service is being purchased?").fill("Ticketing SaaS");
   await page.getByLabel("Who owns the business relationship?").fill("Nicole Brandt");
@@ -47,6 +53,8 @@ test("procurement starts intake and the CISO approves through pending approval",
     advanceButton = page.getByRole("button", { name: /Complete .* stage/ });
   }
 
+  await switchTo(page, "Dana Whitfield");
+  await page.goto(vendorIntakeUrl);
   await page.getByRole("button", { name: "Approve vendor onboarding" }).click();
   await expect(page.getByText(/· Active$/)).toBeVisible();
 });

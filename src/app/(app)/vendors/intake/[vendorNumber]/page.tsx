@@ -75,17 +75,21 @@ export default async function VendorIntakeDetailPage({ params }: PageProps) {
     regulatoryOrContractualObligations: responseMap.regulatory_obligations === true,
     materialSpendOrDataVolume: responseMap.material_exposure === true,
   };
-  const routing = vendor.intake.intakeCompletedAt != null
-    ? {
-        security: vendor.intake.requiresSecurityAssessment,
-        privacy: vendor.intake.requiresPrivacyImpactAssessment,
-        legal: vendor.intake.requiresLegalReview,
-        explanation: [] as string[],
-      }
-    : (() => {
-        const r = routeVendorIntake(answers);
-        return { security: r.requiresSecurityAssessment, privacy: r.requiresPrivacyImpactAssessment, legal: r.requiresLegalReview, explanation: r.explanation };
-      })();
+  const routed = routeVendorIntake(answers);
+  const routing =
+    vendor.intake.intakeCompletedAt != null
+      ? {
+          security: vendor.intake.requiresSecurityAssessment,
+          privacy: vendor.intake.requiresPrivacyImpactAssessment,
+          legal: vendor.intake.requiresLegalReview,
+          explanation: routed.explanation,
+        }
+      : {
+          security: routed.requiresSecurityAssessment,
+          privacy: routed.requiresPrivacyImpactAssessment,
+          legal: routed.requiresLegalReview,
+          explanation: routed.explanation,
+        };
 
   const roles = new Set(ctx.roles);
 

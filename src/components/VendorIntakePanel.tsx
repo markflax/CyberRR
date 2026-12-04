@@ -104,8 +104,8 @@ export function VendorIntakePanel({
                     id={q.questionKey}
                     className="input"
                     rows={2}
-                    defaultValue={String(local[q.questionKey] ?? "")}
-                    onBlur={(e) => {
+                    value={String(local[q.questionKey] ?? "")}
+                    onChange={(e) => {
                       const val = e.target.value;
                       setLocal((prev) => ({ ...prev, [q.questionKey]: val }));
                       void saveVendorIntakeResponseAction(vendorNumber, q.questionKey, val);
@@ -121,7 +121,7 @@ export function VendorIntakePanel({
         </section>
       )}
 
-      {routingExplanation.length > 0 && (
+      {(routingExplanation.length > 0 || lifecycleStatus !== "REQUESTED") && (
         <section className="panel">
           <h2 className="text-lg font-semibold">Routing</h2>
           <ul className="list-disc pl-5 text-sm">
