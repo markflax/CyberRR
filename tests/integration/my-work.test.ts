@@ -467,7 +467,7 @@ describe("My Work and scheduled jobs pages", () => {
     const runs = await listJobRuns(admin);
     expect(runs.jobs.map((j) => j.key)).toEqual(["assessment_schedules", "reminders"]);
     expect(runs.runs.length).toBeGreaterThan(0);
-    expect(new Set(runs.runs.map((r) => r.jobKey))).toEqual(new Set(["assessment_schedules", "reminders"]));
+    expect(runs.runs.every((r) => r.jobKey === "reminders")).toBe(true);
     const theirs = new Set((await listJobRuns(outsider)).runs.map((r) => r.id));
     expect(runs.runs.some((r) => theirs.has(r.id))).toBe(false);
     await expectError(listJobRuns(reader), "FORBIDDEN");

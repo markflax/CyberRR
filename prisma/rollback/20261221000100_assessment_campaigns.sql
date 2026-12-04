@@ -13,6 +13,10 @@ DROP FUNCTION IF EXISTS assessment_campaign_target_integrity();
 DROP TRIGGER IF EXISTS assessment_campaign_integrity ON "AssessmentCampaign";
 DROP FUNCTION IF EXISTS assessment_campaign_integrity();
 
+DROP INDEX IF EXISTS "EngagementAssessment_organizationId_nextReassessmentOn_idx";
+DROP INDEX IF EXISTS "EngagementAssessment_campaignId_idx";
+DROP INDEX IF EXISTS "EngagementAssessment_scheduleId_idx";
+
 ALTER TABLE "EngagementAssessment" DROP CONSTRAINT IF EXISTS "EngagementAssessment_scheduleId_fkey";
 ALTER TABLE "EngagementAssessment" DROP CONSTRAINT IF EXISTS "EngagementAssessment_campaignId_fkey";
 ALTER TABLE "EngagementAssessment" DROP COLUMN IF EXISTS "scheduleRunOn";

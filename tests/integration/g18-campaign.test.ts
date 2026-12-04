@@ -47,7 +47,10 @@ async function publishedTemplate(actor: RequestContext) {
 describe("G18 assessment campaigns", () => {
   it("creates one assessment per target idempotently", async () => {
     const { templateId, publicationId } = await publishedTemplate(manager);
-    const unit = await getDb().businessUnit.findFirstOrThrow({ where: { organizationId: org.organizationId }, select: { id: true } });
+    const unit = await getDb().businessUnit.create({
+      data: { organizationId: org.organizationId, name: `Campaign BU ${org.organizationId.slice(0, 8)}` },
+      select: { id: true },
+    });
     const draft = await createCampaignDraft(manager, { title: "BU quarterly campaign", templateId });
     await setCampaignTargets(manager, draft.id, {
       rowVersion: draft.rowVersion,
