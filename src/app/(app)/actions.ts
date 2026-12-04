@@ -102,6 +102,14 @@ import {
   updateVendor,
 } from "@/server/domains/vendor/service";
 import {
+  advanceVendorOnboarding,
+  approveVendorOnboarding,
+  completeVendorIntakeQuestionnaire,
+  recordVendorRiskAcceptance,
+  saveVendorIntakeResponse,
+  startVendorIntake,
+} from "@/server/domains/vendor/intake/service";
+import {
   createBusinessUnit,
   createLegalEntity,
   createRegion,
@@ -868,6 +876,45 @@ export async function overrideVendorTierAction(vendorId: string, input: { rowVer
   const result = await run((ctx) => overrideVendorTier(ctx, vendorId, input));
   if (result.ok) revalidatePath("/vendors/inventory", "layout");
   return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function startVendorIntakeAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => startVendorIntake(ctx, { ...vendorFormPayload(formData), title: String(formData.get("title") ?? "") || undefined }));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/vendors/intake");
+  redirect(`/vendors/intake/${result.data.vendorNumber}`);
+}
+
+export async function saveVendorIntakeResponseAction(vendorNumber: string, questionKey: string, value: unknown, rowVersion?: number) {
+  return run((ctx) => saveVendorIntakeResponse(ctx, vendorNumber, questionKey, value, rowVersion));
+}
+
+export async function completeVendorIntakeAction(vendorNumber: string, rowVersion: number) {
+  const result = await run((ctx) => completeVendorIntakeQuestionnaire(ctx, vendorNumber, { rowVersion }));
+  if (result.ok) revalidatePath(`/vendors/intake/${vendorNumber}`);
+  return result;
+}
+
+export async function advanceVendorOnboardingAction(vendorNumber: string, rowVersion: number) {
+  const result = await run((ctx) => advanceVendorOnboarding(ctx, vendorNumber, { rowVersion }));
+  if (result.ok) revalidatePath(`/vendors/intake/${vendorNumber}`);
+  return result;
+}
+
+export async function recordVendorRiskAcceptanceAction(vendorNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => recordVendorRiskAcceptance(ctx, vendorNumber, input));
+  if (result.ok) revalidatePath(`/vendors/intake/${vendorNumber}`);
+  return result;
+}
+
+export async function approveVendorOnboardingAction(vendorNumber: string, rowVersion: number) {
+  const result = await run((ctx) => approveVendorOnboarding(ctx, vendorNumber, { rowVersion }));
+  if (result.ok) {
+    revalidatePath("/vendors/intake");
+    revalidatePath(`/vendors/intake/${vendorNumber}`);
+    revalidatePath(`/vendors/inventory/${vendorNumber}`);
+  }
+  return result;
 }
 
 export async function checkAssetImportAction(content: string, fileName: string) {

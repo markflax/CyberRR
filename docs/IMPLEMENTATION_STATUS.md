@@ -30,7 +30,8 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G19: quantitative analysis | delivered: FAIR-aligned Monte Carlo analyses with reproducible seed, iteration count and engine version; current-state and mitigation scenarios; ALE, SLE, ARO, percentiles, loss exceedance curve and tornado sensitivity; ROSI comparison; optional risk link; submit and approve with segregation of duties; read-only when approved; `/assessments/quantitative`; four `quant.*` permissions; see [QUANTITATIVE_ANALYSIS.md](QUANTITATIVE_ANALYSIS.md) and ADR-040 |
 | G20: integration framework | delivered: connector registry, `IntegrationConnection`, `IntegrationSyncRun`, `ExternalRecordRef`, CISA KEV → `ThreatIndicatorRef`, `integration_sync` job, HMAC webhooks with replay protection, `INTEGRATION_*_ENABLED` flags off by default, Admin → Integrations catalog (criterion 16); one `integration.view` permission (90 total); see [INTEGRATIONS.md](INTEGRATIONS.md) and ADR-041 |
 | G21: vendor inventory and tiering | delivered: vendor register with tiering model `g21-tier-v1`, services and contacts schema, risk links, Third-Party Risk Management blade (inventory tab only), five `vendor.*` permissions (95 total); see [VENDOR_INVENTORY.md](VENDOR_INVENTORY.md) and ADR-042 |
-| G22 to G41 | G22 vendor intake next; remainder not started; see section 8 of the plan |
+| G22: vendor intake and lifecycle | delivered: twelve-question intake template, routing for security/privacy/legal reviews, onboarding lifecycle `vendor-lifecycle-v1`, generalized `RiskAcceptanceRecord` for vendor approval with open linked risks, Vendor Intake tab; no new permissions; see [VENDOR_INTAKE.md](VENDOR_INTAKE.md) and ADR-043 |
+| G23 to G41 | G23 due diligence next; remainder not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -48,6 +49,7 @@ folded into the platform plan.
 | Asset inventory | `/inventory/assets`: register with filters (kind, data classification, status, owner, business unit, region, crown jewels only), saved views, column chooser and CSV export; create, edit with concurrency check, retire and reactivate with reason (no deletion); detail page with related risks, business processes and exceptions (hidden ones counted), comments and history; CSV import with check, all-or-nothing import and provenance |
 | Business processes | `/inventory/processes`: register, saved views, export; create, edit, retire and reactivate; stated criticality and recovery time and point objectives; link and unlink the assets a process depends on |
 | Vendor inventory | `/vendors/inventory` (`vendor.*`): register with filters, saved views, column chooser and audited CSV export; create, edit, retire and reactivate; tiering factors, recommended tier with explanation, confirm or override; risk links from the risk register; see [VENDOR_INVENTORY.md](VENDOR_INVENTORY.md) |
+| Vendor intake | `/vendors/intake` (`vendor.*`): start intake, twelve-question assessment, routing for security/privacy/legal reviews, onboarding lifecycle stages and approval with vendor risk acceptance when linked risks remain open; see [VENDOR_INTAKE.md](VENDOR_INTAKE.md) |
 | Inventory links | Assets and Processes tab on a risk: link and unlink assets, processes and vendors (needs risk edit on the risk and view access to the target record; audited on the risk); an exception scope item may point at an asset the requester can see |
 | Risk register | create, edit (with concurrency check), standardized statement, identifiers, search, filters, sort, paging |
 | Ownership | explicit owner assignment; owner required to leave Draft (service and database) |
@@ -258,6 +260,17 @@ install the `integration_sync` job, and revoke DELETE on `IntegrationSyncRun` an
 `npm run db:generate`; the protections check refuses requests until the new triggers, checks, unique
 indexes and revoked privileges are present. CISA KEV sync stays off until
 `INTEGRATION_CISA_KEV_ENABLED` is set to `true` with M10 approval.
+
+The G21 migrations (`20261224000000_g21_enums`, `20261224000100_vendors`) are additive: they add
+vendor inventory tables and enums; no existing row changes. Apply them with `npm run db:deploy` and
+`npm run db:generate`.
+
+The G22 migrations (`20261225000000_g22_enums`, `20261225000100_vendor_lifecycle`,
+`20261225000200_risk_acceptance_subjects`) are additive: they extend lifecycle enums, add
+`VendorIntake`, generalize `RiskAcceptanceRecord` subjects and add vendor arcs on record versions;
+existing exception acceptance rows are unchanged. Apply them with `npm run db:deploy` and
+`npm run db:generate`; the protections check refuses requests until
+`RiskAcceptanceRecord_subject_exactly_one` is present.
 
 ## Repository
 

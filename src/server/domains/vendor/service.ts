@@ -186,7 +186,7 @@ async function assertVendorReferences(db: Db | Tx, ctx: RequestContext, input: V
   if (issues.length > 0) throw validation("Some fields need attention.", issues);
 }
 
-async function syncVendorBusinessUnits(tx: Tx, ctx: RequestContext, vendorId: string, businessUnitIds: string[] | undefined): Promise<void> {
+export async function syncVendorBusinessUnits(tx: Tx, ctx: RequestContext, vendorId: string, businessUnitIds: string[] | undefined): Promise<void> {
   if (businessUnitIds === undefined) return;
   const ids = [...new Set(businessUnitIds)].sort();
   await tx.vendorBusinessUnit.deleteMany({ where: { organizationId: ctx.organizationId, vendorId } });
@@ -197,7 +197,7 @@ async function syncVendorBusinessUnits(tx: Tx, ctx: RequestContext, vendorId: st
   }
 }
 
-function vendorScalarData(input: VendorInput) {
+export function vendorScalarData(input: VendorInput) {
   return {
     legalName: input.legalName,
     tradingName: input.tradingName ?? null,

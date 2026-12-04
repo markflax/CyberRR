@@ -1983,3 +1983,26 @@ implementations without changing dedupe or provenance rules.
 
 **Consequence.** G22 intake and lifecycle, G23 assessments and G25 monitoring extend this inventory without
 changing identifier or tier-history rules.
+
+## ADR-043: Vendor intake and lifecycle (platform phase G22)
+
+**Status:** accepted. Implements G22 of the platform plan (Blade 2, Vendor Intake).
+
+**Decisions.**
+
+1. **Three additive migrations.** `20261225000000_g22_enums` extends lifecycle, assessment and workflow
+   enums; `20261225000100_vendor_lifecycle` adds `VendorIntake`, engagement and record-version links;
+   `20261225000200_risk_acceptance_subjects` generalizes `RiskAcceptanceRecord` with a subject check.
+2. **Intake as a published vendor-intake template** (twelve questions in `lib/vendor-intake.ts`) backed by
+   an `EngagementAssessment` on the vendor. Routing version `g22-routing-v1` derives security, privacy and
+   legal review requirements in pure functions (`intake/routing.ts`).
+3. **Onboarding lifecycle** in code (`vendor/lifecycle.ts`, version `vendor-lifecycle-v1`) with manual stage
+   advances; optional security assessment is skipped when routing does not require it.
+4. **Vendor approval** requires CISO or cyber risk manager, excludes the intake requester, and refuses
+   approval when linked open assessed risks exist without a vendor-subject `RiskAcceptanceRecord` bound to a
+   vendor `RecordVersion`. Exception acceptance rows are unchanged.
+5. **No new permissions** (95 total). Intake uses existing `vendor.manage` and `vendor.view`; inventory
+   manual create remains `ACTIVE`, intake creates `REQUESTED`.
+
+**Consequence.** G23 due diligence attaches evidence and assessments to vendors already in the inventory;
+G24 contract reviews advance lifecycle beyond onboarding.

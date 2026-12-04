@@ -4,6 +4,7 @@ import { DEFAULT_POLICY_WORKFLOW, POLICY_WORKFLOW } from "@/server/domains/polic
 import { DEFAULT_SOA_WORKFLOW, SOA_WORKFLOW } from "@/server/domains/soa/workflow";
 import { DEFAULT_ENGAGEMENT_WORKFLOW, ENGAGEMENT_WORKFLOW } from "@/server/domains/engagement/workflow";
 import { DEFAULT_TEMPLATE_WORKFLOW, TEMPLATE_WORKFLOW } from "@/server/domains/template/workflow";
+import { DEFAULT_VENDOR_WORKFLOW, VENDOR_WORKFLOW } from "@/server/domains/vendor/workflow";
 import type { RecordTypeDescriptor, WorkflowDefinition } from "./definition";
 
 /** Every record type the workflow engine routes, with what it exposes and the definition it starts with. */
@@ -35,5 +36,10 @@ export const WORKFLOW_RECORD_TYPES: Record<
     descriptor: ENGAGEMENT_WORKFLOW,
     defaultDefinition: DEFAULT_ENGAGEMENT_WORKFLOW,
     changeSummary: "Default engagement assessment approval: one approval by the CISO, who did not submit or assess it.",
+  },
+  VENDOR: {
+    descriptor: VENDOR_WORKFLOW,
+    defaultDefinition: DEFAULT_VENDOR_WORKFLOW,
+    changeSummary: "Vendor onboarding approvals are enforced in the vendor intake service; no default workflow stages are seeded.",
   },
 };

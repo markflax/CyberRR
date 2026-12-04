@@ -49,6 +49,7 @@ export const REQUIRED_CHECK_CONSTRAINTS = [
   "ExceptionApprovalDecision_segregation_of_duties",
   "ExceptionApprovalDecision_rationale_required",
   "RiskAcceptanceRecord_validity_range",
+  "RiskAcceptanceRecord_subject_exactly_one",
   "ExceptionAuthorizationPeriod_range",
   "ExceptionPolicyVersion_active_matches_status",
   "Exception_suspension_recorded",

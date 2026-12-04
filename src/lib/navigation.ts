@@ -119,7 +119,7 @@ export const NAVIGATION: NavGroup[] = [
         children: [
           { label: "Overview", href: "/vendors", enabled: false },
           { label: "Vendor Inventory", href: "/vendors/inventory", enabled: true, permission: "vendor.view" },
-          { label: "Vendor Intake", href: "/vendors/intake", enabled: false },
+          { label: "Vendor Intake", href: "/vendors/intake", enabled: true, permission: "vendor.view" },
           { label: "Due Diligence", href: "/vendors/due-diligence", enabled: false },
           { label: "Questionnaires", href: "/vendors/questionnaires", enabled: false },
           { label: "Vendor Assessments", href: "/vendors/assessments", enabled: false },

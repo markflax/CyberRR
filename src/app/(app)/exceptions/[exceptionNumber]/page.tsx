@@ -617,13 +617,16 @@ function ApprovalsTab({ ex, pending }: { ex: ExceptionDetail; pending: ReturnTyp
           <EmptyState title="No acceptance record yet">A record is written when the last approval authorizes the exception.</EmptyState>
         ) : (
           <dl>
-            {ex.acceptances.map((r) => (
+            {ex.acceptances.map((r) => {
+              if (!r.exceptionVersion) return null;
+              return (
               <Field key={r.id} name={fmtDate(r.acceptedAt)}>
                 <span className="font-semibold">{r.acceptedBy.name}</span> accepted <RatingBadge rating={r.acceptedRating as RatingKey | null} score={r.acceptedScore} /> residual risk (<AppetiteBadge status={r.appetiteStatus} />) for version {r.exceptionVersion.version}, valid {fmtDate(r.validFrom)} to {fmtDate(r.validTo)}, under {r.decisionAuthority}.
                 <div className="mt-1 text-muted">{r.rationale}</div>
                 {r.conditions && <div className="mt-1 text-xs"><span className="font-semibold">Conditions:</span> {r.conditions}</div>}
               </Field>
-            ))}
+              );
+            })}
           </dl>
         )}
       </Panel>
