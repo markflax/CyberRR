@@ -16,6 +16,7 @@ import { createTestOrg, riskInput } from "./helpers";
 type Org = Awaited<ReturnType<typeof createTestOrg>>;
 
 let org: Org;
+let admin: RequestContext;
 let manager: RequestContext;
 let procurement: RequestContext;
 let scopedManager: RequestContext;
@@ -43,6 +44,7 @@ const tierFactors = (rowVersion: number) => ({
 
 beforeAll(async () => {
   org = await createTestOrg("G21 Vendor Org");
+  admin = await org.user("admin", ["SYSTEM_ADMINISTRATOR"]);
   manager = await org.user("crm", ["CYBER_RISK_MANAGER"]);
   ownerId = (await org.user("owner", ["BUSINESS_RISK_OWNER"])).userId;
   procurement = await org.user("proc", ["PROCUREMENT"]);
@@ -50,7 +52,7 @@ beforeAll(async () => {
   buA = await db.businessUnit.create({ data: { organizationId: org.organizationId, name: "Vendor BU A" } });
   buB = await db.businessUnit.create({ data: { organizationId: org.organizationId, name: "Vendor BU B" } });
   const scopedPerson = await org.user("scoped-vm", ["VENDOR_MANAGER"]);
-  await setUserScope(manager, scopedPerson.userId, {
+  await setUserScope(admin, scopedPerson.userId, {
     businessUnitIds: [buA.id],
     legalEntityIds: [],
     regionIds: [],
