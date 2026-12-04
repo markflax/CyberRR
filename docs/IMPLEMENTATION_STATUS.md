@@ -27,8 +27,9 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G16: automated findings and proposed risks | delivered: template finding rules evaluated on engagement submit and approval against frozen answers; generated findings start Proposed with rule, question and answer citations; triage accept to Open, merge into an existing finding or dismiss with a reason; propose a risk unchanged (manual, Draft and unassessed); Assessment Findings tab; `EngagementAssessmentFinding` links; PROPOSED and DISMISSED finding statuses; no new permissions (85); see [FINDINGS_AND_REMEDIATION.md](FINDINGS_AND_REMEDIATION.md) and ADR-037 |
 | G17: qualitative scoring depth and prioritization | delivered: factor ratings on risk assessments, 3×3/4×4/5×5 scoring models, versioned prioritization weights, risk trend and treatment priority on the risk, Assessment Configuration tab; see ADR-038 |
 | G18: campaigns, schedules and Blade 1 overview | delivered: assessment campaigns that issue a published template to business units, assets or processes; recurring schedules materialized by the `assessment_schedules` job; reassessment due dates and reminders; Overview, Campaigns and Scheduled tabs with registered overview metrics (trends unavailable until G27); no new permissions (85); see [ENGAGEMENT_ASSESSMENTS.md](ENGAGEMENT_ASSESSMENTS.md) and ADR-039 |
-| G19: quantitative analysis | delivered: FAIR-aligned Monte Carlo analyses with reproducible seed, iteration count and engine version; current-state and mitigation scenarios; ALE, SLE, ARO, percentiles, loss exceedance curve and tornado sensitivity; ROSI comparison; optional risk link; submit and approve with segregation of duties; read-only when approved; `/assessments/quantitative`; four `quant.*` permissions (89 total); see [QUANTITATIVE_ANALYSIS.md](QUANTITATIVE_ANALYSIS.md) and ADR-040 |
-| G20 to G41 | not started; see section 8 of the plan |
+| G19: quantitative analysis | delivered: FAIR-aligned Monte Carlo analyses with reproducible seed, iteration count and engine version; current-state and mitigation scenarios; ALE, SLE, ARO, percentiles, loss exceedance curve and tornado sensitivity; ROSI comparison; optional risk link; submit and approve with segregation of duties; read-only when approved; `/assessments/quantitative`; four `quant.*` permissions; see [QUANTITATIVE_ANALYSIS.md](QUANTITATIVE_ANALYSIS.md) and ADR-040 |
+| G20: integration framework | delivered: connector registry, `IntegrationConnection`, `IntegrationSyncRun`, `ExternalRecordRef`, CISA KEV → `ThreatIndicatorRef`, `integration_sync` job, HMAC webhooks with replay protection, `INTEGRATION_*_ENABLED` flags off by default, Admin → Integrations catalog (criterion 16); one `integration.view` permission (90 total); see [INTEGRATIONS.md](INTEGRATIONS.md) and ADR-041 |
+| G21 to G41 | G21 vendor inventory next; remainder not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -40,7 +41,8 @@ folded into the platform plan.
 | Application shell | authenticated layout, navigation with unbuilt modules hidden and expandable groups shown by permission, breadcrumbs, command palette (Ctrl+K) for pages and global search |
 | Global search | across risks, exceptions, policies, controls, evidence documents, assets and business processes by identifier, title and description, with PostgreSQL full-text search; each type only with its view permission and visibility; at most five results per type; see [GLOBAL_SEARCH.md](GLOBAL_SEARCH.md) |
 | Authentication | next-auth sessions; development sign-in outside production |
-| Authorization | 22 roles, 89 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets and business processes |
+| Integrations | `/admin/integrations` (`integration.view`): catalog status for every spec-named connector; CISA KEV sync when `INTEGRATION_CISA_KEV_ENABLED` is true; threat indicators with source and verification status; `npm run jobs:run -- --job integration_sync`; inbound webhooks at `/api/v1/integrations/webhooks/{org}/{connector}` |
+| Authorization | 22 roles, 90 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets and business processes |
 | Organization hierarchy | legal entities, regions, business units as risk, exception and inventory attributes and filters; administered at `/admin/organization` (create, rename, place a business unit in a legal entity and region; reason required; names unique ignoring case; audited; no deletion) |
 | Asset inventory | `/inventory/assets`: register with filters (kind, data classification, status, owner, business unit, region, crown jewels only), saved views, column chooser and CSV export; create, edit with concurrency check, retire and reactivate with reason (no deletion); detail page with related risks, business processes and exceptions (hidden ones counted), comments and history; CSV import with check, all-or-nothing import and provenance |
 | Business processes | `/inventory/processes`: register, saved views, export; create, edit, retire and reactivate; stated criticality and recovery time and point objectives; link and unlink the assets a process depends on |
@@ -246,6 +248,14 @@ add quantitative analysis tables and enums plus the `QUANT_ANALYSIS` counter kin
 changes. Apply them with `npm run db:deploy` and regenerate the client with `npm run db:generate`;
 the protections check refuses requests until the new triggers, checks, unique indexes and revoked
 DELETE privileges are present.
+
+The G20 migrations (`20261223000000_g20_enums`, `20261223000100_integrations`) are additive: they
+add integration connections, sync runs, external references, threat indicators and webhook nonces,
+install the `integration_sync` job, and revoke DELETE on `IntegrationSyncRun` and
+`IntegrationWebhookNonce`. Apply them with `npm run db:deploy` and regenerate the client with
+`npm run db:generate`; the protections check refuses requests until the new triggers, checks, unique
+indexes and revoked privileges are present. CISA KEV sync stays off until
+`INTEGRATION_CISA_KEV_ENABLED` is set to `true` with M10 approval.
 
 ## Repository
 

@@ -11,6 +11,7 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
     "audit.view": "any",
     "config.manage": "any",
     "integration.manage": "any",
+    "integration.view": "any",
     "user.manage": "any",
     "job.view": "any",
   },
@@ -22,6 +23,7 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
     "snapshot.capture": "any",
     "snapshot.view": "any",
     "job.view": "any",
+    "integration.view": "any",
   },
   CYBER_RISK_MANAGER: {
     "dashboard.view": "any",
@@ -30,6 +32,7 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
     "snapshot.capture": "any",
     "snapshot.view": "any",
     "job.view": "any",
+    "integration.view": "any",
   },
   SECURITY_ANALYST: {
     "dashboard.view": "any",
@@ -53,6 +56,7 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
   INTERNAL_AUDITOR: {
     "dashboard.view": "any",
     "audit.view": "any",
+    "integration.view": "any",
   },
   COMPLIANCE_MANAGER: {
     "dashboard.view": "any",

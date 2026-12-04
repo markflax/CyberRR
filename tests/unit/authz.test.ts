@@ -99,7 +99,9 @@ describe("role matrix", () => {
     for (const role of ["READ_ONLY_USER", "BOARD_VIEWER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {
       // An executive may be named a policy's approval authority (ADR-026); internal audit plans,
       // performs and reviews control tests and finalizes deficiency classifications (ADR-033).
-      const allowed = (p: string) => (role === "EXECUTIVE" && p === "policy.approve") || (role === "INTERNAL_AUDITOR" && AUDIT_TESTING.includes(p));
+      const allowed = (p: string) =>
+        (role === "EXECUTIVE" && p === "policy.approve")
+        || (role === "INTERNAL_AUDITOR" && (AUDIT_TESTING.includes(p) || p === "integration.view"));
       for (const p of changes) expect(can(ctx([role]), p), `${role} ${p}`).toBe(allowed(p));
     }
   });

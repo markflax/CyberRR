@@ -650,7 +650,11 @@ in G21); what they check is unchanged.
 
 - `tests/unit/quant.test.ts`: seeded reproducibility, triangular mean, percentiles, loss exceedance
   curve, rounding, ROSI arithmetic and vulnerability clamping.
-- `tests/unit/quant-authz.test.ts`: four `quant.*` permissions (89 total) and role holders.
+- `tests/unit/quant-authz.test.ts`: four `quant.*` permissions and role holders.
+- `tests/unit/integration.test.ts`: backoff, dedupe keys, webhook HMAC verification, audit redaction, catalog status labels.
+- `tests/unit/integration-authz.test.ts`: `integration.view` (90 permissions total) and role holders.
+- `tests/integration/g20-integration.test.ts`: KEV import dedupe, environment flag blocks sync, webhook replay protection, integration audit actor.
+- `tests/e2e/integrations.spec.ts`: Admin → Integrations reflects the registry (CISA KEV built, Sentinel not built).
 - `tests/integration/g19-quant.test.ts`: iteration cap, read-only after approval, stored seed on results.
 - `tests/e2e/quantitative.spec.ts`: create an analysis, add a mitigation scenario, run simulation and
   open the comparison table.

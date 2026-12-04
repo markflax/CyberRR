@@ -1934,3 +1934,27 @@ per-scenario results only.
 
 **Consequence.** G33 scenario templates can reference approved quantitative analyses; G34 can extend
 ROSI and correlation without changing stored engine version 1 runs.
+
+## ADR-041: Integration framework (platform phase G20)
+
+**Status:** accepted. Implements G20 of the platform plan (criterion 16).
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261223000000_g20_enums` and `20261223000100_integrations` add
+   connections, sync runs, external dedupe references, threat indicators, webhook nonces, the
+   `integration_sync` job, integrity triggers and revoked DELETE on sync runs and webhook nonces.
+2. **Connector registry in code** lists every spec-named integration with a catalog status; only
+   `cisa_kev` is implemented in this phase. NIST NVD is interface-only; commercial connectors stay
+   `NOT_BUILT` until G40.
+3. **Environment kill switches** (`INTEGRATION_CISA_KEV_ENABLED`, etc.) gate network egress (M10).
+   Database `IntegrationConnection.enabled` reflects successful sync health, not operator intent alone.
+4. **Inbound webhooks** use HMAC-SHA256 with timestamp skew and a unique nonce table for replay
+   protection. Webhook routes are unauthenticated; organization is resolved from the URL slug.
+5. **Audit** uses `actorType = INTEGRATION` and `serviceIdentity = integration`. Audit JSON is passed
+   through a redaction helper so secret material never persists.
+6. **One permission added (90 total).** `integration.view` (system administrator, CISO, cyber risk
+   manager, internal auditor). `integration.manage` is unchanged (system administrator only).
+
+**Consequence.** G25 continuous monitoring and G40 commercial connectors extend the registry and add
+implementations without changing dedupe or provenance rules.

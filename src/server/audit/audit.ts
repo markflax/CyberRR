@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { RequestContext } from "@/server/authz/authorize";
+import { sanitizeAuditValues } from "@/server/domains/integration/sanitize";
 import type { Tx } from "@/server/db";
 import { forbidden } from "@/server/errors";
 
@@ -61,6 +62,35 @@ export interface SystemContext {
   /** Lower-case service name, for example "scheduler". */
   serviceIdentity: string;
   correlationId: string;
+}
+
+/** Integration connectors act under a fixed service identity (G20). */
+export interface IntegrationAuditContext {
+  organizationId: string;
+  correlationId: string;
+}
+
+/** Appends an audit event for an inbound or scheduled integration (actor type INTEGRATION). */
+export async function recordIntegrationAudit(tx: Tx, ctx: IntegrationAuditContext, input: AuditInput): Promise<void> {
+  await tx.auditEvent.create({
+    data: {
+      organizationId: ctx.organizationId,
+      actorId: null,
+      actorType: "INTEGRATION",
+      serviceIdentity: "integration",
+      actorLabel: "Integration (integration)",
+      action: input.action,
+      recordType: input.recordType,
+      recordId: input.recordId,
+      recordLabel: input.recordLabel ?? null,
+      previousValues: toJson(sanitizeAuditValues(input.previousValues)),
+      newValues: toJson(sanitizeAuditValues(input.newValues)),
+      rationale: input.rationale ?? null,
+      approvalReference: input.approvalReference ?? null,
+      sourceSystem: input.sourceSystem ?? "integration",
+      correlationId: ctx.correlationId,
+    },
+  });
 }
 
 /** Appends an audit event for an action of a service. Same transaction rule as `recordAudit`. */

@@ -1,40 +1,52 @@
 # Integrations
 
-## Current state
+## Current state (G20)
 
-**No integrations are implemented.** The platform does not connect to any external system other
-than Microsoft Entra ID for sign-in, and that connection has not been tested against a real
-tenant.
+An **integration framework** connects inbound data sources read-only. Connectors are **off by default**
+(`INTEGRATION_<NAME>_ENABLED` must be `true` in the environment). Secrets are stored by **reference**
+(an environment variable name on `IntegrationConnection.secretRef`), never in the database, logs,
+audit values or exports.
 
-The system names in the demo data (Navigator, Oracle ERP, Polaris, Easyjob, Microsoft 365) are
-labels on fictional risks. Nothing is read from or written to those systems.
+### Built connectors
 
-The "Integrations" navigation item is disabled. The `integration.manage` permission exists in
-the permission table for later use and guards nothing yet.
-
-## What exists that integrations can build on
-
-- `AuditEvent.sourceSystem` records where a change originated; it is `platform` for everything
-  today.
-- The read API in [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
-- CSV export.
-
-## Planned (not started)
-
-| Integration | Purpose | Phase |
+| Connector | Key | What it does |
 |---|---|---|
-| File import (CSV, Excel, JSON) | bulk load of risks with validation and rollback | 1, outstanding |
-| Entra ID groups | role assignment from directory groups | 2 |
-| Email or Teams notifications | approvals and overdue items | 2 |
-| Ticketing | treatment actions as tickets | 3 |
-| Vulnerability and asset sources | evidence for likelihood and control operation | 3 |
+| CISA Known Exploited Vulnerabilities | `cisa_kev` | Pulls the public JSON feed into `ThreatIndicatorRef` with source attribution and deduplication |
 
-## Rules for any integration
+Scheduled sync runs under the service identity `integration` (`actorType = INTEGRATION` in audit
+history) via `npm run jobs:run -- --job integration_sync`.
 
-- Credentials come from a secret store or environment, never from source or the database in
-  clear text.
-- Imported data is labelled with its source and time, and never overwrites an approved
-  assessment.
-- Simulated or sample data is labelled as such in the UI.
-- Sending enterprise data to an external service, creating external tickets and sending external
-  notifications each require explicit approval before being enabled.
+### Administration
+
+**Administration → Integrations** (`/admin/integrations`, permission `integration.view`) lists
+**every integration named in the platform specification** with its true catalog status (not built,
+interface only, built and not verified, or verified on a date). Unbuilt connectors have no action
+buttons.
+
+### Webhooks
+
+`POST /api/v1/integrations/webhooks/{organizationSlug}/{connectorKey}` accepts signed payloads when
+the connector is enabled and a webhook secret is configured. Requests must include
+`X-CyberRR-Signature`, `X-CyberRR-Timestamp` and `X-CyberRR-Nonce`. Replayed nonces are refused.
+
+### Other integration-related behaviour
+
+- **Microsoft Entra ID** sign-in exists but has not been verified against a tenant (`entra_directory`
+  in the catalog).
+- **CSV / JSON / OSCAL import** and **framework catalogs** are in-product file workflows, not outbound
+  connectors (`file_import` is marked verified in the catalog).
+- **Email and Teams** notification adapters (G6) are listed in the catalog and remain off unless
+  explicitly enabled.
+
+## Rules
+
+- Credentials come from a secret store or environment, never from source or the database in clear text.
+- Imported data is labelled with its source, observation time and verification status.
+- Simulated or sample connector output outside demo organizations is forbidden.
+- Sending enterprise data off the machine requires explicit approval (M10) per connector or channel.
+
+## Planned (G40 and later)
+
+Commercial connectors (Sentinel, Defender, vulnerability platforms, CMDB, ticketing, ratings vendors)
+ship one at a time after API and licence verification. See section 8.8 of
+[GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md).
