@@ -73,14 +73,14 @@ describe("workflow definition", () => {
 });
 
 describe("navigation", () => {
-  it("enables Templates and Builder under Automated Risk Assessments", () => {
-    const blade = NAVIGATION.find((g) => g.label === "Automated Risk Assessments");
-    expect(blade?.items[0]).toBeDefined();
-    const children = blade?.items[0]?.children ?? [];
+  it("enables Templates and Builder under Assessments", () => {
+    const blade = NAVIGATION.find((g) => g.label === "Assessments");
+    const templates = blade?.items.find((i) => i.label === "Templates");
+    expect(templates).toBeDefined();
+    const children = templates?.children ?? [];
     expect(children.find((c) => c.href === "/assessments/templates")?.enabled).toBe(true);
     expect(children.find((c) => c.href === "/assessments/builder")?.enabled).toBe(true);
-    expect(children.find((c) => c.href === "/assessments/all")?.enabled).toBe(true);
-    expect(children.find((c) => c.href === "/assessments/findings")?.enabled).toBe(true);
+    expect(children.find((c) => c.href === "/assessments/builder")?.permission).toBe("template.manage");
   });
 });
 

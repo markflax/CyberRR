@@ -158,51 +158,44 @@ describe("control register", () => {
   });
 });
 
-describe("Policy and Control Mapping navigation (Blade 3)", () => {
-  const group = NAVIGATION.find((g) => g.label === "Policy and Control Mapping");
-  const parent = group?.items[0] as NavItem & { children: NavItem[] };
+describe("Compliance navigation (UX1)", () => {
+  const compliance = NAVIGATION.find((g) => g.label === "Compliance");
+  const controls = compliance?.items.find((i) => i.label === "Controls") as NavItem & { children: NavItem[] };
+  const policies = compliance?.items.find((i) => i.label === "Policies") as NavItem & { children: NavItem[] };
+  const frameworks = compliance?.items.find((i) => i.label === "Frameworks") as NavItem & { children: NavItem[] };
 
-  it("replaces the Control Assurance group with one parent item whose children are its tabs", () => {
-    expect(NAVIGATION.find((g) => g.label === "Control Assurance")).toBeUndefined();
-    expect(group?.items).toHaveLength(1);
-    expect(parent.children.map((c) => c.label)).toEqual([
-      "Overview",
-      "Policy Library",
-      "Control Library",
-      "Framework Library",
-      "Framework Mapping",
-      "Statement of Applicability",
-      "Control Assessments",
-      "Control Testing",
-      "Evidence Library",
-      "Control Deficiencies",
-      "Policy Exceptions",
-      "Compliance Obligations",
-      "Change History",
-    ]);
+  it("splits the former Policy and Control Mapping blade into Policies, Controls and Frameworks tab groups", () => {
+    expect(NAVIGATION.find((g) => g.label === "Policy and Control Mapping")).toBeUndefined();
+    expect(controls.children.map((c) => c.label)).toEqual(["Overview", "Library", "Testing", "Assessments", "Deficiencies", "History"]);
+    expect(policies.children.map((c) => c.label)).toEqual(["Library", "Policy exceptions"]);
+    expect(frameworks.children.map((c) => c.label)).toEqual(["Library", "Mapping", "Obligations"]);
   });
 
   it("enables only the tabs that work, each with its permission", () => {
-    expect(parent.children.filter((c) => c.enabled).map((c) => [c.href, c.permission])).toEqual([
+    expect(controls.children.filter((c) => c.enabled).map((c) => [c.href, c.permission])).toEqual([
       ["/controls/overview", "control.view"],
-      ["/policies", "policy.view"],
       ["/controls", "control.view"],
+      ["/controls/tests", "control.view"],
+      ["/controls/assessments", "engagement.view"],
+      ["/controls/deficiencies", "finding.view"],
+      ["/controls/history", "audit.view"],
+    ]);
+    expect(policies.children.filter((c) => c.enabled).map((c) => [c.href, c.permission])).toEqual([
+      ["/policies", "policy.view"],
+      ["/policies/exceptions", "exception.view"],
+    ]);
+    expect(frameworks.children.filter((c) => c.enabled).map((c) => [c.href, c.permission])).toEqual([
       ["/frameworks", "framework.view"],
       ["/frameworks/mapping", "framework.view"],
-      ["/soa", "soa.view"],
-      ["/controls/assessments", "engagement.view"],
-      ["/controls/tests", "control.view"],
-      ["/evidence", "evidence.view"],
-      ["/controls/deficiencies", "finding.view"],
-      ["/policies/exceptions", "exception.view"],
       ["/obligations", "framework.view"],
-      ["/controls/history", "audit.view"],
     ]);
   });
 
-  it("does not offer the blade to external roles", () => {
-    const permissions = [parent.permission].flat().filter((p): p is (typeof PERMISSIONS)[number] => !!p);
-    for (const role of EXTERNAL) expect(permissions.some((p) => can(ctx([role]), p)), role).toBe(false);
+  it("does not offer compliance registers to external roles", () => {
+    for (const item of [controls, policies, frameworks]) {
+      const permissions = [item.permission].flat().filter((p): p is (typeof PERMISSIONS)[number] => !!p);
+      for (const role of EXTERNAL) expect(permissions.some((p) => can(ctx([role]), p)), role).toBe(false);
+    }
   });
 
   it("limits the change history to Blade 3 record types", () => {

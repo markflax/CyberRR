@@ -38,10 +38,11 @@ test.describe("Statement of Applicability", () => {
   test("the compliance manager prepares a change and submits it, and is not offered the approval", async ({ page }) => {
     await signInAs(page, "Andre Dubois");
     const nav = page.getByRole("navigation", { name: "Primary" });
-    await nav.getByRole("button", { name: "Policy and Control Mapping" }).click();
+    await nav.getByRole("button", { name: "Compliance" }).click();
     await nav.getByRole("link", { name: "Statement of Applicability" }).click();
     await page.waitForURL("**/soa");
-    await expect(page.getByRole("link", { name: "Control Assessments" })).toBeVisible();
+    await nav.getByRole("link", { name: "Controls", exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "Controls sections" }).getByRole("link", { name: "Assessments", exact: true })).toBeVisible();
     await page.getByTestId("soa-list").getByRole("link", { name: /Statement of Applicability \(demo\)/ }).click();
     await page.waitForURL(/\/soa\/[^/?]+$/);
     soaPath = new URL(page.url()).pathname;

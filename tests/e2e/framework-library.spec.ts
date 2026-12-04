@@ -126,8 +126,9 @@ test("a read-only user reads the library, mappings and obligations but cannot ch
   await ensureActive(page, "nist-csf", "NIST Cybersecurity Framework", "2.0");
   await switchTo(page, "Jamie Park");
   const nav = page.getByRole("navigation", { name: "Primary" });
-  await nav.getByRole("button", { name: "Policy and Control Mapping" }).click();
-  await nav.getByRole("link", { name: "Framework Library", exact: true }).click();
+  await nav.getByRole("button", { name: "Compliance" }).click();
+  await nav.getByRole("link", { name: "Frameworks", exact: true }).click();
+  await page.getByRole("navigation", { name: "Frameworks sections" }).getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Framework Library" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Import a framework" })).toHaveCount(0);
   await expect(page.getByTestId("builtin-catalogs")).toHaveCount(0);

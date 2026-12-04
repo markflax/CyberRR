@@ -116,8 +116,9 @@ test("a document uploaded once supports two controls and an exception, and is re
 
 test("a read-only user finds the evidence library in the navigation, without an export", async ({ page }) => {
   await signInAs(page, "Jamie Park");
-  await page.getByRole("button", { name: "Policy and Control Mapping" }).click();
-  await expect(page.getByRole("link", { name: "Evidence Library" })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await nav.getByRole("button", { name: "Compliance" }).click();
+  await expect(nav.getByRole("link", { name: "Evidence", exact: true })).toBeVisible();
   await page.goto("/evidence");
   await expect(page.getByRole("heading", { name: "Evidence Library" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Export CSV" })).toHaveCount(0);

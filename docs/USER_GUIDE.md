@@ -28,30 +28,39 @@ header, to open the command palette.
 
 See [GLOBAL_SEARCH.md](GLOBAL_SEARCH.md) for exactly what is searched.
 
-## Executive Dashboard
+## Navigation
 
-Shows the current position of the register. Each tile is a count of risks.
+The left menu is grouped into **Home**, **Risk**, **Assessments**, **Third Parties**,
+**Compliance**, **Governance and Reporting**, and (when your role allows) **Settings** at the
+bottom. Items with tabs (for example **Exceptions** or **Controls**) show those tabs across the
+top of the page. Collapse a section in the sidebar to hide its links; your current section stays
+open. **Notifications** are only in the header bell. **Ctrl+K** lists pages and tabs you can open,
+plus record search as before.
+
+Executives, board viewers and the CISO land on **Executive Overview** after sign-in; everyone
+else lands on **My Work**.
+
+## Executive Overview
+
+Shows a headline view of the register for executives: six tiles (total open, critical and high
+residual, outside tolerance, outside appetite, breach without treatment). Open the info control on
+a tile for how that figure is calculated.
 
 - Select a tile to open the register filtered to exactly the risks behind the number.
-- Each tile explains its definition, how it is calculated, its source, the period it covers and
-  when it was last updated.
-- Three heat maps show inherent, residual and target positions. Select a cell to list its risks.
-- Metrics that have no data source yet are listed as unavailable with the reason. They are not
-  shown as zero.
-- "No approved assessment" counts risks whose exposure is unknown. They are not low risks.
-- The filter bar narrows every figure to a business unit, legal entity, geography, risk category,
-  severity (residual rating) or owner. Select **Apply filters**; the tiles, heat maps and the
-  category table change, and selecting any of them opens the register with the same filters. A
-  tile that cannot use a filter says so (for example "Critical residual" with severity High), and
-  the bar lists filters no figure on the page can use. **Clear** removes them. A filtered
-  dashboard is a link you can bookmark or share; the person opening it sees only what they may.
+- **About these figures** lists every metric definition, the scoring model in force, and figures
+  not yet on this page (unavailable, never shown as zero).
+- One heat map switches between inherent, residual and target; select a cell to list its risks.
+- **Needs attention** lists linked counts for overdue work and gaps (zero rows are hidden).
+- **All metrics** opens the full analyst view with all fifteen tiles, three heat maps and the
+  complete category table.
+- **Filters** opens the filter bar; active filters show as chips. **Apply filters** updates every
+  figure; drill-down links carry the same filters. A figure that cannot use a filter says so.
 - The warning about risks hidden by your access counts the whole register, whatever filters you
   apply.
 
 ## Exception Overview
 
-Under **Risk Management → Exception Management → Exception Overview**, for anyone who can view
-exceptions. Every figure counts only the exceptions you may see, works out status from today's
+Under **Risk → Exceptions → Overview**, for anyone who can view exceptions. Every figure counts only the exceptions you may see, works out status from today's
 date, and opens the register showing exactly those exceptions.
 
 - **Authorization position**: active (valid today), requests awaiting a decision, renewals

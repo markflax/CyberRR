@@ -386,14 +386,14 @@ describe("obligation deadlines", () => {
 });
 
 describe("framework navigation", () => {
-  const blade = NAVIGATION.find((g) => g.label === "Policy and Control Mapping")?.items[0] as NavItem & { children: NavItem[] };
-  const child = (href: string) => blade.children.find((c) => c.href === href);
+  const frameworks = NAVIGATION.find((g) => g.label === "Compliance")?.items.find((i) => i.label === "Frameworks") as NavItem & { children: NavItem[] };
+  const child = (href: string) => frameworks.children.find((c) => c.href === href);
 
   it("enables the Framework Library, Framework Mapping and Compliance Obligations tabs behind framework.view", () => {
     for (const href of ["/frameworks", "/frameworks/mapping", "/obligations"]) {
       expect(child(href), href).toMatchObject({ enabled: true, permission: "framework.view" });
     }
-    expect([blade.permission].flat()).toContain("framework.view");
+    expect([frameworks.permission].flat()).toContain("framework.view");
   });
 
   it("does not offer the tabs to external roles", () => {

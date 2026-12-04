@@ -48,9 +48,11 @@ test.describe("control testing and deficiencies", () => {
 
     await switchTo(page, "Noor Haddad");
     const nav = page.getByRole("navigation", { name: "Primary" });
-    await nav.getByRole("button", { name: "Policy and Control Mapping" }).click();
-    await expect(nav.getByRole("link", { name: "Control Testing" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Control Deficiencies" })).toBeVisible();
+    await nav.getByRole("button", { name: "Compliance" }).click();
+    await nav.getByRole("link", { name: "Controls", exact: true }).click();
+    const tabs = page.getByRole("navigation", { name: "Controls sections" });
+    await expect(tabs.getByRole("link", { name: "Testing", exact: true })).toBeVisible();
+    await expect(tabs.getByRole("link", { name: "Deficiencies", exact: true })).toBeVisible();
 
     await open(page, `/controls/tests/new?control=${controlCode}`);
     await page.getByLabel("Period tested from").fill(isoDay(-90));

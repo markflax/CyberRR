@@ -116,6 +116,24 @@ export async function getWorkspace(ctx: RequestContext, now: Date = new Date()) 
 
 export type Workspace = Awaited<ReturnType<typeof getWorkspace>>;
 
+/** Approvals waiting across modules (same total as My Work's "to decide" headline). */
+export async function countMyWorkApprovalsToDecide(ctx: RequestContext, now: Date = new Date()) {
+  const [risk, exceptionApprovals, policyApprovals, mappingApprovals, soaApprovals] = await Promise.all([
+    can(ctx, "risk.view") ? listMyApprovals(ctx, 1) : Promise.resolve(null),
+    listMyExceptionApprovalSteps(ctx),
+    listMyPolicyApprovals(ctx, now),
+    listMyMappingApprovals(ctx, now),
+    listMySoaApprovals(ctx, now),
+  ]);
+  return (
+    (risk?.toDecide.total ?? 0) +
+    exceptionApprovals.length +
+    policyApprovals.filter((p) => !p.escalated).length +
+    mappingApprovals.filter((m) => !m.escalated).length +
+    soaApprovals.filter((m) => !m.escalated).length
+  );
+}
+
 /**
  * My Work (G6): the risk workspace above, for people with risk access, plus everything else waiting
  * for the person: approvals from every approval source (risk assessments, exception steps, policy

@@ -163,14 +163,15 @@ describe("scheduled jobs permission and navigation", () => {
     }
   });
 
-  it("offers My Work and Notifications to everyone, and Scheduled Jobs only with job.view", () => {
+  it("offers My Work to everyone, and Scheduled Jobs only with job.view in Settings", () => {
     const labels = (roles: RequestContext["roles"]) =>
       NAVIGATION.flatMap((g) => g.items)
         .filter((i) => i.enabled && (!i.permission || [i.permission].flat().some((p) => can(ctx(roles), p))))
         .map((i) => i.label);
-    expect(labels(["READ_ONLY_USER"])).toEqual(expect.arrayContaining(["My Work", "Notifications"]));
+    expect(labels(["READ_ONLY_USER"])).toEqual(expect.arrayContaining(["My Work"]));
     expect(labels(["READ_ONLY_USER"])).not.toContain("Scheduled Jobs");
-    expect(labels(["SYSTEM_ADMINISTRATOR"])).toContain("Scheduled Jobs");
+    const settings = NAVIGATION.find((g) => g.label === "Settings")?.items ?? [];
+    expect(settings.filter((i) => i.label === "Scheduled Jobs" && can(ctx(["SYSTEM_ADMINISTRATOR"]), "job.view"))).toHaveLength(1);
   });
 });
 

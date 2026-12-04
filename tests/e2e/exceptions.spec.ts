@@ -138,10 +138,10 @@ test("an exception is requested from a risk, approved by others and shown as act
 
   // ── The named accountable risk owner accepts the risk
   await signInAs(page, "Nicole Brandt");
-  const exceptionMenu = page.getByRole("button", { name: /Exception Management/ });
-  await expect(exceptionMenu.getByTestId("nav-count")).toBeVisible();
-  await exceptionMenu.click();
-  await expect(page.getByRole("link", { name: /My Approvals/ }).getByTestId("nav-count")).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await nav.getByRole("button", { name: "Risk" }).click();
+  await nav.getByRole("link", { name: "Exceptions", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Exceptions sections" }).getByRole("link", { name: /My Approvals/ }).getByTestId("nav-count")).toBeVisible();
   await page.goto(`/exceptions/${exceptionNumber}?tab=approvals`);
   await decide(page, "Accept the risk", "I accept the residual risk for sixty days while the switches are replaced.");
   const summary = page.getByTestId("exception-summary");
@@ -169,11 +169,13 @@ test("an exception is requested from a risk, approved by others and shown as act
 
 test("a read-only user sees the exception register but no request, approval or audit entries", async ({ page }) => {
   await signInAs(page, "Jamie Park");
-  await page.getByRole("button", { name: /Exception Management/ }).click();
-  const menu = page.getByRole("list", { name: "Exception Management" });
-  await expect(menu.getByRole("link", { name: "Exception Register" })).toBeVisible();
-  for (const hidden of ["Create Exception", "My Approvals", "Audit History"]) {
-    await expect(menu.getByRole("link", { name: hidden })).toHaveCount(0);
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await nav.getByRole("button", { name: "Risk" }).click();
+  await nav.getByRole("link", { name: "Exceptions", exact: true }).click();
+  const tabs = page.getByRole("navigation", { name: "Exceptions sections" });
+  await expect(tabs.getByRole("link", { name: "Register", exact: true })).toBeVisible();
+  for (const hidden of ["My Approvals", "History"]) {
+    await expect(tabs.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
   }
   await page.goto("/exceptions/new");
   await expect(page.getByText("Your role does not allow requesting exceptions.")).toBeVisible();

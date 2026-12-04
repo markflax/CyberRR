@@ -111,7 +111,7 @@ test("a submitted policy approval appears in the approver's My Work with a notif
   // ── Someone without job.view is not offered the page
   await signInAs(page, "Jamie Park");
   await expect(page.getByRole("link", { name: "Scheduled Jobs" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
+  await expect(page.getByTestId("notification-bell")).toBeVisible();
 });
 
 test("a policy manager asks read-only users to acknowledge a policy, and one acknowledges it once", async ({ page }) => {
