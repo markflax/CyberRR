@@ -310,10 +310,8 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crip_app') THEN
     REVOKE DELETE, TRUNCATE ON "AssessmentCampaign" FROM crip_app;
-    REVOKE DELETE, TRUNCATE ON "AssessmentCampaignTarget" FROM crip_app;
     REVOKE DELETE, TRUNCATE ON "AssessmentCampaignIssuance" FROM crip_app;
     REVOKE DELETE, TRUNCATE ON "AssessmentSchedule" FROM crip_app;
-    REVOKE DELETE, TRUNCATE ON "AssessmentScheduleTarget" FROM crip_app;
     REVOKE DELETE, TRUNCATE ON "AssessmentScheduleIssuance" FROM crip_app;
   END IF;
 END
