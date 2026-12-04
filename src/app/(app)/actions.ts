@@ -120,6 +120,11 @@ import {
   validateOffboardingItem,
 } from "@/server/domains/vendor/offboarding/service";
 import {
+  createMonitoringSignal,
+  createVendorDependency,
+  verifyMonitoringSignal,
+} from "@/server/domains/vendor/monitoring/service";
+import {
   createBusinessUnit,
   createLegalEntity,
   createRegion,
@@ -971,6 +976,35 @@ export async function validateOffboardingItemAction(vendorNumber: string, input:
     revalidatePath("/vendors/offboarding");
     revalidatePath(`/vendors/offboarding/${vendorNumber}`);
     revalidatePath(`/vendors/inventory/${vendorNumber}`);
+  }
+  return result;
+}
+
+export async function createMonitoringSignalAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => createMonitoringSignal(ctx, input));
+  if (result.ok) {
+    revalidatePath("/vendors/monitoring");
+    revalidatePath("/vendors");
+  }
+  return result;
+}
+
+export async function verifyMonitoringSignalAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => verifyMonitoringSignal(ctx, input));
+  if (result.ok) {
+    revalidatePath("/vendors/monitoring");
+    revalidatePath("/vendors/findings");
+    revalidatePath("/findings");
+  }
+  return result;
+}
+
+export async function createVendorDependencyAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => createVendorDependency(ctx, input));
+  if (result.ok) {
+    revalidatePath("/vendors/fourth-party");
+    revalidatePath("/vendors");
+    if (result.data.vendorNumber) revalidatePath(`/vendors/inventory/${result.data.vendorNumber}`);
   }
   return result;
 }

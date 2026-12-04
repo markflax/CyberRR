@@ -2053,3 +2053,24 @@ G24 contract reviews advance lifecycle beyond onboarding.
    role-gated only.
 
 **Consequence.** G25 adds continuous monitoring and fourth-party dependencies.
+
+## ADR-046: Continuous monitoring and fourth-party risk (platform phase G25)
+
+**Status:** accepted. Implements G25 of the platform plan (Blade 2).
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261228000000_g25_enums` and `20261228000100_monitoring_dependencies` add
+   monitoring signal, vendor dependency, product mapping and monitoring review link tables with `SIG-` identifiers,
+   subject exclusive arcs, integrity triggers and revoked DELETE for the application role.
+2. **Signals** are recorded from manual entry, file import (behind `VENDOR_MONITORING_SIGNAL_IMPORT_ENABLED`, off
+   by default) and connectors (CISA KEV exposure via product mappings after `integration_sync`). Manual and
+   connector-created signals start `UNVERIFIED`; verification by `vendor.manage` may create a PROPOSED finding with
+   source `MONITORING`, idempotent per `MonitoringReviewLink` rule key.
+3. **Fourth-party risk** uses `VendorDependency` rows and pure concentration analysis (shared critical providers,
+   geography, single points of failure, no alternatives). An SVG graph and table are shown on the Fourth-Party tab.
+4. **Overview, Continuous Monitoring and Fourth-Party** navigation items are enabled; commercial rating platforms
+   remain interface-only in the integration catalog (G40).
+5. **No new permissions** (95 total). Existing `vendor.view` and `vendor.manage` apply.
+
+**Consequence.** G26 adds the vendor respondent portal behind a flag.
