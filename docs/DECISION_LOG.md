@@ -1854,3 +1854,27 @@ before they enter the register or feed risk workflow.
 copy remediation or links onto the target in this phase.
 
 **Consequence.** G17 can add scoring factors and prioritization without changing this runtime.
+
+## ADR-038: Qualitative scoring depth and prioritization (platform phase G17)
+
+**Status:** accepted. Implements G17 of the platform plan (section 4.3, M11).
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261220000000_g17_enums` adds matrix size, factor kinds, trend and
+   treatment priority enums. `20261220000100_g17_scoring_factors_prioritization` adds
+   `AssessmentFactorRating`, `RiskScoringModelSelection`, `PrioritizationRuleVersion`,
+   `FindingRuleDefaultVersion`, organization `activeRiskScoringModelId` and risk priority snapshot
+   fields.
+2. **One active scoring model per organization** for new risk assessments (M11). Methodology proposals
+   apply to the active model’s versions only; 3×3 and 4×4 are separate models.
+3. **Prioritization is a pure module** (`prioritization/engine.ts`) versioned in
+   `PrioritizationRuleVersion.weights`. It never changes inherent or residual scores.
+4. **Treatment priority and trend** are copied onto `Risk` when an assessment is approved, from factor
+   ratings, appetite, crown-jewel links and approved residual history.
+5. **Assessment Configuration** at `/assessments/configuration` uses existing `methodology.edit` and
+   `methodology.approve` for proposals (scoring model selection, prioritization weights, finding
+   default severity).
+
+**Consequence.** G34 remediation prioritization can extend the same weight schema; quantitative models
+remain G19.

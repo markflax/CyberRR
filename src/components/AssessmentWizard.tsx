@@ -63,6 +63,7 @@ export interface WizardValues {
   evidenceSummary: string;
   rationale: string;
   nextAssessmentDate: string;
+  factorRatings: Record<string, number>;
 }
 
 interface Props {
@@ -84,6 +85,7 @@ interface Props {
   controlTestCheck: boolean;
   people: { id: string; name: string; title: string | null }[];
   previous: { version: number; approvedAt: string | null; inherentScore: number | null; inherentRating: RatingKey | null; residualScore: number | null; residualRating: RatingKey | null; targetScore: number | null; targetRating: RatingKey | null } | null;
+  factorKinds: { kind: string; label: string; hint: string }[];
   initialValues: WizardValues;
   initialServer: DraftView;
 }
@@ -173,6 +175,9 @@ export function AssessmentWizard(props: Props) {
       evidenceSummary: v.evidenceSummary,
       rationale: v.rationale,
       nextAssessmentDate: v.nextAssessmentDate,
+      factorRatings: props.factorKinds
+        .map((f) => ({ kind: f.kind, level: v.factorRatings[f.kind] }))
+        .filter((f): f is { kind: string; level: number } => f.level != null && f.level >= 1),
     };
   }
 
@@ -257,6 +262,7 @@ export function AssessmentWizard(props: Props) {
           <span>Inherent <RatingBadge rating={inherent?.rating} score={inherent?.score} /></span>
           <span>Residual <RatingBadge rating={residual?.rating} score={residual?.score} /></span>
           <span>Target <RatingBadge rating={target?.rating} score={target?.score} /></span>
+          <span data-testid="treatment-priority">Treatment priority <strong>{label(server.treatmentPriority.level)}</strong> ({server.treatmentPriority.score})</span>
           <span className="ml-auto text-xs text-muted">
             {props.methodology} · {dirty ? "Unsaved changes" : savedAt ? `Draft saved ${savedAt}` : "Draft saved"}
           </span>
@@ -527,9 +533,46 @@ export function AssessmentWizard(props: Props) {
                     <input id="nextAssessmentDate" type="date" className="input" value={v.nextAssessmentDate} onChange={(e) => set("nextAssessmentDate", e.target.value)} />
                   </div>
                 </div>
+                <Guidance>Optional qualitative factors (section 4.3) inform treatment priority only. They do not change inherent or residual scores.</Guidance>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse">
+                    <thead>
+                      <tr><th scope="col" className="th">Factor</th><th scope="col" className="th">Rating (1–5)</th></tr>
+                    </thead>
+                    <tbody>
+                      {props.factorKinds.map((f) => (
+                        <tr key={f.kind}>
+                          <th scope="row" className="td text-left font-normal">
+                            <span id={`factor-${f.kind}-label`}>{f.label}</span>
+                            <p className="text-xs font-normal text-muted">{f.hint}</p>
+                          </th>
+                          <td className="td">
+                            <select
+                              aria-labelledby={`factor-${f.kind}-label`}
+                              className="input max-w-md"
+                              value={v.factorRatings[f.kind] ?? ""}
+                              onChange={(e) => {
+                                const next = { ...v.factorRatings };
+                                if (e.target.value === "") delete next[f.kind];
+                                else next[f.kind] = Number(e.target.value);
+                                set("factorRatings", next);
+                              }}
+                            >
+                              <option value="">Not rated</option>
+                              {[1, 2, 3, 4, 5].map((n) => (
+                                <option key={n} value={n}>{n}</option>
+                              ))}
+                            </select>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
                 {textArea("assumptions", "Supporting assumptions", "State what you assumed to be true. Assumptions are not observed facts.")}
                 {textArea("evidenceSummary", "Evidence relied on", "Reports, test results or records reviewed for this assessment.")}
                 {textArea("rationale", "Overall assessment rationale", "Required. At least 20 characters. This is what the approver reviews.", 4)}
+                <p className="text-sm text-muted" data-testid="priority-explanation">{server.treatmentPriority.explanation}</p>
               </>
             )}
 

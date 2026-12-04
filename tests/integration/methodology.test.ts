@@ -148,7 +148,11 @@ describe("scoring methodology changes", () => {
       { rating: "HIGH", minScore: 8, maxScore: 11 },
       { rating: "CRITICAL", minScore: 12, maxScore: 25 },
     ]);
-    const versions = await db.scoringModelVersion.findMany({ where: { organizationId: org.organizationId }, orderBy: { version: "asc" } });
+    const orgRow = await db.organization.findFirstOrThrow({ where: { id: org.organizationId }, select: { activeRiskScoringModelId: true } });
+    const versions = await db.scoringModelVersion.findMany({
+      where: { organizationId: org.organizationId, scoringModelId: orgRow.activeRiskScoringModelId! },
+      orderBy: { version: "asc" },
+    });
     expect(versions.filter((v) => v.isActive).map((v) => v.version)).toEqual([proposed.version]);
     expect(versions.find((v) => v.version === 1)).toMatchObject({ status: "SUPERSEDED", isActive: false });
     expect(versions.find((v) => v.version === proposed.version)).toMatchObject({ status: "ACTIVE", approvedById: ciso.userId, createdById: manager.userId });

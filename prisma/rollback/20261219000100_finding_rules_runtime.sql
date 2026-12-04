@@ -2,6 +2,12 @@ DROP TRIGGER IF EXISTS engagement_assessment_finding_integrity ON "EngagementAss
 DROP FUNCTION IF EXISTS engagement_assessment_finding_integrity();
 DROP TABLE IF EXISTS "EngagementAssessmentFinding";
 
+-- G16 statuses are not representable under the pre-G16 closure check; fold them into OPEN/CLOSED.
+UPDATE "Finding"
+SET "status" = 'OPEN', "closedAt" = NULL, "closedById" = NULL, "closureReason" = NULL
+WHERE "status" = 'PROPOSED';
+UPDATE "Finding" SET "status" = 'CLOSED' WHERE "status" = 'DISMISSED';
+
 ALTER TABLE "Finding" DROP CONSTRAINT "Finding_closure_matches_status";
 ALTER TABLE "Finding" ADD CONSTRAINT "Finding_closure_matches_status"
   CHECK (

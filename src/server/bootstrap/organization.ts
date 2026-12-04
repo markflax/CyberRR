@@ -4,6 +4,8 @@ import type { Db } from "@/server/db";
 import { DEFAULT_EXCEPTION_POLICY, DEFAULT_POLICY_NAME } from "@/server/domains/exception/policy";
 import { DEFAULT_EXCEPTION_CATEGORIES } from "@/server/domains/exception/taxonomy";
 import { createDefaultWorkflowDefinitions } from "@/server/platform/workflow/definitions";
+import { ensureScoringModelCatalog } from "@/server/domains/assessment-config/service";
+import { DEFAULT_PRIORITIZATION_WEIGHTS } from "@/server/domains/prioritization/engine";
 import { DEFAULT_BANDS, DEFAULT_IMPACT_LEVELS, DEFAULT_LIKELIHOOD_LEVELS } from "@/server/domains/scoring/engine";
 
 /** Initial risk taxonomy. Administrators can extend it; retired categories are kept for history. */
@@ -97,10 +99,12 @@ export async function bootstrapOrganization(db: Db, options: BootstrapOptions) {
     const model = await tx.scoringModel.create({
       data: {
         organizationId,
-        name: "Qualitative 5x5",
+        name: "Qualitative 5×5",
         description: "Likelihood × impact on five-point scales; overall impact is the highest rated dimension.",
+        matrixSize: "FIVE",
       },
     });
+    await tx.organization.update({ where: { id: organizationId }, data: { activeRiskScoringModelId: model.id } });
     const version = await tx.scoringModelVersion.create({
       data: {
         organizationId,
@@ -117,6 +121,29 @@ export async function bootstrapOrganization(db: Db, options: BootstrapOptions) {
           ],
         },
         bands: { create: DEFAULT_BANDS },
+      },
+    });
+    await ensureScoringModelCatalog(tx, organizationId, now);
+    await tx.prioritizationRuleVersion.create({
+      data: {
+        organizationId,
+        version: 1,
+        isActive: true,
+        status: "ACTIVE",
+        effectiveFrom: now,
+        weights: { ...DEFAULT_PRIORITIZATION_WEIGHTS },
+        changeSummary: "Initial default treatment prioritization weights.",
+      },
+    });
+    await tx.findingRuleDefaultVersion.create({
+      data: {
+        organizationId,
+        version: 1,
+        isActive: true,
+        status: "ACTIVE",
+        effectiveFrom: now,
+        defaultSeverity: "MODERATE",
+        changeSummary: "Initial default severity for generated assessment findings.",
       },
     });
 

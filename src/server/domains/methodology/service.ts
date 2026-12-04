@@ -19,7 +19,7 @@ import {
   describeScoringChanges,
   nextVersion,
   scoringProposalProblems,
-  scoringProposalSchema,
+  scoringProposalSchemaForLevels,
   simulateAppetiteImpact,
   type AppetiteDraft,
 } from "./rules";
@@ -39,17 +39,18 @@ import {
 
 export async function proposeScoringChange(ctx: RequestContext, raw: unknown) {
   requirePermission(ctx, "methodology.edit");
-  const input = parse(scoringProposalSchema, raw);
   const db = getDb();
   const active = await getActiveScoringDefinition(db, ctx.organizationId);
-  const activeRow = await db.scoringModelVersion.findFirst({
-    where: { organizationId: ctx.organizationId, isActive: true },
-    select: { scoringModelId: true },
+  const input = parse(scoringProposalSchemaForLevels(active.likelihoodLevels.length), raw);
+  const org = await db.organization.findFirst({
+    where: { id: ctx.organizationId },
+    select: { activeRiskScoringModelId: true },
   });
-  if (!activeRow) throw workflow("No active scoring methodology is configured for this organization.");
+  const scoringModelId = org?.activeRiskScoringModelId;
+  if (!scoringModelId) throw workflow("No active scoring model is configured for this organization.");
 
   const pending = await db.scoringModelVersion.findFirst({
-    where: { scoringModelId: activeRow.scoringModelId, status: "PENDING_APPROVAL" },
+    where: { scoringModelId, status: "PENDING_APPROVAL" },
     select: { version: true },
   });
   if (pending) {
@@ -67,14 +68,14 @@ export async function proposeScoringChange(ctx: RequestContext, raw: unknown) {
   const now = new Date();
   return db.$transaction(async (tx) => {
     const latest = await tx.scoringModelVersion.findMany({
-      where: { scoringModelId: activeRow.scoringModelId },
+      where: { scoringModelId },
       select: { version: true },
     });
     const version = nextVersion(latest.map((v) => v.version));
     const row = await tx.scoringModelVersion.create({
       data: {
         organizationId: ctx.organizationId,
-        scoringModelId: activeRow.scoringModelId,
+        scoringModelId,
         version,
         isActive: false,
         status: "PENDING_APPROVAL",

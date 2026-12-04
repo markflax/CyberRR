@@ -41,10 +41,21 @@ export async function loadScoringDefinition(
   return toDefinition(row);
 }
 
-/** The methodology version new assessments must use. */
+/** The methodology version new assessments must use (M11: the organization's selected scoring model). */
 export async function getActiveScoringDefinition(db: Db | Tx, organizationId: string): Promise<ScoringDefinition> {
-  const row = await fetchVersion(db, { organizationId, isActive: true });
-  if (!row) throw workflow("No active scoring methodology is configured for this organization.");
+  const org = await db.organization.findFirst({
+    where: { id: organizationId },
+    select: { activeRiskScoringModelId: true },
+  });
+  if (!org?.activeRiskScoringModelId) {
+    throw workflow("No active scoring model is configured for this organization.");
+  }
+  const row = await db.scoringModelVersion.findFirst({
+    where: { scoringModelId: org.activeRiskScoringModelId, organizationId, isActive: true },
+    include: INCLUDE,
+    orderBy: { effectiveFrom: "desc" },
+  });
+  if (!row) throw workflow("The active scoring model has no approved methodology version.");
   const def = toDefinition(row);
   const problems = validateDefinition(def);
   if (problems.length > 0) {
