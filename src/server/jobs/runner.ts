@@ -8,6 +8,7 @@ import { DeliveryError, readChannelConfig, sendEmail, sendTeams, type ChannelCon
 import { dedupeKey, effectivePreferences, notificationText, type NotificationRuleKey, type WorkItem } from "@/server/domains/notification/rules";
 import { loadUserScope } from "@/server/domains/user/service";
 import { runAssessmentSchedules } from "./assessment-schedules";
+import { syncOrganizationConnectors } from "@/server/domains/integration/sync";
 import { collectWorkItems } from "./reminders";
 
 /**
@@ -27,7 +28,7 @@ import { collectWorkItems } from "./reminders";
  */
 
 export const SERVICE_IDENTITY = "scheduler";
-export const JOB_KEYS = ["reminders", "assessment_schedules"] as const;
+export const JOB_KEYS = ["reminders", "assessment_schedules", "integration_sync"] as const;
 export type JobKey = (typeof JOB_KEYS)[number];
 
 const MAX_DELIVERY_ATTEMPTS = 3;
@@ -151,7 +152,9 @@ async function runForOrganization(db: Db, job: JobKey, organizationId: string, n
     const summary =
       job === "assessment_schedules"
         ? await assessmentSchedules(db, organizationId, run.id, now, sys)
-        : await reminders(db, organizationId, run.id, now, sys.correlationId, channels, fetchImpl);
+        : job === "integration_sync"
+          ? await integrationSync(db, organizationId, run.id, now, fetchImpl)
+          : await reminders(db, organizationId, run.id, now, sys.correlationId, channels, fetchImpl);
     await db.$transaction(async (tx) => {
       await tx.jobRun.update({ where: { id: run.id }, data: { status: "SUCCEEDED", finishedAt: new Date(), summary: summary as unknown as Prisma.InputJsonValue } });
       await recordSystemAudit(tx, sys, { action: "job.run_completed", recordType: "JobRun", recordId: run.id, recordLabel: job, newValues: { ...summary, asOf: now.toISOString() } });
@@ -165,6 +168,19 @@ async function runForOrganization(db: Db, job: JobKey, organizationId: string, n
     });
     return { organizationId, jobRunId: run.id, status: "FAILED", summary: null, error };
   }
+}
+
+async function integrationSync(db: Db, organizationId: string, jobRunId: string, now: Date, fetchImpl: FetchLike): Promise<RunSummary> {
+  const results = await syncOrganizationConnectors(db, organizationId, now, jobRunId, fetchImpl);
+  const created = results.reduce((a, r) => a + (r.summary?.created ?? 0), 0);
+  const updated = results.reduce((a, r) => a + (r.summary?.updated ?? 0), 0);
+  return {
+    people: 0,
+    items: { connectors: results.length },
+    created: { threatIndicators: created + updated },
+    suppressedByPreference: 0,
+    deliveries: { sent: 0, failed: 0 },
+  };
 }
 
 async function assessmentSchedules(db: Db, organizationId: string, _jobRunId: string, now: Date, sys: SystemContext): Promise<RunSummary> {

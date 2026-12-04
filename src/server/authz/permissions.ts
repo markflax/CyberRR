@@ -91,6 +91,7 @@ export const PERMISSIONS = [
   "snapshot.view",
   "config.manage",
   "integration.manage",
+  "integration.view",
   "user.manage",
   "exception.view",
   "exception.create",

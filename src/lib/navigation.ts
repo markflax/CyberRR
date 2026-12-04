@@ -148,7 +148,7 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Organization Structure", href: "/admin/organization", enabled: true, permission: "config.manage" },
       { label: "Workflow Definitions", href: "/admin/workflows", enabled: true, permission: ["workflow.manage", "workflow.approve"] },
       { label: "Scheduled Jobs", href: "/admin/jobs", enabled: true, permission: "job.view" },
-      { label: "Integrations", href: "/admin/integrations", enabled: false },
+      { label: "Integrations", href: "/admin/integrations", enabled: true, permission: "integration.view" },
     ],
   },
 ];

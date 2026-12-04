@@ -1,0 +1,10 @@
+DELETE FROM "Job" WHERE "key" = 'integration_sync';
+DROP TRIGGER IF EXISTS integration_connection_row_version ON "IntegrationConnection";
+DROP FUNCTION IF EXISTS integration_connection_row_version();
+DROP TRIGGER IF EXISTS integration_sync_run_integrity ON "IntegrationSyncRun";
+DROP FUNCTION IF EXISTS integration_sync_run_integrity();
+DROP TABLE IF EXISTS "IntegrationWebhookNonce";
+DROP TABLE IF EXISTS "ThreatIndicatorRef";
+DROP TABLE IF EXISTS "ExternalRecordRef";
+DROP TABLE IF EXISTS "IntegrationSyncRun";
+DROP TABLE IF EXISTS "IntegrationConnection";

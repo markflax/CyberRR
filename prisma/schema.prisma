@@ -511,6 +511,11 @@ model Organization {
   quantScenarios            QuantMitigationScenario[]
   quantInputs               QuantAnalysisInput[]
   quantResults              QuantSimulationResult[]
+  integrationConnections    IntegrationConnection[]
+  integrationSyncRuns       IntegrationSyncRun[]
+  externalRecordRefs        ExternalRecordRef[]
+  threatIndicatorRefs       ThreatIndicatorRef[]
+  integrationWebhookNonces  IntegrationWebhookNonce[]
 }
 
 model LegalEntity {
@@ -3256,7 +3261,8 @@ model JobRun {
   errorMessage   String?
   correlationId  String
 
-  notifications Notification[]
+  notifications         Notification[]
+  integrationSyncRuns   IntegrationSyncRun[]
 
   @@index([organizationId, jobKey, startedAt])
 }
@@ -4988,4 +4994,128 @@ model QuantSimulationResult {
 
   @@unique([scenarioId])
   @@index([organizationId, analysisId])
+}
+
+// ───────────────────────────── Integrations (G20, ADR-041) ─────────────────────────────
+
+enum IntegrationHealthStatus {
+  HEALTHY
+  DEGRADED
+  FAILED
+  UNKNOWN
+  DISABLED
+}
+
+enum IntegrationSyncStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum ThreatVerificationStatus {
+  UNVERIFIED
+  VERIFIED
+  DISPUTED
+}
+
+/// Per-organization connector configuration. Secrets are referenced by environment key name only.
+model IntegrationConnection {
+  id              String                   @id @default(cuid())
+  organizationId  String
+  organization    Organization             @relation(fields: [organizationId], references: [id])
+  connectorKey    String
+  enabled         Boolean                  @default(false)
+  /// Name of an environment variable that holds the secret, never the secret itself.
+  secretRef       String?
+  config          Json?
+  healthStatus    IntegrationHealthStatus  @default(UNKNOWN)
+  healthMessage   String?
+  lastSyncAt      DateTime?                @db.Timestamptz(6)
+  lastSuccessAt   DateTime?                @db.Timestamptz(6)
+  rowVersion      Int                      @default(1)
+  createdAt       DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime                 @updatedAt @db.Timestamptz(6)
+
+  syncRuns IntegrationSyncRun[]
+
+  @@unique([organizationId, connectorKey])
+  @@index([organizationId, healthStatus])
+}
+
+/// One attempted synchronization for a connection. Append-only outcome.
+model IntegrationSyncRun {
+  id             String                 @id @default(cuid())
+  organizationId String
+  organization   Organization           @relation(fields: [organizationId], references: [id])
+  connectionId   String
+  connection     IntegrationConnection  @relation(fields: [connectionId], references: [id])
+  jobRunId       String?
+  jobRun         JobRun?                @relation(fields: [jobRunId], references: [id])
+  status         IntegrationSyncStatus  @default(RUNNING)
+  startedAt      DateTime               @default(now()) @db.Timestamptz(6)
+  finishedAt     DateTime?              @db.Timestamptz(6)
+  idempotencyKey String
+  summary        Json?
+  errorMessage   String?
+  correlationId  String
+
+  @@unique([organizationId, connectionId, idempotencyKey], map: "IntegrationSyncRun_org_conn_idempotency_key")
+  @@index([organizationId, connectionId, startedAt])
+}
+
+/// Maps an external identifier to an internal record for deduplication across syncs.
+model ExternalRecordRef {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  connectorKey     String
+  externalId       String
+  recordType       String
+  internalRecordId String
+  contentHash      String?
+  sourceObservedAt DateTime     @db.Timestamptz(6)
+  firstSeenAt      DateTime     @default(now()) @db.Timestamptz(6)
+  lastSeenAt       DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@unique([organizationId, connectorKey, externalId])
+  @@index([organizationId, internalRecordId])
+}
+
+/// Threat indicator facts imported from feeds (CISA KEV first). Not a risk rating.
+model ThreatIndicatorRef {
+  id                         String                   @id @default(cuid())
+  organizationId             String
+  organization               Organization             @relation(fields: [organizationId], references: [id])
+  cveId                      String
+  kevListed                  Boolean                  @default(true)
+  vendorProject              String?
+  product                    String?
+  vulnerabilityName          String?
+  dateAdded                  DateTime?                @db.Date
+  shortDescription           String?
+  requiredAction             String?
+  dueDate                    DateTime?                @db.Date
+  knownRansomwareCampaignUse String?
+  notes                      String?
+  sourceConnectorKey         String
+  sourceObservedAt           DateTime                 @db.Timestamptz(6)
+  verificationStatus         ThreatVerificationStatus @default(VERIFIED)
+  contentHash                String
+  createdAt                  DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt                  DateTime                 @updatedAt @db.Timestamptz(6)
+
+  @@unique([organizationId, cveId, sourceConnectorKey])
+  @@index([organizationId, kevListed])
+}
+
+/// Replay protection for inbound integration webhooks.
+model IntegrationWebhookNonce {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  connectorKey   String
+  nonce          String
+  receivedAt     DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@unique([organizationId, connectorKey, nonce])
 }
