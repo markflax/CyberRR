@@ -317,6 +317,7 @@ enum CounterKind {
   ASSESSMENT_SCHEDULE
   QUANT_ANALYSIS
   VENDOR
+  CONTRACT
 }
 
 enum VendorLifecycleStatus {
@@ -604,6 +605,10 @@ model Organization {
   vendorBusinessUnits       VendorBusinessUnit[]
   vendorTierAssessments     VendorTierAssessment[]
   riskVendors               RiskVendor[]
+  vendorContracts           VendorContract[]
+  vendorContractClauses     VendorContractClauseReview[]
+  vendorOffboardings        VendorOffboarding[]
+  vendorOffboardingItems    VendorOffboardingItem[]
 }
 
 model LegalEntity {
@@ -872,6 +877,13 @@ model User {
   vendorTierAssessmentsOverridden VendorTierAssessment[]       @relation("VendorTierOverriddenBy")
   riskVendorsLinked              RiskVendor[]                  @relation("RiskVendorLinkedBy")
   vendorIntakesRequested         VendorIntake[]                @relation("VendorIntakeRequestedBy")
+  vendorContractsCreated         VendorContract[]              @relation("VendorContractCreatedBy")
+  vendorContractsLegalSigned     VendorContract[]              @relation("VendorContractLegalSignedBy")
+  vendorContractClausesReviewed    VendorContractClauseReview[]  @relation("VendorContractClauseReviewer")
+  vendorOffboardingsStarted        VendorOffboarding[]           @relation("VendorOffboardingStartedBy")
+  vendorOffboardingItemsOwned      VendorOffboardingItem[]       @relation("VendorOffboardingItemOwner")
+  vendorOffboardingItemsCompleted  VendorOffboardingItem[]       @relation("VendorOffboardingItemCompleter")
+  vendorOffboardingItemsValidated  VendorOffboardingItem[]       @relation("VendorOffboardingItemValidator")
 
   @@index([organizationId, isActive])
 }
@@ -2566,6 +2578,7 @@ model Evidence {
   attestationDetail  EvidenceAttestationDetail?
   assessmentControls AssessmentControl[]
   soaEntries         SoaEntryEvidence[]
+  offboardingItems   VendorOffboardingItem[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -5384,6 +5397,8 @@ model Vendor {
   workflowInstances   WorkflowInstance[]
   evidenceLinks       EvidenceLink[]
   findingLinks        FindingLink[]
+  contracts           VendorContract[]
+  offboarding         VendorOffboarding?
 
   searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"vendorNumber\", ''::text) || ' '::text) || COALESCE(\"legalName\", ''::text)), ((((COALESCE(\"tradingName\", ''::text) || ' '::text) || COALESCE(\"contractSummary\", ''::text)) || ' '::text) || COALESCE(headquarters, ''::text)))"))
 
@@ -5521,4 +5536,152 @@ model VendorIntake {
   updatedAt                    DateTime             @updatedAt @db.Timestamptz(6)
 
   @@index([organizationId, requestedAt])
+}
+
+/// Contract security review checklist status (G24). Pending legal is for counsel follow-up, not legal approval of the whole contract.
+enum VendorContractClauseStatus {
+  PRESENT
+  ABSENT
+  INSUFFICIENT
+  NOT_APPLICABLE
+  PENDING_LEGAL
+}
+
+/// Twenty-one security and privacy requirements in the platform spec's contract review checklist (G24).
+enum VendorContractClauseRequirement {
+  SECURITY_OBLIGATIONS
+  DATA_OWNERSHIP
+  DATA_RESIDENCY
+  DATA_RETENTION
+  DATA_DELETION
+  INCIDENT_NOTIFICATION
+  RIGHT_TO_AUDIT
+  VULNERABILITY_MANAGEMENT
+  ENCRYPTION
+  ACCESS_CONTROLS
+  SUBPROCESSOR_APPROVAL
+  BUSINESS_CONTINUITY
+  DISASTER_RECOVERY
+  RTO_RPO_COMMITMENTS
+  CYBER_INSURANCE
+  INDEMNIFICATION
+  LIABILITY_LIMITATIONS
+  REGULATORY_COOPERATION
+  AI_MODEL_TRAINING_RESTRICTIONS
+  TERMINATION_ASSISTANCE
+  POST_TERMINATION_SECURITY
+}
+
+enum VendorOffboardingItemKind {
+  ACCESS_REVOCATION
+  ACCOUNT_TERMINATION
+  DATA_RETURN
+  DATA_DELETION_CERTIFICATION
+  API_CREDENTIAL_REVOCATION
+  INTEGRATION_REMOVAL
+  ASSET_RETURN
+  CONTRACT_TERMINATION
+  FINAL_SECURITY_REVIEW
+  REMAINING_OBLIGATIONS
+}
+
+enum VendorOffboardingItemStatus {
+  NOT_STARTED
+  COMPLETED_SELF_REPORTED
+  VALIDATED
+}
+
+/// Vendor contract record (G24). Identifier CTR-YYYY-NNNN. A checklist is not legal approval.
+model VendorContract {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  vendorId         String
+  vendor           Vendor       @relation(fields: [vendorId], references: [id])
+  contractNumber   String
+  title            String?
+  contractEndDate  DateTime?    @db.Date
+  renewalDate      DateTime?    @db.Date
+  legalSignOffAt   DateTime?    @db.Timestamptz(6)
+  legalSignOffById String?
+  legalSignOffBy   User?        @relation("VendorContractLegalSignedBy", fields: [legalSignOffById], references: [id])
+  legalSignOffNotes String?
+  rowVersion       Int          @default(1)
+  createdById      String
+  createdBy        User         @relation("VendorContractCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @db.Timestamptz(6)
+
+  clauseReviews VendorContractClauseReview[]
+
+  @@unique([organizationId, contractNumber])
+  @@index([organizationId, vendorId])
+  @@index([organizationId, contractEndDate])
+  @@index([organizationId, renewalDate])
+}
+
+model VendorContractClauseReview {
+  id             String                        @id @default(cuid())
+  organizationId String
+  organization   Organization                  @relation(fields: [organizationId], references: [id])
+  contractId     String
+  contract       VendorContract                @relation(fields: [contractId], references: [id])
+  requirement    VendorContractClauseRequirement
+  status         VendorContractClauseStatus?
+  reviewerId     String?
+  reviewer       User?                         @relation("VendorContractClauseReviewer", fields: [reviewerId], references: [id])
+  reviewedAt     DateTime?                     @db.Timestamptz(6)
+  notes          String?
+  rowVersion     Int                           @default(1)
+  createdAt      DateTime                      @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime                      @updatedAt @db.Timestamptz(6)
+
+  @@unique([contractId, requirement])
+  @@index([organizationId, contractId])
+}
+
+/// Vendor offboarding workflow (G24): one active checklist per vendor.
+model VendorOffboarding {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  vendorId       String       @unique
+  vendor         Vendor       @relation(fields: [vendorId], references: [id])
+  startedAt      DateTime     @db.Timestamptz(6)
+  startedById    String
+  startedBy      User         @relation("VendorOffboardingStartedBy", fields: [startedById], references: [id])
+  completedAt    DateTime?    @db.Timestamptz(6)
+  rowVersion     Int          @default(1)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+
+  items VendorOffboardingItem[]
+}
+
+model VendorOffboardingItem {
+  id               String                      @id @default(cuid())
+  organizationId   String
+  organization     Organization                @relation(fields: [organizationId], references: [id])
+  offboardingId    String
+  offboarding      VendorOffboarding           @relation(fields: [offboardingId], references: [id])
+  kind             VendorOffboardingItemKind
+  status           VendorOffboardingItemStatus @default(NOT_STARTED)
+  assignedOwnerId  String?
+  assignedOwner    User?                       @relation("VendorOffboardingItemOwner", fields: [assignedOwnerId], references: [id])
+  completedAt      DateTime?                   @db.Timestamptz(6)
+  completedById    String?
+  completedBy      User?                       @relation("VendorOffboardingItemCompleter", fields: [completedById], references: [id])
+  completionNotes  String?
+  evidenceId       String?
+  evidence         Evidence?                   @relation(fields: [evidenceId], references: [id])
+  validatedAt      DateTime?                   @db.Timestamptz(6)
+  validatedById    String?
+  validatedBy      User?                       @relation("VendorOffboardingItemValidator", fields: [validatedById], references: [id])
+  validationNotes  String?
+  rowVersion       Int                         @default(1)
+  createdAt        DateTime                    @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime                    @updatedAt @db.Timestamptz(6)
+
+  @@unique([offboardingId, kind])
+  @@index([organizationId, offboardingId])
 }

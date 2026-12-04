@@ -26,6 +26,8 @@ import { findVendorForEvidence } from "@/server/domains/vendor/service";
 import { getDb } from "@/server/db";
 import { listRecordTimeline } from "@/server/platform/comments/service";
 import { VENDOR_TABS } from "../../tabs";
+import { CreateVendorContractButton, StartOffboardingButton } from "@/components/VendorG24Actions";
+import { CONTRACT_DISCLAIMER } from "@/lib/vendor-contract";
 
 type Props = { params: Promise<{ vendorNumber: string }>; searchParams: Promise<{ tab?: string }> };
 
@@ -99,7 +101,7 @@ export default async function VendorDetailPage({ params, searchParams }: Props) 
 
       <RecordTabs label="Vendor sections" tabs={VENDOR_TABS} current={tab} basePath={`/vendors/inventory/${vendor.vendorNumber}`} />
 
-      {tab === "overview" && <OverviewTab vendor={vendor} />}
+      {tab === "overview" && <OverviewTab vendor={vendor} canManage={canManage && !retired} />}
       {tab === "tier" && <TierTab vendor={vendor} canManage={canManage} canTier={canTier} retired={retired} />}
       {tab === "due-diligence" && <DueDiligenceTab ctx={ctx} vendorNumber={vendor.vendorNumber} canManage={canManage && !retired} />}
       {tab === "relationships" && <RelationshipsTab vendor={vendor} ctx={ctx} />}
@@ -108,7 +110,8 @@ export default async function VendorDetailPage({ params, searchParams }: Props) 
   );
 }
 
-function OverviewTab({ vendor }: { vendor: VendorDetail }) {
+function OverviewTab({ vendor, canManage }: { vendor: VendorDetail; canManage: boolean }) {
+  const offboardingEligible = ["ACTIVE", "CONTINUOUS_MONITORING", "REASSESSMENT", "RENEWAL", "SUSPENDED"].includes(vendor.lifecycleStatus);
   return (
     <div className="grid gap-3 xl:grid-cols-2">
       <Panel title="Vendor">
@@ -160,6 +163,21 @@ function OverviewTab({ vendor }: { vendor: VendorDetail }) {
           <Field name="Last updated">{fmtDateTime(vendor.updatedAt)}</Field>
         </dl>
       </Panel>
+      {canManage && (
+        <Panel title="Contract review">
+          <p className="text-sm text-muted">{CONTRACT_DISCLAIMER}</p>
+          <CreateVendorContractButton vendorNumber={vendor.vendorNumber} />
+          <Link className="link mt-2 inline-block text-sm" href="/vendors/contracts">
+            All contract reviews
+          </Link>
+        </Panel>
+      )}
+      {canManage && offboardingEligible && (
+        <Panel title="Offboarding">
+          <p className="text-sm text-muted">Start the offboarding checklist when the relationship ends.</p>
+          <StartOffboardingButton vendorNumber={vendor.vendorNumber} rowVersion={vendor.rowVersion} />
+        </Panel>
+      )}
     </div>
   );
 }

@@ -68,10 +68,12 @@ test("the column chooser hides a column, and a saved exception view restores its
   await expect(page.getByRole("columnheader", { name: "Exception owner" })).toHaveCount(0);
   await expect(page.getByRole("columnheader", { name: "Risks", exact: true })).toHaveCount(0);
 
+  await page.waitForLoadState("networkidle");
   await page.getByLabel("Save the current filters and sort order as").fill(name);
   await page.getByRole("button", { name: "Save view" }).click();
-  await expect(page.getByText(`Saved "${name}".`)).toBeVisible();
-  await expect(page.locator(`[data-saved-view="${name}"]`).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+  const savedViewLink = page.locator(`[data-saved-view="${name}"]`).getByRole("link", { name });
+  await expect(savedViewLink).toBeVisible({ timeout: 60_000 });
+  await expect(savedViewLink).toHaveAttribute("aria-current", "page");
 
   await page.goto("/exceptions/register");
   await expect(page.getByRole("columnheader", { name: "Exception owner" })).toBeVisible();

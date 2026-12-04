@@ -22,6 +22,10 @@ export const NOTIFICATION_RULES = {
   "policy.acknowledgement_due": { label: "Policy acknowledgements", description: "You have been asked to acknowledge a policy version." },
   "engagement.overdue": { label: "Assessments overdue", description: "An engagement assessment you own or assess is past its due date." },
   "engagement.reassessment_due": { label: "Reassessments due", description: "An approved assessment you own or assess is due for reassessment." },
+  "contract.expiring": {
+    label: "Vendor contracts expiring",
+    description: "A vendor contract you own (relationship, procurement, legal, security or business) reaches its end or renewal date within 30 days or has passed.",
+  },
 } as const;
 
 export type NotificationRuleKey = keyof typeof NOTIFICATION_RULES;
@@ -98,6 +102,7 @@ const TITLE: Record<NotificationRuleKey, string> = {
   "policy.acknowledgement_due": "Policy acknowledgement requested",
   "engagement.overdue": "Assessment overdue",
   "engagement.reassessment_due": "Reassessment due",
+  "contract.expiring": "Vendor contract expiring",
 };
 
 /** The text of a notification: rule, identifier and date only. */

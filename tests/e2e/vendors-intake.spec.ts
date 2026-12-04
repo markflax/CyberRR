@@ -22,6 +22,25 @@ async function completeOnboardingStage(page: Page, stagePattern: RegExp) {
   await expect(button).toBeHidden({ timeout: 30_000 });
 }
 
+/** G24: onboarding cannot leave contract review without checklist + legal sign-off. */
+async function completeContractSecurityReview(page: Page, vendorNumber: string) {
+  await page.goto(`/vendors/inventory/${vendorNumber}`);
+  await page.getByRole("button", { name: "Start contract security review" }).click();
+  await page.waitForURL(/\/vendors\/contracts\/CTR-\d{4}-\d{4}$/);
+  const contractUrl = page.url();
+  for (let pass = 0; pass < 21; pass++) {
+    const done = await page.getByText(/^Recorded as /).count();
+    if (done >= 21) break;
+    await page.getByRole("button", { name: "Save clause review" }).nth(done).click();
+    await expect(page.getByText(/^Recorded as /)).toHaveCount(done + 1, { timeout: 15_000 });
+  }
+  await switchTo(page, "Sarah Levine");
+  await page.goto(contractUrl);
+  await page.getByRole("button", { name: "Record legal sign-off" }).click();
+  await expect(page.getByText(/Sarah Levine/)).toBeVisible({ timeout: 15_000 });
+  await switchTo(page, "Marcus Oyelaran");
+}
+
 test("procurement starts intake and the CISO approves through pending approval", async ({ page }) => {
   const vendorName = `E2E Intake Vendor ${Date.now()}`;
   await signInAs(page, "Marcus Oyelaran");
@@ -57,6 +76,9 @@ test("procurement starts intake and the CISO approves through pending approval",
   await completeOnboardingStage(page, /Complete intake review stage/i);
   await completeOnboardingStage(page, /Complete due diligence stage/i);
   await completeOnboardingStage(page, /Complete security assessment stage/i);
+  const vendorNumber = vendorIntakeUrl.split("/").pop()!;
+  await completeContractSecurityReview(page, vendorNumber);
+  await page.goto(vendorIntakeUrl);
   await completeOnboardingStage(page, /Complete contract review stage/i);
 
   await switchTo(page, "Dana Whitfield");

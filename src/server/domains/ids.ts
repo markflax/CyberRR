@@ -19,6 +19,7 @@ const PREFIX: Record<CounterKind, string> = {
   ASSESSMENT_SCHEDULE: "SCH",
   QUANT_ANALYSIS: "QNT",
   VENDOR: "VND",
+  CONTRACT: "CTR",
 };
 /** Exceptions use six digits (EXC-2026-000001), as the exception specification requires. */
 const DIGITS: Record<CounterKind, number> = {
@@ -39,6 +40,7 @@ const DIGITS: Record<CounterKind, number> = {
   ASSESSMENT_SCHEDULE: 4,
   QUANT_ANALYSIS: 4,
   VENDOR: 4,
+  CONTRACT: 4,
 };
 
 /**

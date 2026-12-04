@@ -27,6 +27,29 @@ export async function createTestOrg(name = "Test Org") {
   return { ...boot, organizationId, user, category };
 }
 
+/** Satisfies G24 contract review gate when advancing onboarding past CONTRACT_REVIEW. */
+export async function completeVendorContractGate(
+  manager: RequestContext,
+  legal: RequestContext,
+  vendorNumber: string,
+) {
+  const { createVendorContract, recordContractLegalSignOff, reviewContractClause } = await import(
+    "@/server/domains/vendor/contracts/service"
+  );
+  const { VENDOR_CONTRACT_REQUIREMENTS } = await import("@/server/domains/vendor/contracts/requirements");
+  const { contractNumber } = await createVendorContract(manager, { vendorNumber });
+  for (const requirement of VENDOR_CONTRACT_REQUIREMENTS) {
+    const clause = await getDb().vendorContractClauseReview.findFirstOrThrow({
+      where: { organizationId: manager.organizationId, contract: { contractNumber }, requirement },
+    });
+    await reviewContractClause(manager, contractNumber, { requirement, status: "PRESENT", rowVersion: clause.rowVersion });
+  }
+  const contract = await getDb().vendorContract.findFirstOrThrow({
+    where: { organizationId: manager.organizationId, contractNumber },
+  });
+  await recordContractLegalSignOff(legal, contractNumber, { rowVersion: contract.rowVersion });
+}
+
 export function riskInput(categoryId: string, overrides: Record<string, unknown> = {}) {
   return {
     title: "Ransomware outage of the event operations platform",

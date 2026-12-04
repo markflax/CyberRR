@@ -12,12 +12,13 @@ import {
   startVendorIntake,
 } from "@/server/domains/vendor/intake/service";
 import { listRiskAcceptanceRecords } from "@/server/domains/exception/service";
-import { createTestOrg, riskInput } from "./helpers";
+import { completeVendorContractGate, createTestOrg, riskInput } from "./helpers";
 
 let org: Awaited<ReturnType<typeof createTestOrg>>;
 let manager: RequestContext;
 let ciso: RequestContext;
 let requester: RequestContext;
+let legal: RequestContext;
 let ownerId: string;
 
 const expectError = (promise: Promise<unknown>, code: string) => expect(promise).rejects.toMatchObject({ code });
@@ -27,6 +28,7 @@ beforeAll(async () => {
   manager = await org.user("mgr", ["CYBER_RISK_MANAGER"]);
   ciso = await org.user("ciso", ["CISO"]);
   requester = await org.user("req", ["PROCUREMENT"]);
+  legal = await org.user("legal", ["LEGAL_REVIEWER"]);
   ownerId = (await org.user("owner", ["BUSINESS_RISK_OWNER"])).userId;
 });
 
@@ -57,6 +59,8 @@ describe("vendor intake and risk acceptance", () => {
     await completeVendorIntakeQuestionnaire(requester, started.vendorNumber, { rowVersion: intake.rowVersion });
     intake = await getDb().vendorIntake.findFirstOrThrow({ where: { vendorId: started.vendorId } });
     while ((await getDb().vendor.findUniqueOrThrow({ where: { id: started.vendorId } })).lifecycleStatus !== "PENDING_APPROVAL") {
+      const status = (await getDb().vendor.findUniqueOrThrow({ where: { id: started.vendorId } })).lifecycleStatus;
+      if (status === "CONTRACT_REVIEW") await completeVendorContractGate(manager, legal, started.vendorNumber);
       await advanceVendorOnboarding(manager, started.vendorNumber, { rowVersion: intake.rowVersion });
       intake = await getDb().vendorIntake.findFirstOrThrow({ where: { vendorId: started.vendorId } });
     }
@@ -81,6 +85,8 @@ describe("vendor intake and risk acceptance", () => {
     await completeVendorIntakeQuestionnaire(requester, started.vendorNumber, { rowVersion: intake.rowVersion });
     intake = await getDb().vendorIntake.findFirstOrThrow({ where: { vendorId: started.vendorId } });
     while ((await getDb().vendor.findUniqueOrThrow({ where: { id: started.vendorId } })).lifecycleStatus !== "PENDING_APPROVAL") {
+      const status = (await getDb().vendor.findUniqueOrThrow({ where: { id: started.vendorId } })).lifecycleStatus;
+      if (status === "CONTRACT_REVIEW") await completeVendorContractGate(manager, legal, started.vendorNumber);
       await advanceVendorOnboarding(manager, started.vendorNumber, { rowVersion: intake.rowVersion });
       intake = await getDb().vendorIntake.findFirstOrThrow({ where: { vendorId: started.vendorId } });
     }

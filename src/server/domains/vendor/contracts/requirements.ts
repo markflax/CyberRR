@@ -1,0 +1,28 @@
+import type { VendorContractClauseRequirement } from "@/generated/prisma/enums";
+
+/** Platform spec contract security checklist (G24), fixed order. */
+export const VENDOR_CONTRACT_REQUIREMENTS: readonly VendorContractClauseRequirement[] = [
+  "SECURITY_OBLIGATIONS",
+  "DATA_OWNERSHIP",
+  "DATA_RESIDENCY",
+  "DATA_RETENTION",
+  "DATA_DELETION",
+  "INCIDENT_NOTIFICATION",
+  "RIGHT_TO_AUDIT",
+  "VULNERABILITY_MANAGEMENT",
+  "ENCRYPTION",
+  "ACCESS_CONTROLS",
+  "SUBPROCESSOR_APPROVAL",
+  "BUSINESS_CONTINUITY",
+  "DISASTER_RECOVERY",
+  "RTO_RPO_COMMITMENTS",
+  "CYBER_INSURANCE",
+  "INDEMNIFICATION",
+  "LIABILITY_LIMITATIONS",
+  "REGULATORY_COOPERATION",
+  "AI_MODEL_TRAINING_RESTRICTIONS",
+  "TERMINATION_ASSISTANCE",
+  "POST_TERMINATION_SECURITY",
+] as const;
+
+export const VENDOR_CONTRACT_CHECKLIST_VERSION = "g24-contract-checklist-v1";
