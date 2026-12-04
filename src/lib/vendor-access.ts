@@ -15,7 +15,7 @@ export function vendorAccessFields(vendor: VendorDetail): VendorAccessFields {
     businessUnits: vendor.businessUnits.map((bu) => ({
       businessUnitId: bu.businessUnitId,
       businessUnit: {
-        businessUnitId: bu.businessUnitId,
+        id: bu.businessUnit.id,
         legalEntityId: bu.businessUnit.legalEntityId,
         regionId: bu.businessUnit.regionId,
       },

@@ -12,7 +12,7 @@ import {
   vendorVisibilityWhere,
   type RequestContext,
 } from "@/server/authz/authorize";
-import { recordInScope, SCOPE_SELECT } from "@/server/authz/scope";
+import { recordInScope } from "@/server/authz/scope";
 import { getDb, type Db, type Tx } from "@/server/db";
 import { allocateIdentifier } from "@/server/domains/ids";
 import { linkSchema } from "@/server/domains/inventory/schemas";
@@ -461,7 +461,7 @@ export async function updateVendor(ctx: RequestContext, vendorId: string, raw: u
   const db = getDb();
   const vendor = await db.vendor.findFirst({
     where: { id: vendorId, organizationId: ctx.organizationId },
-    include: { businessUnits: { select: { businessUnitId: true, businessUnit: { select: SCOPE_SELECT } } } },
+    include: { businessUnits: { select: { businessUnitId: true, businessUnit: { select: { id: true, legalEntityId: true, regionId: true } } } } },
   });
   requireOnVendor(ctx, "vendor.manage", vendor);
   const current = vendor;

@@ -242,6 +242,7 @@ describe("the search vectors in the database", () => {
           "Exception_searchVector_idx",
           "PolicyDocument_searchVector_idx",
           "Risk_searchVector_idx",
+          "Vendor_searchVector_idx",
         ]);
       } finally {
         await client.query("ROLLBACK");

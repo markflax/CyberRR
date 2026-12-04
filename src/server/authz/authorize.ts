@@ -379,7 +379,10 @@ export interface VendorAccessFields {
   securityOwnerId: string | null;
   legalOwnerId: string | null;
   createdById: string;
-  businessUnits: { businessUnitId: string; businessUnit: ScopeDimensions }[];
+  businessUnits: {
+    businessUnitId: string;
+    businessUnit: { id: string; legalEntityId: string | null; regionId: string | null };
+  }[];
 }
 
 export const VENDOR_ACCESS_SELECT = {
@@ -391,7 +394,7 @@ export const VENDOR_ACCESS_SELECT = {
   securityOwnerId: true,
   legalOwnerId: true,
   createdById: true,
-  businessUnits: { select: { businessUnitId: true, businessUnit: { select: SCOPE_SELECT } } },
+  businessUnits: { select: { businessUnitId: true, businessUnit: { select: { id: true, legalEntityId: true, regionId: true } } } },
 } as const;
 
 export function isVendorParty(ctx: RequestContext, v: VendorAccessFields): boolean {
