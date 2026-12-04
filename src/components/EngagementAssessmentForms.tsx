@@ -34,7 +34,7 @@ export function EngagementCreatePanel({ templates }: { templates: { id: string; 
           <input className="input w-full" value={title} onChange={(e) => setTitle(e.target.value)} required minLength={3} data-testid="engagement-create-title" />
         </Field>
         <Field name="Published template">
-          <select className="input w-full" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+          <select className="input w-full" value={templateId} onChange={(e) => setTemplateId(e.target.value)} data-testid="engagement-create-template">
             {templates.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
         </Field>

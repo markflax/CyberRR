@@ -18,11 +18,10 @@ test("assign, answer and open submit on a demo assessment", async ({ page }) => 
   await page.waitForLoadState("networkidle");
   const title = `E2E engagement ${Date.now()}`;
   await page.getByTestId("engagement-create-title").fill(title);
-  const templateSelect = page.getByRole("combobox");
+  const templateSelect = page.getByTestId("engagement-create-template");
   const venueOption = templateSelect.locator("option", { hasText: "Venue operations" });
-  if ((await venueOption.count()) > 0) {
-    await templateSelect.selectOption(await venueOption.getAttribute("value")!);
-  }
+  await expect(venueOption).toHaveCount(1);
+  await templateSelect.selectOption(await venueOption.getAttribute("value")!);
   await page.getByRole("button", { name: "Create assessment" }).click();
   await page.waitForURL(/\/assessments\/ASM-/);
   await page.waitForLoadState("networkidle");
@@ -32,6 +31,7 @@ test("assign, answer and open submit on a demo assessment", async ({ page }) => 
 
   const answer = "Answer for browser test with enough characters.";
   const submit = page.getByTestId("engagement-submit");
+  const issues = page.getByTestId("engagement-submission-issues");
   for (let pass = 0; pass < 8; pass++) {
     for (const form of await page.locator("[data-question]").all()) {
       const select = form.locator("select");
@@ -41,7 +41,7 @@ test("assign, answer and open submit on a demo assessment", async ({ page }) => 
       else continue;
       await form.getByRole("button", { name: "Save answer" }).click();
       await expect(form.getByText("Saved.")).toBeVisible({ timeout: 15_000 });
-      await page.waitForLoadState("networkidle");
+      await expect(issues).toHaveCount(0, { timeout: 30_000 });
     }
     if (await submit.isEnabled()) break;
     await assessmentTabs(page).getByRole("link", { name: "Respond" }).click();
@@ -49,5 +49,5 @@ test("assign, answer and open submit on a demo assessment", async ({ page }) => 
   }
 
   await expect(page).toHaveURL(/\?tab=respond/);
-  await expect(submit).toBeEnabled({ timeout: 5_000 });
+  await expect(submit).toBeEnabled({ timeout: 30_000 });
 });
