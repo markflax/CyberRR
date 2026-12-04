@@ -4,6 +4,7 @@ import { listMyEvidenceDeadlines } from "@/server/domains/evidence/service";
 import { listMyExceptionApprovalSteps, listMyExceptionDeadlines } from "@/server/domains/exception/service";
 import { dueWindow, uniqueItems, type WorkItem } from "@/server/domains/notification/rules";
 import { listMyMappingApprovals } from "@/server/domains/framework/mapping";
+import { listMyEngagementDeadlines } from "@/server/domains/engagement/service";
 import { listMyAcknowledgements, listMyPolicyApprovals, listMyPolicyReviews } from "@/server/domains/policy/service";
 import { listMySoaApprovals } from "@/server/domains/soa/service";
 import { todayUtc } from "@/server/validation";
@@ -20,7 +21,7 @@ const day = (d: Date) => todayUtc(d);
  */
 export async function collectWorkItems(ctx: RequestContext, now: Date): Promise<WorkItem[]> {
   const today = todayUtc(now);
-  const [riskApprovals, exceptionSteps, policySteps, mappingSteps, soaSteps, deadlines, evidence, reviews, acknowledgements] = await Promise.all([
+  const [riskApprovals, exceptionSteps, policySteps, mappingSteps, soaSteps, deadlines, evidence, reviews, acknowledgements, engagementDeadlines] = await Promise.all([
     can(ctx, "risk.view") ? listMyApprovals(ctx, RISK_APPROVAL_SCAN) : Promise.resolve(null),
     listMyExceptionApprovalSteps(ctx),
     listMyPolicyApprovals(ctx, now),
@@ -30,6 +31,7 @@ export async function collectWorkItems(ctx: RequestContext, now: Date): Promise<
     listMyEvidenceDeadlines(ctx, now),
     listMyPolicyReviews(ctx, now),
     listMyAcknowledgements(ctx, now),
+    listMyEngagementDeadlines(ctx, now),
   ]);
   const items: WorkItem[] = [];
 
@@ -86,6 +88,30 @@ export async function collectWorkItems(ctx: RequestContext, now: Date): Promise<
     items.push({ ...base, phase: "WAITING" });
     const phase = dueWindow(a.dueOn, today, 7);
     if (phase) items.push({ ...base, phase });
+  }
+  for (const e of engagementDeadlines.overdue) {
+    if (e.dueOn) {
+      items.push({
+        rule: "engagement.overdue",
+        subjectType: "EngagementAssessment",
+        subjectId: e.id,
+        reference: e.assessmentNumber,
+        href: `/assessments/${e.assessmentNumber}`,
+        dueOn: e.dueOn,
+        phase: "OVERDUE",
+      });
+    }
+  }
+  for (const e of engagementDeadlines.reassessmentDue) {
+    items.push({
+      rule: "engagement.reassessment_due",
+      subjectType: "EngagementAssessment",
+      subjectId: e.id,
+      reference: e.assessmentNumber,
+      href: `/assessments/${e.assessmentNumber}`,
+      dueOn: e.nextReassessmentOn,
+      phase: e.nextReassessmentOn && e.nextReassessmentOn < today ? "OVERDUE" : "DUE_SOON",
+    });
   }
   return uniqueItems(items);
 }

@@ -313,6 +313,8 @@ enum CounterKind {
   CONTROL_TEST
   ASSESSMENT_TEMPLATE
   ENGAGEMENT_ASSESSMENT
+  ASSESSMENT_CAMPAIGN
+  ASSESSMENT_SCHEDULE
 }
 
 /// What kind of thing an inventory asset is. Applications are assets of kind APPLICATION.
@@ -473,6 +475,12 @@ model Organization {
   engagementAssets         EngagementAssessmentAsset[]
   engagementProcesses      EngagementAssessmentProcess[]
   engagementGeneratedFindings EngagementAssessmentFinding[]
+  assessmentCampaigns       AssessmentCampaign[]
+  assessmentCampaignTargets AssessmentCampaignTarget[]
+  assessmentCampaignIssuances AssessmentCampaignIssuance[]
+  assessmentSchedules       AssessmentSchedule[]
+  assessmentScheduleTargets AssessmentScheduleTarget[]
+  assessmentScheduleIssuances AssessmentScheduleIssuance[]
 }
 
 model LegalEntity {
@@ -720,6 +728,9 @@ model User {
   findingDefaultVersionsCreated FindingRuleDefaultVersion[] @relation("FindingDefaultCreated")
   findingDefaultVersionsApproved FindingRuleDefaultVersion[] @relation("FindingDefaultApproved")
   findingDefaultVersionsRejected FindingRuleDefaultVersion[] @relation("FindingDefaultRejected")
+  assessmentCampaignsLaunched    AssessmentCampaign[]          @relation("AssessmentCampaignLaunchedBy")
+  assessmentCampaignsClosed      AssessmentCampaign[]          @relation("AssessmentCampaignClosedBy")
+  assessmentSchedulesCreated     AssessmentSchedule[]          @relation("AssessmentScheduleCreatedBy")
 
   @@index([organizationId, isActive])
 }
@@ -4285,6 +4296,8 @@ model AssessmentTemplate {
   recordVersions        RecordVersion[]      @relation("TemplateRecordVersions")
   instances             WorkflowInstance[]
   engagementAssessments EngagementAssessment[]
+  assessmentCampaigns   AssessmentCampaign[]
+  assessmentSchedules   AssessmentSchedule[]
 
   @@unique([organizationId, templateNumber])
   @@index([organizationId, status])
@@ -4467,6 +4480,7 @@ model TemplatePublication {
   publishedBy           User                   @relation("TemplatePublishedBy", fields: [publishedById], references: [id])
   publishedAt           DateTime               @db.Timestamptz(6)
   engagementAssessments EngagementAssessment[]
+  assessmentCampaigns   AssessmentCampaign[]
 
   @@unique([templateId, version])
   @@index([organizationId])
@@ -4530,6 +4544,13 @@ model EngagementAssessment {
   dueOn                    DateTime?                  @db.Date
   completedOn              DateTime?                  @db.Date
   nextReassessmentOn       DateTime?                  @db.Date
+  /// Months after approval before reassessment is due; copied from a campaign or schedule at creation.
+  reassessmentMonths       Int?
+  campaignId               String?
+  campaign                 AssessmentCampaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  scheduleId               String?
+  schedule                 AssessmentSchedule?        @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  scheduleRunOn            DateTime?                  @db.Date
   submittedRecordVersionId String?                    @unique
   submittedRecordVersion   RecordVersion?             @relation("EngagementAssessmentSubmittedVersion", fields: [submittedRecordVersionId], references: [id], onDelete: SetNull)
   approvedRecordVersionId  String?                    @unique
@@ -4553,6 +4574,8 @@ model EngagementAssessment {
   factorRatings       AssessmentFactorRating[]
   recordVersions RecordVersion[]                  @relation("EngagementAssessmentRecordVersions")
   instances      WorkflowInstance[]
+  campaignIssuance  AssessmentCampaignIssuance?
+  scheduleIssuance  AssessmentScheduleIssuance?
 
   @@unique([organizationId, assessmentNumber])
   @@index([organizationId, status])
@@ -4560,6 +4583,148 @@ model EngagementAssessment {
   @@index([templatePublicationId])
   @@index([scoringModelVersionId])
   @@index([assessorId])
+  @@index([campaignId])
+  @@index([scheduleId])
+  @@index([organizationId, nextReassessmentOn])
+}
+
+// ───────────────────────────── Assessment campaigns and schedules (G18) ─────────────────────────────
+
+enum AssessmentCampaignTargetKind {
+  BUSINESS_UNIT
+  ASSET
+  BUSINESS_PROCESS
+}
+
+enum AssessmentScheduleFrequency {
+  MONTHLY
+  QUARTERLY
+  SEMI_ANNUALLY
+  ANNUALLY
+}
+
+/// A one-shot distribution of a published template to a scoped population.
+model AssessmentCampaign {
+  id                     String              @id @default(cuid())
+  organizationId         String
+  organization           Organization        @relation(fields: [organizationId], references: [id])
+  campaignNumber         String
+  title                  String
+  templateId             String
+  template               AssessmentTemplate  @relation(fields: [templateId], references: [id])
+  templatePublicationId  String?
+  templatePublication    TemplatePublication? @relation(fields: [templatePublicationId], references: [id], onDelete: SetNull)
+  assessmentDueOn        DateTime?           @db.Date
+  reassessmentMonths     Int?
+  message                String?
+  launchedById           String?
+  launchedBy             User?               @relation("AssessmentCampaignLaunchedBy", fields: [launchedById], references: [id], onDelete: SetNull)
+  launchedAt             DateTime?           @db.Timestamptz(6)
+  closedAt               DateTime?           @db.Timestamptz(6)
+  closedById             String?
+  closedBy               User?               @relation("AssessmentCampaignClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  closeReason            String?
+  rowVersion             Int                 @default(1)
+  createdAt              DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime            @updatedAt @db.Timestamptz(6)
+
+  targets     AssessmentCampaignTarget[]
+  issuances   AssessmentCampaignIssuance[]
+  assessments EngagementAssessment[]
+
+  @@unique([organizationId, campaignNumber])
+  @@index([organizationId, launchedAt])
+}
+
+model AssessmentCampaignTarget {
+  id             String                       @id @default(cuid())
+  organizationId String
+  organization   Organization                 @relation(fields: [organizationId], references: [id])
+  campaignId     String
+  campaign       AssessmentCampaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  targetKind     AssessmentCampaignTargetKind
+  targetId       String
+  createdAt      DateTime                     @default(now()) @db.Timestamptz(6)
+
+  @@unique([campaignId, targetKind, targetId])
+  @@index([organizationId])
+}
+
+/// One assessment created for a campaign target. Prevents duplicate materialization.
+model AssessmentCampaignIssuance {
+  id                     String                       @id @default(cuid())
+  organizationId         String
+  organization           Organization                 @relation(fields: [organizationId], references: [id])
+  campaignId             String
+  campaign               AssessmentCampaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  targetKind             AssessmentCampaignTargetKind
+  targetId               String
+  engagementAssessmentId String                       @unique
+  engagementAssessment   EngagementAssessment       @relation(fields: [engagementAssessmentId], references: [id], onDelete: Restrict)
+  createdAt              DateTime                     @default(now()) @db.Timestamptz(6)
+
+  @@unique([campaignId, targetKind, targetId])
+  @@index([organizationId])
+}
+
+/// A recurring schedule that materializes assessments on calendar days.
+model AssessmentSchedule {
+  id                 String                      @id @default(cuid())
+  organizationId     String
+  organization       Organization                @relation(fields: [organizationId], references: [id])
+  scheduleNumber     String
+  title              String
+  templateId         String
+  template           AssessmentTemplate          @relation(fields: [templateId], references: [id])
+  frequency          AssessmentScheduleFrequency
+  firstRunOn         DateTime                    @db.Date
+  nextRunOn          DateTime                    @db.Date
+  assessmentDueDays  Int                         @default(30)
+  reassessmentMonths Int?
+  enabled            Boolean                     @default(true)
+  createdById        String
+  createdBy          User                        @relation("AssessmentScheduleCreatedBy", fields: [createdById], references: [id])
+  rowVersion         Int                         @default(1)
+  createdAt          DateTime                    @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime                    @updatedAt @db.Timestamptz(6)
+
+  targets     AssessmentScheduleTarget[]
+  issuances   AssessmentScheduleIssuance[]
+  assessments EngagementAssessment[]
+
+  @@unique([organizationId, scheduleNumber])
+  @@index([organizationId, enabled, nextRunOn])
+}
+
+model AssessmentScheduleTarget {
+  id             String                       @id @default(cuid())
+  organizationId String
+  organization   Organization                 @relation(fields: [organizationId], references: [id])
+  scheduleId     String
+  schedule       AssessmentSchedule           @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  targetKind     AssessmentCampaignTargetKind
+  targetId       String
+  createdAt      DateTime                     @default(now()) @db.Timestamptz(6)
+
+  @@unique([scheduleId, targetKind, targetId])
+  @@index([organizationId])
+}
+
+model AssessmentScheduleIssuance {
+  id                     String                       @id @default(cuid())
+  organizationId         String
+  organization           Organization                 @relation(fields: [organizationId], references: [id])
+  scheduleId             String
+  schedule               AssessmentSchedule           @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  runOn                  DateTime                     @db.Date
+  targetKind             AssessmentCampaignTargetKind
+  targetId               String
+  engagementAssessmentId String                       @unique
+  engagementAssessment   EngagementAssessment       @relation(fields: [engagementAssessmentId], references: [id], onDelete: Restrict)
+  createdAt              DateTime                     @default(now()) @db.Timestamptz(6)
+
+  @@unique([scheduleId, runOn, targetKind, targetId])
+  @@index([organizationId])
 }
 
 /// Assigns part or all of an assessment to a contributor. Exactly one of sectionKey or questionKey

@@ -48,6 +48,7 @@ import {
   type EngagementFilters,
 } from "./schemas";
 import { syncEngagementGeneratedFindings } from "./generated-findings";
+import { reassessmentOnAfterApproval } from "@/server/domains/campaign/rules";
 import { ENGAGEMENT_WORKFLOW } from "./workflow";
 
 export const AUDIT_TYPE = "EngagementAssessment";
@@ -203,6 +204,29 @@ function engagementFilterWhere(ctx: RequestContext, f: EngagementFilters): Prism
   if (f.mine) and.push({ OR: [{ ownerId: ctx.userId }, { assessorId: ctx.userId }, { createdById: ctx.userId }] });
   if (f.assignee) and.push({ assignments: { some: { assigneeId: ctx.userId } } });
   if (f.businessUnitId) and.push({ businessUnitId: f.businessUnitId });
+  if (f.regionId) and.push({ regionId: f.regionId });
+  if (f.legalEntityId) and.push({ legalEntityId: f.legalEntityId });
+  if (f.inProgress) and.push({ status: { in: ["DRAFT", "ASSIGNED", "IN_PROGRESS", "SUBMITTED", "UNDER_REVIEW", "REMEDIATION_REQUIRED", "REASSESSMENT_DUE"] } });
+  if (f.completed) and.push({ status: { in: ["APPROVED", "CLOSED"] } });
+  if (f.awaitingApproval) and.push({ status: "UNDER_REVIEW" });
+  if (f.overdue) {
+    const today = todayUtc();
+    and.push({
+      dueOn: { lt: today },
+      status: { in: ["ASSIGNED", "IN_PROGRESS", "SUBMITTED", "UNDER_REVIEW", "REMEDIATION_REQUIRED", "REASSESSMENT_DUE"] },
+    });
+  }
+  if (f.upcomingReassessment) {
+    const today = todayUtc();
+    const soon = new Date(today);
+    soon.setUTCDate(soon.getUTCDate() + 30);
+    and.push({
+      OR: [
+        { status: "REASSESSMENT_DUE" },
+        { status: { in: ["APPROVED", "CLOSED"] }, nextReassessmentOn: { lte: soon } },
+      ],
+    });
+  }
   return { AND: and };
 }
 
@@ -535,12 +559,22 @@ export async function decideEngagementStep(ctx: RequestContext, raw: unknown, no
       newValues: { step: decided.step.key, outcome: decided.outcome, recordVersion: decided.recordVersion.version, contentSha256: decided.recordVersion.contentSha256 },
     });
     if (decided.outcome === "APPROVED") {
+      const completedOn = todayUtc();
+      const full = await tx.engagementAssessment.findFirstOrThrow({
+        where: { id: e.id },
+        select: { reassessmentMonths: true },
+      });
+      let nextReassessmentOn: Date | null = null;
+      if (full.reassessmentMonths && full.reassessmentMonths > 0) {
+        nextReassessmentOn = reassessmentOnAfterApproval(completedOn, full.reassessmentMonths);
+      }
       await tx.engagementAssessment.update({
         where: { id: e.id },
         data: {
           status: "APPROVED",
           approvedRecordVersionId: decided.recordVersion.id,
-          completedOn: todayUtc(),
+          completedOn,
+          nextReassessmentOn,
           returnReason: null,
           evidenceRequestNote: null,
           rowVersion: { increment: 1 },
@@ -744,6 +778,49 @@ export async function listMyEngagementAssessments(ctx: RequestContext, limit: nu
     take: limit,
     select: LIST_SELECT,
   });
+}
+
+export async function listMyEngagementDeadlines(ctx: RequestContext, now: Date = new Date()) {
+  if (!can(ctx, "engagement.view")) return { overdue: [], reassessmentDue: [] };
+  const today = todayUtc(now);
+  const soon = new Date(today);
+  soon.setUTCDate(soon.getUTCDate() + 30);
+  const mine = {
+    OR: [{ ownerId: ctx.userId }, { assessorId: ctx.userId }],
+  };
+  const [overdue, reassessmentDue] = await Promise.all([
+    getDb().engagementAssessment.findMany({
+      where: {
+        AND: [
+          engagementVisibilityWhere(ctx),
+          mine,
+          {
+            dueOn: { lt: today },
+            status: { in: ["ASSIGNED", "IN_PROGRESS", "SUBMITTED", "UNDER_REVIEW", "REMEDIATION_REQUIRED", "REASSESSMENT_DUE"] },
+          },
+        ],
+      },
+      select: { id: true, assessmentNumber: true, dueOn: true },
+      take: 50,
+    }),
+    getDb().engagementAssessment.findMany({
+      where: {
+        AND: [
+          engagementVisibilityWhere(ctx),
+          mine,
+          {
+            OR: [
+              { status: "REASSESSMENT_DUE" },
+              { status: { in: ["APPROVED", "CLOSED"] }, nextReassessmentOn: { lte: soon } },
+            ],
+          },
+        ],
+      },
+      select: { id: true, assessmentNumber: true, nextReassessmentOn: true },
+      take: 50,
+    }),
+  ]);
+  return { overdue, reassessmentDue };
 }
 
 export async function listMyEngagementApprovals(ctx: RequestContext, now: Date = new Date()) {

@@ -4,6 +4,7 @@
  *
  *   npm run jobs:run                       every job, every organization
  *   npm run jobs:run -- --job reminders    one job
+ *   npm run jobs:run -- --job assessment_schedules    recurring assessment materialization
  *   npm run jobs:run -- --org acme         one organization, by slug (repeatable)
  *
  * Safe to run at any time and as often as wanted: runs of a job wait for each other (PostgreSQL
