@@ -21,6 +21,7 @@ export const RECORD_TYPES = [
   "POLICY_VERSION",
   "EVIDENCE",
   "ENGAGEMENT_ASSESSMENT",
+  "VENDOR",
 ] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];
 
@@ -62,7 +63,10 @@ export interface RecordHandle extends RecordSummary {
 }
 
 /** The comment arc column for a record type: exactly one is set on each comment. */
-export type CommentArc = Pick<Prisma.CommentUncheckedCreateInput, "exceptionId" | "riskId" | "assetId" | "businessProcessId" | "engagementAssessmentId">;
+export type CommentArc = Pick<
+  Prisma.CommentUncheckedCreateInput,
+  "exceptionId" | "riskId" | "assetId" | "businessProcessId" | "engagementAssessmentId" | "vendorId"
+>;
 
 /** The Prisma filter type of each record type's own table. A record type without one is a type error. */
 export interface RecordWhere {
@@ -76,6 +80,7 @@ export interface RecordWhere {
   POLICY_VERSION: Prisma.PolicyVersionWhereInput;
   EVIDENCE: Prisma.EvidenceWhereInput;
   ENGAGEMENT_ASSESSMENT: Prisma.EngagementAssessmentWhereInput;
+  VENDOR: Prisma.VendorWhereInput;
 }
 
 /**

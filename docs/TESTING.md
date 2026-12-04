@@ -652,7 +652,10 @@ in G21); what they check is unchanged.
   curve, rounding, ROSI arithmetic and vulnerability clamping.
 - `tests/unit/quant-authz.test.ts`: four `quant.*` permissions and role holders.
 - `tests/unit/integration.test.ts`: backoff, dedupe keys, webhook HMAC verification, audit redaction, catalog status labels.
-- `tests/unit/integration-authz.test.ts`: `integration.view` (90 permissions total) and role holders.
+- `tests/unit/integration-authz.test.ts`: `integration.view` (95 permissions total) and role holders.
+- `tests/unit/vendor-tiering.test.ts`: vendor tier recommendation, incomplete factors and score bands.
+- `tests/integration/g21-vendor.test.ts`: override without justification refused, procurement cannot tier, business-unit scope on create, risk–vendor link.
+- `tests/e2e/vendors.spec.ts`: add vendor, record factors, see recommended tier, confirm tier.
 - `tests/integration/g20-integration.test.ts`: KEV import dedupe, environment flag blocks sync, webhook replay protection, integration audit actor.
 - `tests/e2e/integrations.spec.ts`: Admin → Integrations reflects the registry (CISA KEV built, Sentinel not built).
 - `tests/integration/g19-quant.test.ts`: iteration cap, read-only after approval, stored seed on results.

@@ -408,7 +408,13 @@ export function isVendorParty(ctx: RequestContext, v: VendorAccessFields): boole
 function vendorInScope(ctx: RequestContext, v: VendorAccessFields): boolean {
   if (!ctx.scope) return true;
   if (v.businessUnits.length === 0) return false;
-  return v.businessUnits.some((bu) => recordInScope(ctx.scope, bu.businessUnit));
+  return v.businessUnits.some((bu) =>
+    recordInScope(ctx.scope, {
+      businessUnitId: bu.businessUnitId,
+      legalEntityId: bu.businessUnit.legalEntityId,
+      regionId: bu.businessUnit.regionId,
+    }),
+  );
 }
 
 function vendorVisible(ctx: RequestContext, v: VendorAccessFields): boolean {

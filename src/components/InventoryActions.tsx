@@ -65,16 +65,18 @@ export function RetireForm({ kind, id, rowVersion, retired }: { kind: "asset" | 
   );
 }
 
-export type LinkTarget = { kind: "risk-asset" | "risk-process"; riskId: string } | { kind: "process-asset"; processId: string };
+export type LinkTarget = { kind: "risk-asset" | "risk-process" | "risk-vendor"; riskId: string } | { kind: "process-asset"; processId: string };
 
 function link(target: LinkTarget, targetId: string): Promise<Result> {
   if (target.kind === "process-asset") return linkProcessAssetAction(target.processId, targetId);
-  return linkRiskInventoryAction(target.riskId, target.kind === "risk-asset" ? "asset" : "process", targetId);
+  const kind = target.kind === "risk-asset" ? "asset" : target.kind === "risk-vendor" ? "vendor" : "process";
+  return linkRiskInventoryAction(target.riskId, kind, targetId);
 }
 
 function unlink(target: LinkTarget, targetId: string): Promise<Result> {
   if (target.kind === "process-asset") return unlinkProcessAssetAction(target.processId, targetId);
-  return unlinkRiskInventoryAction(target.riskId, target.kind === "risk-asset" ? "asset" : "process", targetId);
+  const kind = target.kind === "risk-asset" ? "asset" : target.kind === "risk-vendor" ? "vendor" : "process";
+  return unlinkRiskInventoryAction(target.riskId, kind, targetId);
 }
 
 /** Choose a record the caller can see and link it. The server checks both sides again. */

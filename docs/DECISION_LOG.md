@@ -1958,3 +1958,28 @@ ROSI and correlation without changing stored engine version 1 runs.
 
 **Consequence.** G25 continuous monitoring and G40 commercial connectors extend the registry and add
 implementations without changing dedupe or provenance rules.
+
+## ADR-042: Vendor inventory and tiering (platform phase G21)
+
+**Status:** accepted. Implements G21 of the platform plan (Blade 2, Vendor Inventory).
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261224000000_g21_enums` and `20261224000100_vendors` add vendor
+   lifecycle, category, tier and factor enums; `Vendor`, services, contacts, business-unit scope,
+   `VendorTierAssessment` (append-only assessments; the newest row is current), `RiskVendor`, GIN
+   search on vendors, integrity triggers and checks including override justification.
+2. **Tiering in pure functions** (`domains/vendor/tiering`) with version `g21-tier-v1` stored on each
+   assessment. Recommended tier uses weighted factors; incomplete factors keep a conservative
+   recommendation until every factor is recorded. Confirming accepts the recommendation; overriding
+   requires a justification audited in the same transaction.
+3. **Visibility** follows organization, `vendor.view`, record confidentiality, named-party access and
+   business-unit scope on `VendorBusinessUnit`. Linking vendors to risks uses existing risk-edit rules.
+4. **Five permissions added (95 total).** `vendor.view`, `vendor.manage`, `vendor.tier`, `vendor.export`,
+   `vendor.comment`. Vendor managers hold manage/tier on party-scoped vendors; procurement holds manage
+   but not tier.
+5. **UI** under a Third-Party Risk Management blade with only Vendor Inventory enabled until later G21–G26
+   tabs are delivered.
+
+**Consequence.** G22 intake and lifecycle, G23 assessments and G25 monitoring extend this inventory without
+changing identifier or tier-history rules.

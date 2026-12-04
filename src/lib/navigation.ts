@@ -109,6 +109,32 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
+    label: "Third-Party Risk Management",
+    items: [
+      {
+        label: "Third-Party Risk Management",
+        href: "/vendors/inventory",
+        enabled: true,
+        permission: "vendor.view",
+        children: [
+          { label: "Overview", href: "/vendors", enabled: false },
+          { label: "Vendor Inventory", href: "/vendors/inventory", enabled: true, permission: "vendor.view" },
+          { label: "Vendor Intake", href: "/vendors/intake", enabled: false },
+          { label: "Due Diligence", href: "/vendors/due-diligence", enabled: false },
+          { label: "Questionnaires", href: "/vendors/questionnaires", enabled: false },
+          { label: "Vendor Assessments", href: "/vendors/assessments", enabled: false },
+          { label: "Contract Reviews", href: "/vendors/contracts", enabled: false },
+          { label: "Continuous Monitoring", href: "/vendors/monitoring", enabled: false },
+          { label: "Fourth-Party Risk", href: "/vendors/fourth-party", enabled: false },
+          { label: "Findings and Remediation", href: "/vendors/findings", enabled: false },
+          { label: "Vendor Exceptions", href: "/vendors/exceptions", enabled: false },
+          { label: "Offboarding", href: "/vendors/offboarding", enabled: false },
+          { label: "Reporting", href: "/vendors/reporting", enabled: false },
+        ],
+      },
+    ],
+  },
+  {
     label: "Automated Risk Assessments",
     items: [
       {

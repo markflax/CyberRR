@@ -114,7 +114,7 @@ describe("creating a view", () => {
   });
 
   it("refuses a register that does not exist", () => {
-    expect(createViewSchema.safeParse({ module: "vendors", name: "Mine", query: {} }).success).toBe(false);
+    expect(createViewSchema.safeParse({ module: "unknown", name: "Mine", query: {} }).success).toBe(false);
     expect(createViewSchema.safeParse({ module: "RISKS", name: "Mine", query: {} }).success).toBe(false);
   });
 
@@ -128,7 +128,7 @@ describe("creating a view", () => {
 
 describe("registers that keep views", () => {
   it("knows the risk, exception, inventory, evidence, policy, control, findings, remediation, control test and deficiency registers and where they are", () => {
-    expect(VIEW_MODULES).toEqual(["risks", "exceptions", "assets", "processes", "evidence", "policies", "controls", "findings", "remediation", "controltests", "deficiencies", "engagements"]);
+    expect(VIEW_MODULES).toEqual(["risks", "exceptions", "assets", "processes", "evidence", "policies", "controls", "findings", "remediation", "controltests", "deficiencies", "engagements", "vendors"]);
     expect(viewPath("controltests")).toBe("/controls/tests");
     expect(viewPath("deficiencies")).toBe("/controls/deficiencies");
     expect(viewPath("engagements")).toBe("/assessments/all");
@@ -138,6 +138,7 @@ describe("registers that keep views", () => {
     expect(viewPath("exceptions")).toBe("/exceptions/register");
     expect(viewPath("assets")).toBe("/inventory/assets");
     expect(viewPath("processes")).toBe("/inventory/processes");
+    expect(viewPath("vendors")).toBe("/vendors/inventory");
     expect(viewPath("evidence")).toBe("/evidence");
     expect(viewPath("policies")).toBe("/policies");
     expect(isViewModule("exceptions")).toBe(true);

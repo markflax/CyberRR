@@ -7,6 +7,7 @@ import { FINDING_COLUMNS, FINDING_SORT_FIELDS, findingFilterSchema, REMEDIATION_
 import { EXCEPTION_COLUMNS, EXCEPTION_SORT_FIELDS, exceptionFilterSchema } from "@/server/domains/exception/schemas";
 import { POLICY_COLUMNS, POLICY_SORT_FIELDS, policyFilterSchema } from "@/server/domains/policy/schemas";
 import { ASSET_COLUMNS, ASSET_SORT_FIELDS, assetFilterSchema, PROCESS_COLUMNS, PROCESS_SORT_FIELDS, processFilterSchema } from "@/server/domains/inventory/schemas";
+import { VENDOR_COLUMNS, VENDOR_SORT_FIELDS, vendorFilterSchema } from "@/server/domains/vendor/schemas";
 import { ENGAGEMENT_COLUMNS, ENGAGEMENT_SORT_FIELDS, engagementFilterSchema } from "@/server/domains/engagement/schemas";
 import { RISK_COLUMNS, riskFilterSchema, SORT_FIELDS } from "@/server/domains/risk/schemas";
 import { text } from "@/server/validation";
@@ -119,6 +120,13 @@ const MODULES = {
     defaultDir: "desc",
     columns: ENGAGEMENT_COLUMNS,
     path: "/assessments/all",
+  },
+  vendors: {
+    shape: vendorFilterSchema.extend(sortAndDir(VENDOR_SORT_FIELDS)),
+    defaultSort: "vendorNumber",
+    defaultDir: "asc",
+    columns: VENDOR_COLUMNS,
+    path: "/vendors/inventory",
   },
 } as const satisfies Record<string, ModuleRules>;
 

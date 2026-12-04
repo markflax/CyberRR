@@ -256,6 +256,12 @@ export type VendorListRow = Omit<Prisma.VendorGetPayload<{ select: typeof VENDOR
   recommendedTier: VendorTier | null;
 };
 
+export type VendorExportRow = VendorListRow & {
+  tradingName: string | null;
+  headquarters: string | null;
+  contractSummary: string | null;
+};
+
 export function vendorFilterWhere(f: VendorFilters): Prisma.VendorWhereInput {
   const and: Prisma.VendorWhereInput[] = [];
   if (f.q) {
@@ -332,7 +338,7 @@ export async function listVendors(ctx: RequestContext, rawQuery: unknown) {
   return { rows: rawRows.map(mapListRow), total, page: query.page, pageSize: query.pageSize, sort: query.sort, dir: query.dir, query };
 }
 
-export async function exportVendors(ctx: RequestContext, rawFilters: unknown, limit = 10_000) {
+export async function exportVendors(ctx: RequestContext, rawFilters: unknown, limit = 10_000): Promise<VendorExportRow[]> {
   requirePermission(ctx, "vendor.export");
   const filters = parse(vendorFilterSchema, rawFilters);
   const where = await vendorScopeWhere(ctx, filters);
@@ -343,7 +349,10 @@ export async function exportVendors(ctx: RequestContext, rawFilters: unknown, li
     orderBy: { vendorNumber: "asc" },
     take: limit,
   });
-  const rows = rawRows.map(mapListRow);
+  const rows = rawRows.map((row) => {
+    const base = mapListRow(row);
+    return { ...base, tradingName: row.tradingName, headquarters: row.headquarters, contractSummary: row.contractSummary };
+  });
   await db.$transaction((tx) =>
     recordAudit(tx, ctx, {
       action: "vendor.exported",
@@ -364,7 +373,7 @@ const VENDOR_DETAIL_INCLUDE = {
   securityOwner: PERSON,
   legalOwner: PERSON,
   parentVendor: { select: { id: true, vendorNumber: true, legalName: true } },
-  businessUnits: { select: { businessUnit: { select: { id: true, name: true } } } },
+  businessUnits: { select: { businessUnitId: true, businessUnit: { select: { id: true, name: true, legalEntityId: true, regionId: true } } } },
   services: { orderBy: { name: "asc" } },
   contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }] },
   createdBy: PERSON,
@@ -374,6 +383,16 @@ const VENDOR_DETAIL_INCLUDE = {
 export type VendorDetail = Prisma.VendorGetPayload<{ include: typeof VENDOR_DETAIL_INCLUDE }> & {
   tierAssessment: CurrentTierAssessment | null;
 };
+
+export async function getVendorByNumber(ctx: RequestContext, vendorNumber: string): Promise<VendorDetail> {
+  const db = getDb();
+  const row = await db.vendor.findFirst({
+    where: { organizationId: ctx.organizationId, vendorNumber },
+    select: { id: true, ...VENDOR_ACCESS_SELECT },
+  });
+  if (!row || !canViewVendor(ctx, row)) throw notFound("Vendor");
+  return getVendorDetail(ctx, row.id);
+}
 
 export async function getVendorDetail(ctx: RequestContext, vendorId: string): Promise<VendorDetail> {
   const db = getDb();
@@ -829,6 +848,26 @@ export async function listRisksForVendor(ctx: RequestContext, vendorId: string) 
   );
 }
 
+export async function listVendorLinkChoices(ctx: RequestContext, riskId: string) {
+  const db = getDb();
+  const risk = await loadRiskAccess(db, ctx, riskId);
+  requireOnRisk(ctx, "risk.edit", risk);
+  const linked = await db.riskVendor.findMany({ where: { organizationId: ctx.organizationId, riskId: risk.id }, select: { vendorId: true } });
+  const linkedIds = linked.map((l) => l.vendorId);
+  return db.vendor.findMany({
+    where: {
+      AND: [
+        vendorVisibilityWhere(ctx),
+        { retiredAt: null, lifecycleStatus: { not: "ARCHIVED" } },
+        linkedIds.length ? { id: { notIn: linkedIds } } : {},
+      ],
+    },
+    select: { id: true, vendorNumber: true, legalName: true },
+    orderBy: { legalName: "asc" },
+    take: LINK_LIMIT,
+  });
+}
+
 export async function listVendorsForRisk(ctx: RequestContext, riskId: string) {
   const db = getDb();
   const risk = await loadRiskAccess(db, ctx, riskId);
@@ -845,6 +884,16 @@ export async function listVendorsForRisk(ctx: RequestContext, riskId: string) {
 }
 
 // ───────────────────────────── Form options ─────────────────────────────
+
+export async function listVendorActivity(ctx: RequestContext, vendorId: string, take = 200) {
+  const db = getDb();
+  await findVisibleVendor(db, ctx, vendorId);
+  return db.auditEvent.findMany({
+    where: { organizationId: ctx.organizationId, recordType: "Vendor", recordId: vendorId },
+    orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+    take,
+  });
+}
 
 export async function getVendorFormOptions(ctx: RequestContext) {
   requirePermission(ctx, "vendor.view");

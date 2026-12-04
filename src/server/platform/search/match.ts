@@ -18,6 +18,7 @@ const SEARCH_TABLES = {
   Evidence: "evidenceNumber",
   Asset: "assetNumber",
   BusinessProcess: "processNumber",
+  Vendor: "vendorNumber",
 } as const;
 
 export type SearchTable = keyof typeof SEARCH_TABLES;
