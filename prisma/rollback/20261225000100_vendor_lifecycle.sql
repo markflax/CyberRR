@@ -1,6 +1,12 @@
 DROP TRIGGER IF EXISTS vendor_intake_same_organization ON "VendorIntake";
 DROP FUNCTION IF EXISTS vendor_intake_same_organization();
 
+DELETE FROM "VendorIntake";
+DELETE FROM "ApprovalDecision" WHERE "instanceId" IN (SELECT "id" FROM "WorkflowInstance" WHERE "subjectType" = 'VENDOR');
+DELETE FROM "ApprovalStep" WHERE "instanceId" IN (SELECT "id" FROM "WorkflowInstance" WHERE "subjectType" = 'VENDOR');
+DELETE FROM "WorkflowInstance" WHERE "subjectType" = 'VENDOR';
+DELETE FROM "RecordVersion" WHERE "subjectType" = 'VENDOR';
+
 DROP TABLE IF EXISTS "VendorIntake";
 
 ALTER TABLE "WorkflowInstance" DROP CONSTRAINT IF EXISTS "WorkflowInstance_vendorId_fkey";
