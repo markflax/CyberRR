@@ -46,10 +46,9 @@ test("a risk manager adds a vendor, sees a recommended tier and confirms it", as
   await page.getByLabel("Recovery capabilities").selectOption("MODERATE");
   await page.getByRole("button", { name: "Save factors and recalculate" }).click();
 
-  await expect(page.getByText("Recommended tier")).toBeVisible();
-  await expect(page.getByText("Tier 1: Critical").first()).toBeVisible();
+  const tierPanel = page.locator("section.panel").filter({ hasText: "Tiering model" });
+  await expect(tierPanel.getByText("Tier 1: Critical")).toBeVisible();
 
   await page.getByRole("form", { name: "Confirm recommended tier" }).getByRole("button", { name: "Confirm recommended tier" }).click();
-  await expect(page.getByText("Confirmed tier")).toBeVisible();
-  await expect(page.getByText("Tier 1: Critical")).toBeVisible();
+  await expect(tierPanel.locator('div:has(> dt:text-is("Confirmed tier")) > dd')).toHaveText("Tier 1: Critical");
 });
