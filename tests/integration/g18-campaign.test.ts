@@ -14,10 +14,12 @@ import { createTestOrg } from "./helpers";
 
 let org: Awaited<ReturnType<typeof createTestOrg>>;
 let manager: RequestContext;
+let ciso: RequestContext;
 
 beforeAll(async () => {
   org = await createTestOrg("G18 campaign org");
   manager = await org.user("Campaign manager", ["RISK_ASSESSOR"]);
+  ciso = await org.user("Campaign ciso", ["CISO"]);
 });
 
 async function publishedTemplate(actor: RequestContext) {
@@ -33,7 +35,6 @@ async function publishedTemplate(actor: RequestContext) {
   });
   const detail = await getTemplateDetail(actor, created.id);
   await submitTemplate(actor, created.id, { rowVersion: detail.template.rowVersion, contentSha256: detail.contentSha256 });
-  const ciso = await org.user("Ciso", ["CISO"]);
   const step = await getDb().approvalStep.findFirstOrThrow({
     where: { instance: { assessmentTemplateId: created.id, status: "IN_PROGRESS" } },
     select: { id: true, recordVersionId: true, contentSha256: true },

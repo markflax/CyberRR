@@ -31,7 +31,7 @@ export const ENGAGEMENT_GRANTS: Partial<Record<RoleKey, Grants<EngagementPermiss
   FINANCE_REVIEWER: VIEW,
   EXECUTIVE: VIEW,
   BOARD_VIEWER: {},
-  READ_ONLY_USER: {},
+  READ_ONLY_USER: VIEW,
   CONTROL_TESTER: { "engagement.view": "any", "engagement.respond": "party" },
   VENDOR_MANAGER: {},
   PROCUREMENT: {},

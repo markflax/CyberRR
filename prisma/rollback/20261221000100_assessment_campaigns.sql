@@ -13,6 +13,13 @@ DROP FUNCTION IF EXISTS assessment_campaign_target_integrity();
 DROP TRIGGER IF EXISTS assessment_campaign_integrity ON "AssessmentCampaign";
 DROP FUNCTION IF EXISTS assessment_campaign_integrity();
 
+ALTER TABLE "EngagementAssessment" DROP CONSTRAINT IF EXISTS "EngagementAssessment_scheduleId_fkey";
+ALTER TABLE "EngagementAssessment" DROP CONSTRAINT IF EXISTS "EngagementAssessment_campaignId_fkey";
+ALTER TABLE "EngagementAssessment" DROP COLUMN IF EXISTS "scheduleRunOn";
+ALTER TABLE "EngagementAssessment" DROP COLUMN IF EXISTS "scheduleId";
+ALTER TABLE "EngagementAssessment" DROP COLUMN IF EXISTS "campaignId";
+ALTER TABLE "EngagementAssessment" DROP COLUMN IF EXISTS "reassessmentMonths";
+
 DROP TABLE IF EXISTS "AssessmentScheduleIssuance";
 DROP TABLE IF EXISTS "AssessmentScheduleTarget";
 DROP TABLE IF EXISTS "AssessmentSchedule";
@@ -20,9 +27,5 @@ DROP TABLE IF EXISTS "AssessmentCampaignIssuance";
 DROP TABLE IF EXISTS "AssessmentCampaignTarget";
 DROP TABLE IF EXISTS "AssessmentCampaign";
 
-ALTER TABLE "EngagementAssessment" DROP COLUMN IF EXISTS "scheduleRunOn";
-ALTER TABLE "EngagementAssessment" DROP COLUMN IF EXISTS "scheduleId";
-ALTER TABLE "EngagementAssessment" DROP COLUMN IF EXISTS "campaignId";
-ALTER TABLE "EngagementAssessment" DROP COLUMN IF EXISTS "reassessmentMonths";
-
+DELETE FROM "JobRun" WHERE "jobKey" = 'assessment_schedules';
 DELETE FROM "Job" WHERE "key" = 'assessment_schedules';
