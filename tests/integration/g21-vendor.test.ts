@@ -89,7 +89,7 @@ describe("vendor tiering and authorization", () => {
     let rowVersion = vendor.rowVersion;
     await updateVendor(procurement, vendor.id, { legalName: "Procurement Tier Vendor", rowVersion, businessUnitIds: [buA.id] });
     rowVersion = (await getDb().vendor.findUniqueOrThrow({ where: { id: vendor.id } })).rowVersion;
-    await updateTierFactors(procurement, vendor.id, tierFactors(rowVersion));
+    await updateTierFactors(manager, vendor.id, tierFactors(rowVersion));
     rowVersion = (await getDb().vendor.findUniqueOrThrow({ where: { id: vendor.id } })).rowVersion;
     await expectError(confirmVendorTier(procurement, vendor.id, { rowVersion, acceptRecommended: true }), "FORBIDDEN");
     await expectError(
