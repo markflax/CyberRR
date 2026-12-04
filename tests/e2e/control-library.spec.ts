@@ -155,7 +155,7 @@ test("read-only users see the library without changing it, and control owners ca
   await expect(page.getByRole("link", { name: "Edit control" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Change designation" })).toHaveCount(0);
   await page.goto("/controls/new");
-  await expect(page.getByRole("alert")).toContainText("does not allow recording controls");
+  await expect(page.getByRole("alert").filter({ hasText: "does not allow recording controls" })).toBeVisible();
   expect((await page.request.get("/api/v1/controls/export")).status()).toBe(403);
   // Outside the blade's sections, open it to see its tabs: no audit.view, no Change History.
   await page.goto("/dashboard");
