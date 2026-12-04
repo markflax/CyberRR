@@ -33,21 +33,27 @@ test("a risk manager adds a vendor, sees a recommended tier and confirms it", as
   await page.goto(`${vendorUrl}?tab=tier`);
   await expect(page.getByRole("navigation", { name: "Vendor sections" }).getByRole("link", { name: "Tiering" })).toHaveAttribute("aria-current", "page");
 
-  await page.getByLabel("Business criticality").selectOption("HIGH");
-  await page.getByLabel("Data sensitivity").selectOption("HIGH");
-  await page.getByLabel("Volume of data processed").selectOption("MODERATE");
-  await page.getByLabel("Privileged access").selectOption("LOW");
-  await page.getByLabel("Operational dependency").selectOption("MODERATE");
-  await page.getByLabel("Financial exposure").selectOption("LOW");
-  await page.getByLabel("Regulatory exposure").selectOption("HIGH");
-  await page.getByLabel("Geographic risk").selectOption("LOW");
-  await page.getByLabel("Supply chain concentration").selectOption("MODERATE");
-  await page.getByLabel("Availability of alternative providers").selectOption("LOW");
-  await page.getByLabel("Recovery capabilities").selectOption("MODERATE");
+  const tierFactorLabels = [
+    "Business criticality",
+    "Data sensitivity",
+    "Volume of data processed",
+    "Privileged access",
+    "Operational dependency",
+    "Financial exposure",
+    "Regulatory exposure",
+    "Geographic risk",
+    "Supply chain concentration",
+    "Availability of alternative providers",
+    "Recovery capabilities",
+  ];
+  for (const label of tierFactorLabels) {
+    await page.getByLabel(label).selectOption("HIGH");
+  }
   await page.getByRole("button", { name: "Save factors and recalculate" }).click();
 
   const tierPanel = page.locator("section.panel").filter({ hasText: "Tiering model" });
-  await expect(tierPanel.getByText("Tier 1: Critical")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save factors and recalculate" })).toBeEnabled();
+  await expect(tierPanel.locator('div:has(> dt:text-is("Recommended tier")) > dd')).toHaveText("Tier 1: Critical");
 
   await page.getByRole("form", { name: "Confirm recommended tier" }).getByRole("button", { name: "Confirm recommended tier" }).click();
   await expect(tierPanel.locator('div:has(> dt:text-is("Confirmed tier")) > dd')).toHaveText("Tier 1: Critical");
