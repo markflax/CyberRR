@@ -50,7 +50,7 @@ export async function ensureVendorIntakeTemplate(tx: Tx, ctx: RequestContext): P
         questionKey: q.questionKey,
         prompt: q.prompt,
         questionType: q.questionType,
-        choices: "choices" in q ? q.choices : [],
+        config: "choices" in q ? { choices: q.choices } : {},
         sortOrder: i + 1,
         isMandatory: q.isMandatory,
         createdById: ctx.userId,
@@ -68,7 +68,7 @@ export async function ensureVendorIntakeTemplate(tx: Tx, ctx: RequestContext): P
   const questions = await tx.templateQuestion.findMany({
     where: { templateId },
     orderBy: { sortOrder: "asc" },
-    select: { questionKey: true, prompt: true, questionType: true, isMandatory: true, choices: true },
+    select: { questionKey: true, prompt: true, questionType: true, isMandatory: true, config: true },
   });
   const content = {
     templateNumber: await tx.assessmentTemplate.findUniqueOrThrow({ where: { id: templateId }, select: { templateNumber: true } }).then((t) => t.templateNumber),

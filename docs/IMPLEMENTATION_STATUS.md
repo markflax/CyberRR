@@ -261,6 +261,17 @@ install the `integration_sync` job, and revoke DELETE on `IntegrationSyncRun` an
 indexes and revoked privileges are present. CISA KEV sync stays off until
 `INTEGRATION_CISA_KEV_ENABLED` is set to `true` with M10 approval.
 
+The G21 migrations (`20261224000000_g21_enums`, `20261224000100_vendors`) are additive: they add
+vendor inventory tables and enums; no existing row changes. Apply them with `npm run db:deploy` and
+`npm run db:generate`.
+
+The G22 migrations (`20261225000000_g22_enums`, `20261225000100_vendor_lifecycle`,
+`20261225000200_risk_acceptance_subjects`) are additive: they extend lifecycle enums, add
+`VendorIntake`, generalize `RiskAcceptanceRecord` subjects and add vendor arcs on record versions;
+existing exception acceptance rows are unchanged. Apply them with `npm run db:deploy` and
+`npm run db:generate`; the protections check refuses requests until
+`RiskAcceptanceRecord_subject_exactly_one` is present.
+
 ## Repository
 
 Source: `github.com/markflax/CyberRR`, branch `main`. Changes arrive by pull request, and
