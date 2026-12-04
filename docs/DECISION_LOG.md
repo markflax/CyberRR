@@ -1909,3 +1909,28 @@ dashboard.
 scope (one issuance row per campaign and target forever).
 
 **Consequence.** G19 quantification and G21 vendors extend populations without changing issuance rules.
+
+## ADR-040: Quantitative analysis (platform phase G19)
+
+**Status:** accepted. Implements G19 of the platform plan (Blade 1, criterion 8).
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261222000000_g19_enums` adds distribution, input, basis and status
+   enums plus the `QUANT_ANALYSIS` counter kind. `20261222000100_quantitative` adds analysis, scenario,
+   input and result tables with integrity triggers and revoked DELETE on all four tables.
+2. **Pure Monte Carlo engine** (`quant/engine.ts`) version `1`, Mulberry32 seed, iteration cap
+   50,000; LEF = TEF × vulnerability; SLE = primary + secondary loss; annual loss = LEF × SLE per
+   iteration. Qualitative risk scores are never updated from this module.
+3. **Baseline + mitigation scenarios** — one `isBaseline` row per analysis; mitigation copies inputs
+   and may override them; ROSI uses `(baseline ALE − scenario ALE − cost) / cost`.
+4. **Lightweight approval** — draft → submitted → approved/returned with segregation in service and
+   `QuantAnalysis_approval_segregation`; approved rows and child inputs are locked by triggers (not
+   the shared workflow engine).
+5. **Four permissions (89 total).** `quant.view`, `quant.manage`, `quant.approve`, `quant.export`.
+
+**Assumption.** Correlation across risks and portfolio summing remain G34; this phase stores
+per-scenario results only.
+
+**Consequence.** G33 scenario templates can reference approved quantitative analyses; G34 can extend
+ROSI and correlation without changing stored engine version 1 runs.

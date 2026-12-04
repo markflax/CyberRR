@@ -174,6 +174,16 @@ import {
   setCampaignTargets,
 } from "@/server/domains/campaign/service";
 import {
+  addMitigationScenario,
+  approveQuantAnalysis,
+  createQuantAnalysis,
+  deleteMitigationScenario,
+  returnQuantAnalysis,
+  runQuantSimulationAction as executeQuantSimulation,
+  saveScenarioInputs,
+  submitQuantAnalysis,
+} from "@/server/domains/quant/service";
+import {
   addBuiltInFramework,
   addObligationDeadline,
   checkFrameworkImport,
@@ -1429,5 +1439,61 @@ export async function createScheduleAction(input: Record<string, unknown>) {
   const result = await run((ctx) => createSchedule(ctx, input));
   if (result.ok) revalidateCampaigns();
   return result.ok ? { ok: true as const, data: result.data } : result;
+}
+
+// ───────────────────────────── Quantitative analysis (G19) ─────────────────────────────
+
+function revalidateQuant(analysisNumber?: string) {
+  revalidatePath("/assessments/quantitative");
+  if (analysisNumber) revalidatePath(`/assessments/quantitative/${analysisNumber}`);
+}
+
+export async function createQuantAnalysisAction(formData: FormData) {
+  const raw = Object.fromEntries(formData);
+  const result = await run((ctx) => createQuantAnalysis(ctx, raw));
+  if (result.ok) revalidateQuant(result.data.analysisNumber);
+  return result.ok ? { ok: true as const, data: result.data } : result;
+}
+
+export async function saveScenarioInputsAction(analysisNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => saveScenarioInputs(ctx, analysisNumber, input));
+  if (result.ok) revalidateQuant(analysisNumber);
+  return result;
+}
+
+export async function addMitigationScenarioAction(analysisNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => addMitigationScenario(ctx, analysisNumber, input));
+  if (result.ok) revalidateQuant(analysisNumber);
+  return result;
+}
+
+export async function deleteMitigationScenarioAction(analysisNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => deleteMitigationScenario(ctx, analysisNumber, input));
+  if (result.ok) revalidateQuant(analysisNumber);
+  return result;
+}
+
+export async function runQuantSimulationAction(analysisNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => executeQuantSimulation(ctx, analysisNumber, input));
+  if (result.ok) revalidateQuant(analysisNumber);
+  return result;
+}
+
+export async function submitQuantAnalysisAction(analysisNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => submitQuantAnalysis(ctx, analysisNumber, input));
+  if (result.ok) revalidateQuant(analysisNumber);
+  return result;
+}
+
+export async function approveQuantAnalysisAction(analysisNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => approveQuantAnalysis(ctx, analysisNumber, input));
+  if (result.ok) revalidateQuant(analysisNumber);
+  return result;
+}
+
+export async function returnQuantAnalysisAction(analysisNumber: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => returnQuantAnalysis(ctx, analysisNumber, input));
+  if (result.ok) revalidateQuant(analysisNumber);
+  return result;
 }
 

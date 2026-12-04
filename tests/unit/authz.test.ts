@@ -93,7 +93,7 @@ describe("role matrix", () => {
   });
 
   it("gives read-only roles no change permissions, apart from internal audit's control testing (G12)", () => {
-    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export"];
+    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export", "quant.view", "quant.export"];
     const changes = PERMISSIONS.filter((p) => !reads.includes(p));
     const AUDIT_TESTING = ["control.planTests", "control.test", "control.reviewTest", "control.classifyDeficiency"];
     for (const role of ["READ_ONLY_USER", "BOARD_VIEWER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {

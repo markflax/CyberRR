@@ -612,6 +612,59 @@ export function engagementVisibilityWhere(ctx: RequestContext): Prisma.Engagemen
   };
 }
 
+// ───────────────────────────── Quantitative analysis ─────────────────────────────
+
+export interface QuantAccessFields {
+  organizationId: string;
+  classification: Classification;
+  createdById: string;
+  submittedById: string | null;
+  risk: RiskAccessFields | null;
+}
+
+export const QUANT_ACCESS_SELECT = {
+  organizationId: true,
+  classification: true,
+  createdById: true,
+  submittedById: true,
+  risk: { select: RISK_ACCESS_SELECT },
+} as const;
+
+export function canViewQuant(ctx: RequestContext, q: QuantAccessFields): boolean {
+  if (q.organizationId !== ctx.organizationId) return false;
+  if (!can(ctx, "quant.view")) return false;
+  if (q.createdById === ctx.userId || q.submittedById === ctx.userId) return true;
+  if (q.risk) return canViewRisk(ctx, q.risk);
+  return visibleClassifications(ctx.roles).includes(q.classification);
+}
+
+export function canOnQuant(ctx: RequestContext, permission: Permission, q: QuantAccessFields): boolean {
+  if (!canViewQuant(ctx, q)) return false;
+  const scope = grantScope(ctx.roles, permission);
+  if (scope === null) return false;
+  if (scope === "any") return true;
+  return q.createdById === ctx.userId;
+}
+
+export function requireOnQuant<T extends QuantAccessFields>(ctx: RequestContext, permission: Permission, q: T | null): asserts q is T {
+  if (!q || !canViewQuant(ctx, q)) throw notFound("Quantitative analysis");
+  if (!canOnQuant(ctx, permission, q)) throw forbidden();
+}
+
+export function quantVisibilityWhere(ctx: RequestContext): Prisma.QuantAnalysisWhereInput {
+  if (!can(ctx, "quant.view")) return { id: "__none__" };
+  const cleared: Prisma.QuantAnalysisWhereInput = { classification: { in: visibleClassifications(ctx.roles) } };
+  return {
+    organizationId: ctx.organizationId,
+    OR: [
+      { createdById: ctx.userId },
+      { submittedById: ctx.userId },
+      { risk: riskVisibilityWhere(ctx) },
+      { riskId: null, ...cleared },
+    ],
+  };
+}
+
 // ───────────────────────────── Remediation actions ─────────────────────────────
 
 /**
