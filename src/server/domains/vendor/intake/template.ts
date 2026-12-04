@@ -85,7 +85,7 @@ export async function ensureVendorIntakeTemplate(tx: Tx, ctx: RequestContext): P
       subjectType: "ASSESSMENT_TEMPLATE",
       assessmentTemplateId: templateId,
       version: 1,
-      reason: "PUBLICATION",
+      reason: "SUBMISSION",
       content,
       contentSha256,
       createdById: ctx.userId,

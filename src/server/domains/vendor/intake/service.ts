@@ -297,7 +297,7 @@ export async function recordVendorRiskAcceptance(ctx: RequestContext, vendorNumb
         subjectType: "VENDOR",
         vendorId: vendor.id,
         version: 1,
-        reason: "VENDOR_APPROVAL",
+        reason: "SUBMISSION",
         content,
         contentSha256,
         createdById: ctx.userId,
