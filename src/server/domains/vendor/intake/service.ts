@@ -13,7 +13,8 @@ import {
 import { getDb, type Db, type Tx } from "@/server/db";
 import { allocateIdentifier } from "@/server/domains/ids";
 import { getActiveScoringDefinition } from "@/server/domains/scoring/repository";
-import { saveEngagementResponse } from "@/server/domains/engagement/service";
+import { engagementResponseSchema } from "@/server/domains/engagement/schemas";
+import { transitionAllowed } from "@/server/domains/engagement/rules";
 import { conflict, forbidden, notFound, validation, workflow } from "@/server/errors";
 import { parse, todayUtc } from "@/server/validation";
 import { z } from "zod";
@@ -38,6 +39,8 @@ const approveIntakeSchema = z.object({
 });
 
 const stale = () => conflict("This vendor intake was changed by someone else. Reload the page and try again.");
+
+const FROZEN_INTAKE_ASSESSMENT = new Set(["UNDER_REVIEW", "APPROVED", "CLOSED"]);
 
 async function intakeResponses(tx: Db | Tx, assessmentId: string): Promise<VendorIntakeAnswers> {
   const rows = await tx.engagementAssessmentResponse.findMany({ where: { assessmentId }, select: { questionKey: true, value: true } });
@@ -401,18 +404,74 @@ async function loadIntakeVendor(tx: Db | Tx, ctx: RequestContext, vendorNumber: 
   return vendor;
 }
 
-/** Autosave one intake answer through the engagement response API. */
+/** Autosave one intake answer on the linked vendor-intake engagement (vendor.manage; no engagement.* grant required). */
 export async function saveVendorIntakeResponse(ctx: RequestContext, vendorNumber: string, questionKey: string, value: unknown, rowVersion?: number) {
-  const db = getDb();
-  const vendor = await db.vendor.findFirst({
-    where: { organizationId: ctx.organizationId, vendorNumber },
-    select: { ...VENDOR_ACCESS_SELECT, id: true, intake: { select: { intakeAssessment: { select: { assessmentNumber: true } } } } },
-  });
-  if (!vendor || !canViewVendor(ctx, vendor) || !vendor.intake) throw notFound("Vendor intake");
-  requirePermission(ctx, "vendor.manage");
-  return saveEngagementResponse(ctx, vendor.intake.intakeAssessment.assessmentNumber, {
+  const input = parse(engagementResponseSchema, {
     questionKey,
     value,
     ...(rowVersion != null ? { rowVersion } : {}),
+  });
+  return getDb().$transaction(async (tx) => {
+    const vendor = await tx.vendor.findFirst({
+      where: { organizationId: ctx.organizationId, vendorNumber },
+      select: {
+        ...VENDOR_ACCESS_SELECT,
+        id: true,
+        vendorNumber: true,
+        intake: { select: { intakeAssessmentId: true } },
+      },
+    });
+    if (!vendor || !canViewVendor(ctx, vendor) || !vendor.intake) throw notFound("Vendor intake");
+    requireOnVendor(ctx, "vendor.manage", vendor);
+    await tx.$queryRaw`SELECT 1 FROM "EngagementAssessment" WHERE "id" = ${vendor.intake.intakeAssessmentId} FOR UPDATE`;
+    const assessment = await tx.engagementAssessment.findFirst({
+      where: {
+        id: vendor.intake.intakeAssessmentId,
+        organizationId: ctx.organizationId,
+        vendorId: vendor.id,
+        assessmentType: "VENDOR_INTAKE",
+      },
+      select: { id: true, status: true, assessorId: true },
+    });
+    if (!assessment) throw notFound("Vendor intake");
+    if (FROZEN_INTAKE_ASSESSMENT.has(assessment.status)) {
+      throw workflow("This intake assessment is under review or closed and cannot be changed.");
+    }
+    if (assessment.assessorId !== ctx.userId) {
+      throw forbidden("Only the named intake assessor may save answers for this vendor.");
+    }
+    const existing = await tx.engagementAssessmentResponse.findFirst({
+      where: { assessmentId: assessment.id, questionKey: input.questionKey },
+      select: { id: true, rowVersion: true },
+    });
+    if (existing && input.rowVersion !== undefined && existing.rowVersion !== input.rowVersion) throw stale();
+    const status = ["DRAFT", "ASSIGNED"].includes(assessment.status) ? "IN_PROGRESS" : assessment.status;
+    if (status !== assessment.status && transitionAllowed(assessment.status, status)) {
+      await tx.engagementAssessment.update({ where: { id: assessment.id }, data: { status } });
+    }
+    if (existing) {
+      await tx.engagementAssessmentResponse.update({
+        where: { id: existing.id },
+        data: { value: input.value as Prisma.InputJsonValue, updatedById: ctx.userId, rowVersion: { increment: 1 } },
+      });
+    } else {
+      await tx.engagementAssessmentResponse.create({
+        data: {
+          organizationId: ctx.organizationId,
+          assessmentId: assessment.id,
+          questionKey: input.questionKey,
+          value: input.value as Prisma.InputJsonValue,
+          updatedById: ctx.userId,
+        },
+      });
+    }
+    await recordAudit(tx, ctx, {
+      action: "vendor.intake_response_saved",
+      recordType: "Vendor",
+      recordId: vendor.id,
+      recordLabel: vendor.vendorNumber,
+      newValues: { questionKey: input.questionKey },
+    });
+    return { questionKey: input.questionKey };
   });
 }
