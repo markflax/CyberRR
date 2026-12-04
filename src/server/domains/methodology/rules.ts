@@ -13,7 +13,6 @@ import { text } from "@/server/validation";
  */
 
 export const ENTERPRISE_SCOPE = "ENTERPRISE";
-const LEVEL_COUNT = 5;
 
 // ───────────────────────────── Scoring ─────────────────────────────
 
@@ -25,20 +24,25 @@ const levelInput = z.object({
 
 /**
  * A scoring change edits level labels and definitions, and the three rating thresholds. The
- * number of levels and their values are fixed, so the matrix shape never changes under an
- * assessor's feet. The top rating always ends at the maximum score.
+ * number of levels and their values are fixed for the active model, so the matrix shape never
+ * changes under an assessor's feet. The top rating always ends at the maximum score.
  */
-export const scoringProposalSchema = z.object({
-  likelihoodLevels: z.array(levelInput).length(LEVEL_COUNT, "Five likelihood levels are required."),
-  impactLevels: z.array(levelInput).length(LEVEL_COUNT, "Five impact levels are required."),
-  thresholds: z.object({
-    lowMax: z.number().int(),
-    moderateMax: z.number().int(),
-    highMax: z.number().int(),
-  }),
-  changeSummary: text(10, 500),
-  rationale: text(20, 1000),
-});
+export function scoringProposalSchemaForLevels(levelCount: number) {
+  return z.object({
+    likelihoodLevels: z.array(levelInput).length(levelCount, `${levelCount} likelihood levels are required.`),
+    impactLevels: z.array(levelInput).length(levelCount, `${levelCount} impact levels are required.`),
+    thresholds: z.object({
+      lowMax: z.number().int(),
+      moderateMax: z.number().int(),
+      highMax: z.number().int(),
+    }),
+    changeSummary: text(10, 500),
+    rationale: text(20, 1000),
+  });
+}
+
+/** @deprecated use scoringProposalSchemaForLevels; kept for tests that target the default 5×5 model. */
+export const scoringProposalSchema = scoringProposalSchemaForLevels(5);
 
 export type ScoringProposal = z.infer<typeof scoringProposalSchema>;
 

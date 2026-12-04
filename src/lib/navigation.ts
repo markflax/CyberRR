@@ -126,7 +126,7 @@ export const NAVIGATION: NavGroup[] = [
           { label: "Scheduled", href: "/assessments/scheduled", enabled: false },
           { label: "Findings", href: "/assessments/findings", enabled: true, permission: "finding.view" },
           { label: "History", href: "/assessments/history", enabled: true, permission: "engagement.view" },
-          { label: "Configuration", href: "/assessments/configuration", enabled: false },
+          { label: "Configuration", href: "/assessments/configuration", enabled: true, permission: "risk.view" },
         ],
       },
     ],

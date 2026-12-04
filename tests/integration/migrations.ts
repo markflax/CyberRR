@@ -24,6 +24,7 @@ const KEPT_ON_ROLLBACK = new Set([
   "20261217000000_assessment_template_enums",
   "20261218000000_assessment_engagement_enums",
   "20261219000000_finding_proposed_enums",
+  "20261220000000_g17_enums",
 ]);
 
 const statements = (path: string) =>

@@ -9,6 +9,7 @@ import { getContext } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
 import { submissionIssues } from "@/server/domains/assessment/rules";
 import { factsOf, getAssessmentWorkspace } from "@/server/domains/assessment/service";
+import { ASSESSMENT_FACTOR_KINDS, FACTOR_KIND_HINT, FACTOR_KIND_LABEL } from "@/server/domains/prioritization/factors";
 import { latestResultsForControls } from "@/server/domains/controltest/service";
 import { listControlEvidenceChoices } from "@/server/domains/evidence/service";
 import { todayUtc } from "@/server/validation";
@@ -41,7 +42,7 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
     );
   }
 
-  const { definition, previousApproved, controls, people, appetite } = workspace as Required<typeof workspace>;
+  const { definition, previousApproved, controls, people, appetite, treatmentPriority } = workspace as Required<typeof workspace>;
   const s = (value: string | null) => value ?? "";
   const evidenceChoices = await listControlEvidenceChoices(ctx, controls.map((c) => c.id), risk.classification);
   const latest = await latestResultsForControls(ctx, [...new Set([...controls.map((c) => c.id), ...draft.controls.map((c) => c.controlId)])]);
@@ -67,6 +68,7 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
         selectedEvidence={selectedEvidence}
         latestTests={latestTests}
         controlTestCheck={draft.controlTestCheck}
+        factorKinds={ASSESSMENT_FACTOR_KINDS.map((kind) => ({ kind, label: FACTOR_KIND_LABEL[kind], hint: FACTOR_KIND_HINT[kind] }))}
         people={people}
         previous={
           previousApproved
@@ -117,6 +119,7 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
           evidenceSummary: s(draft.evidenceSummary),
           rationale: s(draft.rationale),
           nextAssessmentDate: draft.nextAssessmentDate ? fmtDate(draft.nextAssessmentDate) : "",
+          factorRatings: Object.fromEntries(draft.factorRatings.map((f) => [f.kind, f.level])),
         }}
         initialServer={{
           rowVersion: draft.rowVersion,
@@ -129,6 +132,7 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
           targetScore: draft.targetScore,
           targetRating: draft.targetRating,
           appetite: { status: appetite.status, explanation: appetite.explanation },
+          treatmentPriority: { score: treatmentPriority.score, level: treatmentPriority.level, explanation: treatmentPriority.explanation },
           issues: submissionIssues(factsOf(draft, latest), todayUtc()),
         }}
       />

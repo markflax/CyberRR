@@ -219,6 +219,37 @@ enum Confidence {
   HIGH
 }
 
+/// Matrix size fixed per scoring model (G17, decision M11).
+enum ScoringMatrixSize {
+  THREE
+  FOUR
+  FIVE
+}
+
+/// Optional qualitative factor ratings on a risk or engagement assessment (section 4.3).
+enum AssessmentFactorKind {
+  RISK_VELOCITY
+  RISK_PERSISTENCE
+  RISK_PROXIMITY
+  THREAT_CAPABILITY
+  THREAT_INTENT
+  VULNERABILITY_EXPOSURE
+}
+
+enum RiskTrend {
+  INSUFFICIENT_HISTORY
+  IMPROVING
+  STABLE
+  WORSENING
+}
+
+enum TreatmentPriorityLevel {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
 enum ImpactDimension {
   FINANCIAL
   OPERATIONAL
@@ -328,6 +359,9 @@ model Organization {
   /// Demonstration organizations hold fictional data only and can be removed with `npm run db:remove-demo`.
   isDemo       Boolean  @default(false)
   baseCurrency String   @default("USD") @db.Char(3)
+  /// Which scoring model new risk assessments use (M11: one active model per organization).
+  activeRiskScoringModelId String?
+  activeRiskScoringModel   ScoringModel? @relation("ActiveRiskScoringModel", fields: [activeRiskScoringModelId], references: [id], onDelete: Restrict)
   createdAt    DateTime @default(now()) @db.Timestamptz(6)
 
   legalEntities            LegalEntity[]
@@ -340,6 +374,10 @@ model Organization {
   counters                 IdCounter[]
   scoringModels            ScoringModel[]
   scoringVersions          ScoringModelVersion[]
+  scoringModelSelections   RiskScoringModelSelection[]
+  prioritizationVersions   PrioritizationRuleVersion[]
+  findingRuleDefaults      FindingRuleDefaultVersion[]
+  assessmentFactorRatings  AssessmentFactorRating[]
   appetiteStatements       AppetiteStatement[]
   risks                    Risk[]
   assessments              RiskAssessment[]
@@ -673,6 +711,15 @@ model User {
   engagementReviewersNamed      EngagementAssessmentReviewer[]
   engagementAssetsLinked        EngagementAssessmentAsset[]
   engagementProcessesLinked     EngagementAssessmentProcess[]
+  scoringModelSelectionsProposed RiskScoringModelSelection[] @relation("ScoringModelSelectionCreated")
+  scoringModelSelectionsApproved RiskScoringModelSelection[] @relation("ScoringModelSelectionApproved")
+  scoringModelSelectionsRejected RiskScoringModelSelection[] @relation("ScoringModelSelectionRejected")
+  prioritizationVersionsCreated PrioritizationRuleVersion[] @relation("PrioritizationCreated")
+  prioritizationVersionsApproved PrioritizationRuleVersion[] @relation("PrioritizationApproved")
+  prioritizationVersionsRejected PrioritizationRuleVersion[] @relation("PrioritizationRejected")
+  findingDefaultVersionsCreated FindingRuleDefaultVersion[] @relation("FindingDefaultCreated")
+  findingDefaultVersionsApproved FindingRuleDefaultVersion[] @relation("FindingDefaultApproved")
+  findingDefaultVersionsRejected FindingRuleDefaultVersion[] @relation("FindingDefaultRejected")
 
   @@index([organizationId, isActive])
 }
@@ -942,8 +989,11 @@ model ScoringModel {
   organization   Organization @relation(fields: [organizationId], references: [id])
   name           String
   description    String?
+  matrixSize     ScoringMatrixSize @default(FIVE)
 
-  versions ScoringModelVersion[]
+  versions                    ScoringModelVersion[]
+  activeForOrganizations      Organization[] @relation("ActiveRiskScoringModel")
+  riskScoringModelSelections  RiskScoringModelSelection[]
 
   @@unique([organizationId, name])
 }
@@ -1122,6 +1172,14 @@ model Risk {
   lastAssessedAt      DateTime?       @db.Timestamptz(6)
   nextReviewDate      DateTime?       @db.Date
 
+  /// Treatment priority from the active prioritization rule set; never changes inherent or residual scores.
+  treatmentPriority              TreatmentPriorityLevel?
+  treatmentPriorityScore         Int?
+  treatmentPriorityExplanation   String?
+  prioritizationRuleVersionId    String?
+  prioritizationRuleVersion      PrioritizationRuleVersion? @relation(fields: [prioritizationRuleVersionId], references: [id], onDelete: SetNull)
+  riskTrend                      RiskTrend?
+
   isArchived  Boolean   @default(false)
   archivedAt  DateTime? @db.Timestamptz(6)
   /// Optimistic concurrency token; incremented on every update.
@@ -1246,12 +1304,109 @@ model RiskAssessment {
   updatedAt  DateTime @updatedAt @db.Timestamptz(6)
 
   impactRatings AssessmentImpactRating[]
+  factorRatings AssessmentFactorRating[]
   controls      AssessmentControl[]
   approvals     ApprovalRequest[]
   treatments    RiskTreatment[]
 
   @@unique([riskId, version])
   @@index([organizationId, status])
+}
+
+/// Optional factor levels (1–5) captured on a risk assessment draft or frozen on approval.
+model AssessmentFactorRating {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  kind           AssessmentFactorKind
+  /// Whole number 1–5; unrated factors are omitted.
+  level          Int
+  riskAssessmentId           String?
+  riskAssessment             RiskAssessment?        @relation(fields: [riskAssessmentId], references: [id], onDelete: Cascade)
+  engagementAssessmentId     String?
+  engagementAssessment       EngagementAssessment? @relation(fields: [engagementAssessmentId], references: [id], onDelete: Cascade)
+
+  @@unique([riskAssessmentId, kind])
+  @@unique([engagementAssessmentId, kind])
+  @@index([organizationId])
+}
+
+/// Pending or historical choice of which scoring model is active for new risk assessments.
+model RiskScoringModelSelection {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  scoringModelId String
+  scoringModel   ScoringModel @relation(fields: [scoringModelId], references: [id])
+  status         ChangeStatus @default(PENDING_APPROVAL)
+  changeSummary  String?
+  createdById    String?
+  createdBy      User?        @relation("ScoringModelSelectionCreated", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedById   String?
+  approvedBy     User?        @relation("ScoringModelSelectionApproved", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt     DateTime?    @db.Timestamptz(6)
+  rejectedById   String?
+  rejectedBy     User?        @relation("ScoringModelSelectionRejected", fields: [rejectedById], references: [id], onDelete: SetNull)
+  rejectedAt     DateTime?    @db.Timestamptz(6)
+  decisionRationale String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@index([organizationId, status])
+}
+
+/// Versioned weights for treatment priority (never changes risk scores).
+model PrioritizationRuleVersion {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  version        Int
+  isActive       Boolean      @default(false)
+  status         ChangeStatus @default(DRAFT)
+  effectiveFrom  DateTime     @db.Timestamptz(6)
+  /// JSON map of factor keys to non-negative weights; see prioritization/engine.ts.
+  weights        Json
+  changeSummary  String?
+  createdById    String?
+  createdBy      User?        @relation("PrioritizationCreated", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedById   String?
+  approvedBy     User?        @relation("PrioritizationApproved", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt     DateTime?    @db.Timestamptz(6)
+  rejectedById   String?
+  rejectedBy     User?        @relation("PrioritizationRejected", fields: [rejectedById], references: [id], onDelete: SetNull)
+  rejectedAt     DateTime?    @db.Timestamptz(6)
+  decisionRationale String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  risks Risk[]
+
+  @@unique([organizationId, version])
+  @@index([organizationId, isActive])
+}
+
+/// Defaults applied when assessment finding rules create proposed findings (G16/G17).
+model FindingRuleDefaultVersion {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  version        Int
+  isActive       Boolean         @default(false)
+  status         ChangeStatus    @default(DRAFT)
+  effectiveFrom  DateTime        @db.Timestamptz(6)
+  defaultSeverity FindingSeverity @default(MODERATE)
+  changeSummary   String?
+  createdById     String?
+  createdBy       User?           @relation("FindingDefaultCreated", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedById    String?
+  approvedBy      User?           @relation("FindingDefaultApproved", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt      DateTime?       @db.Timestamptz(6)
+  rejectedById    String?
+  rejectedBy      User?           @relation("FindingDefaultRejected", fields: [rejectedById], references: [id], onDelete: SetNull)
+  rejectedAt      DateTime?       @db.Timestamptz(6)
+  decisionRationale String?
+  createdAt       DateTime        @default(now()) @db.Timestamptz(6)
+
+  @@unique([organizationId, version])
+  @@index([organizationId, isActive])
 }
 
 model AssessmentImpactRating {
@@ -4395,6 +4550,7 @@ model EngagementAssessment {
   evidenceLinks       EvidenceLink[]
   comments            Comment[]
   generatedFindings   EngagementAssessmentFinding[]
+  factorRatings       AssessmentFactorRating[]
   recordVersions RecordVersion[]                  @relation("EngagementAssessmentRecordVersions")
   instances      WorkflowInstance[]
 

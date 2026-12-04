@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Confidence, EffectivenessState, ImpactDimension, TreatmentStrategy } from "@/generated/prisma/enums";
+import { AssessmentFactorKind, Confidence, EffectivenessState, ImpactDimension, TreatmentStrategy } from "@/generated/prisma/enums";
 import { optionalText, patchDate, patchId, patchText } from "@/server/validation";
 
 const enumValues = <T extends Record<string, string>>(e: T) => Object.values(e) as [T[keyof T], ...T[keyof T][]];
@@ -66,6 +66,12 @@ export const assessmentDraftSchema = z.object({
   evidenceSummary: patchText(4000),
   rationale: patchText(8000),
   nextAssessmentDate: patchDate,
+
+  /** Optional qualitative factors (section 4.3); omitted kinds stay unrated. */
+  factorRatings: z
+    .array(z.object({ kind: z.enum(enumValues(AssessmentFactorKind)), level: z.coerce.number().int().min(1).max(5) }))
+    .max(Object.keys(AssessmentFactorKind).length)
+    .optional(),
 });
 export type AssessmentDraftInput = z.infer<typeof assessmentDraftSchema>;
 

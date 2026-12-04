@@ -108,6 +108,14 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
             <Summary name="Residual rating">
               <RatingBadge rating={risk.residualRating} score={risk.residualScore} />
             </Summary>
+            {risk.treatmentPriority && (
+              <Summary name="Treatment priority">
+                <span data-testid="risk-treatment-priority">{label(risk.treatmentPriority)} ({risk.treatmentPriorityScore})</span>
+              </Summary>
+            )}
+            {risk.riskTrend && risk.riskTrend !== "INSUFFICIENT_HISTORY" && (
+              <Summary name="Risk trend">{label(risk.riskTrend)}</Summary>
+            )}
             <Summary name="Accountable owner">{risk.owner?.name ?? <span className="font-medium text-moderate">Not assigned</span>}</Summary>
             <Summary name="Assessment">{label(risk.assessmentState)}</Summary>
             <Summary name="Last assessed">{fmtDate(risk.lastAssessedAt)}</Summary>
@@ -214,6 +222,13 @@ function OverviewTab({ risk, appetiteExplanation }: { risk: RiskDetail; appetite
             </Field>
             <Field name="Monitoring">{label(risk.monitoringStatus)}</Field>
             <Field name="Appetite"><AppetiteBadge status={risk.appetiteStatus} /> <span className="text-muted">{appetiteExplanation}</span></Field>
+            {risk.treatmentPriority && (
+              <Field name="Treatment priority">
+                {label(risk.treatmentPriority)} ({risk.treatmentPriorityScore}){" "}
+                <span className="text-muted">{risk.treatmentPriorityExplanation}</span>
+              </Field>
+            )}
+            {risk.riskTrend && <Field name="Risk trend">{label(risk.riskTrend)}</Field>}
           </dl>
         </Panel>
       </div>
@@ -243,6 +258,11 @@ async function AssessmentTab({ risk, current, organizationId }: { risk: RiskDeta
               <Field name="Assessor">{current.assessor.name}</Field>
               <Field name="Approved by">{current.approvedBy?.name} on {fmtDate(current.approvedAt)}</Field>
               <Field name="Confidence">{label(current.confidence)}</Field>
+              {current.factorRatings?.length > 0 && (
+                <Field name="Qualitative factors">
+                  {current.factorRatings.map((f) => `${label(f.kind)} ${f.level}`).join(" · ")}
+                </Field>
+              )}
               <Field name="Scenario"><Prose>{current.scenario}</Prose></Field>
               <Field name="Rationale"><Prose>{current.rationale}</Prose></Field>
               <Field name="Assumptions"><Prose>{current.assumptions}</Prose></Field>

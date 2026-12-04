@@ -14,6 +14,13 @@ import { latestReviewedResults } from "@/server/domains/controltest/service";
 import { resolveReassessmentFlags } from "@/server/domains/exception/reassessment";
 import { allocateIdentifier } from "@/server/domains/ids";
 import { ScoringError, aggregateImpact, scoreIfComplete, type ScoringDefinition } from "@/server/domains/scoring/engine";
+import { getActivePrioritizationWeights } from "@/server/domains/assessment-config/service";
+import {
+  computePriorityFromAssessment,
+  factorMapFromRows,
+  riskHasCrownJewelExposure,
+} from "@/server/domains/prioritization/apply";
+import { computeRiskTrend } from "@/server/domains/prioritization/trend";
 import { getActiveScoringDefinition, loadScoringDefinition } from "@/server/domains/scoring/repository";
 import { ASSESSABLE_STATES, WORKFLOW_VERSION, canTransition, label } from "@/server/domains/workflow/lifecycle";
 import { parse, toDateOrNull, todayUtc } from "@/server/validation";
@@ -25,6 +32,7 @@ const ASSESSMENT_INCLUDE = {
   risk: true,
   impactRatings: true,
   controls: { include: { control: true, evidence: { select: { evidenceNumber: true } } } },
+  factorRatings: true,
   scoringModelVersion: { include: { scoringModel: true } },
 } satisfies Prisma.RiskAssessmentInclude;
 
@@ -109,7 +117,7 @@ export async function startAssessment(ctx: RequestContext, riskId: string) {
   const previous = await db.riskAssessment.findFirst({
     where: { riskId: r.id },
     orderBy: { version: "desc" },
-    include: { impactRatings: true, controls: true },
+    include: { impactRatings: true, controls: true, factorRatings: true },
   });
 
   const carried: Record<string, unknown> = {};
@@ -150,6 +158,15 @@ export async function startAssessment(ctx: RequestContext, riskId: string) {
               }))
             : r.controls.map((c) => ({ controlId: c.controlId })),
         },
+        factorRatings: previous
+          ? {
+              create: previous.factorRatings.map((f) => ({
+                organizationId: ctx.organizationId,
+                kind: f.kind,
+                level: f.level,
+              })),
+            }
+          : undefined,
       },
     });
     await tx.risk.update({
@@ -354,9 +371,25 @@ export async function saveAssessmentDraft(ctx: RequestContext, assessmentId: str
         skipDuplicates: true,
       });
     }
+    if (input.factorRatings !== undefined) {
+      const kinds = new Set(input.factorRatings.map((f) => f.kind));
+      if (kinds.size !== input.factorRatings.length) throw validation("Each factor can be rated only once.");
+      await tx.assessmentFactorRating.deleteMany({ where: { riskAssessmentId: current.id } });
+      if (input.factorRatings.length > 0) {
+        await tx.assessmentFactorRating.createMany({
+          data: input.factorRatings.map((f) => ({
+            organizationId: ctx.organizationId,
+            riskAssessmentId: current.id,
+            kind: f.kind,
+            level: f.level,
+          })),
+        });
+      }
+    }
     const relationChanges: Record<string, unknown> = {};
     if (input.inherentImpactRatings !== undefined) relationChanges.inherentImpactRatings = input.inherentImpactRatings;
     if (input.controls !== undefined) relationChanges.controls = input.controls;
+    if (input.factorRatings !== undefined) relationChanges.factorRatings = input.factorRatings;
     if (change.changed || Object.keys(relationChanges).length > 0) {
       await recordAudit(tx, ctx, {
         action: "assessment.draft_saved",
@@ -602,6 +635,32 @@ export async function decideApproval(ctx: RequestContext, approvalId: string, ra
 
     const strategy = assessment.treatmentStrategy!;
     const nextLifecycle = strategy === "ACCEPT" ? "MONITORING" : "TREATMENT_IN_PROGRESS";
+
+    const [factorRows, scoringDef, priRules, crownJewel, priorApproved] = await Promise.all([
+      tx.assessmentFactorRating.findMany({ where: { riskAssessmentId: assessment.id } }),
+      loadScoringDefinition(tx, ctx.organizationId, assessment.scoringModelVersionId),
+      getActivePrioritizationWeights(tx, ctx.organizationId),
+      riskHasCrownJewelExposure(tx, ctx.organizationId, risk.id),
+      tx.riskAssessment.findMany({
+        where: { riskId: risk.id, status: { in: ["APPROVED", "SUPERSEDED"] } },
+        orderBy: { version: "asc" },
+        select: { residualScore: true },
+      }),
+    ]);
+    const priority = computePriorityFromAssessment(scoringDef, priRules.weights, {
+      residualScore: assessment.residualScore,
+      residualRating: assessment.residualRating,
+      appetiteStatus: assessment.appetiteStatus,
+      crownJewelExposure: crownJewel,
+      factorRatings: factorMapFromRows(factorRows),
+      confidence: assessment.confidence,
+    });
+    const trendScores = [
+      ...priorApproved.map((p) => p.residualScore).filter((s): s is number => s != null),
+      ...(assessment.residualScore != null ? [assessment.residualScore] : []),
+    ];
+    const riskTrend = computeRiskTrend(trendScores);
+
     const snapshot = {
       inherentLikelihood: assessment.inherentLikelihood,
       inherentImpact: assessment.inherentImpact,
@@ -620,6 +679,11 @@ export async function decideApproval(ctx: RequestContext, approvalId: string, ra
       treatmentStrategy: strategy,
       acceptanceStatus: strategy === "ACCEPT" ? ("FORMAL_ACCEPTANCE_REQUIRED" as const) : ("NOT_REQUESTED" as const),
       nextReviewDate: assessment.nextAssessmentDate,
+      treatmentPriority: priority.level,
+      treatmentPriorityScore: priority.score,
+      treatmentPriorityExplanation: priority.explanation,
+      prioritizationRuleVersionId: priRules.id,
+      riskTrend,
     };
     const change = diff(risk as unknown as Record<string, unknown>, snapshot);
 
@@ -709,7 +773,7 @@ export async function getAssessmentWorkspace(ctx: RequestContext, riskNumber: st
   });
   if (!draft) return { risk: risk!, draft: null };
 
-  const [definition, previousApproved, controls, people, appetite] = await Promise.all([
+  const [definition, previousApproved, controls, people, appetite, priRules, crownJewel] = await Promise.all([
     loadScoringDefinition(db, ctx.organizationId, draft.scoringModelVersionId),
     db.riskAssessment.findFirst({
       where: { riskId: risk!.id, status: { in: ["APPROVED", "SUPERSEDED"] } },
@@ -726,8 +790,18 @@ export async function getAssessmentWorkspace(ctx: RequestContext, riskNumber: st
       select: { id: true, name: true, title: true },
     }),
     evaluateAppetiteForRisk(db, ctx.organizationId, risk!.categoryId, draft.residualScore),
+    getActivePrioritizationWeights(db, ctx.organizationId),
+    riskHasCrownJewelExposure(db, ctx.organizationId, risk!.id),
   ]);
-  return { risk: risk!, draft, definition, previousApproved, controls, people, appetite };
+  const treatmentPriority = computePriorityFromAssessment(definition, priRules.weights, {
+    residualScore: draft.residualScore,
+    residualRating: draft.residualRating,
+    appetiteStatus: appetite.status,
+    crownJewelExposure: crownJewel,
+    factorRatings: factorMapFromRows(draft.factorRatings),
+    confidence: draft.confidence,
+  });
+  return { risk: risk!, draft, definition, previousApproved, controls, people, appetite, treatmentPriority };
 }
 
 /** Approvals the caller can see, each with the reason they cannot decide it, if any. */

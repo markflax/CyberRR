@@ -9,10 +9,16 @@ import { getActiveScoringDefinition } from "./repository";
 export async function getMethodologyOverview(ctx: RequestContext) {
   requirePermission(ctx, "risk.view");
   const db = getDb();
+  const activeModel = await db.organization.findFirst({
+    where: { id: ctx.organizationId },
+    select: { activeRiskScoringModelId: true },
+  });
+  const scoringModelId = activeModel?.activeRiskScoringModelId;
   const [definition, versions, appetite, appetiteHistory] = await Promise.all([
     getActiveScoringDefinition(db, ctx.organizationId),
-    db.scoringModelVersion.findMany({
-      where: { organizationId: ctx.organizationId },
+    scoringModelId
+      ? db.scoringModelVersion.findMany({
+      where: { organizationId: ctx.organizationId, scoringModelId },
       orderBy: [{ version: "desc" }],
       select: {
         id: true,
@@ -35,7 +41,8 @@ export async function getMethodologyOverview(ctx: RequestContext) {
         bands: { select: { rating: true, minScore: true, maxScore: true }, orderBy: { minScore: "asc" } },
         _count: { select: { assessments: true } },
       },
-    }),
+    })
+      : Promise.resolve([]),
     db.appetiteStatement.findMany({
       where: { organizationId: ctx.organizationId, isActive: true },
       orderBy: [{ categoryId: { sort: "asc", nulls: "first" } }, { name: "asc" }],

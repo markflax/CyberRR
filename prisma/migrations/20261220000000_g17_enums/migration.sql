@@ -1,0 +1,13 @@
+-- G17: enums for scoring depth and prioritization.
+
+CREATE TYPE "ScoringMatrixSize" AS ENUM ('THREE', 'FOUR', 'FIVE');
+CREATE TYPE "AssessmentFactorKind" AS ENUM (
+  'RISK_VELOCITY',
+  'RISK_PERSISTENCE',
+  'RISK_PROXIMITY',
+  'THREAT_CAPABILITY',
+  'THREAT_INTENT',
+  'VULNERABILITY_EXPOSURE'
+);
+CREATE TYPE "RiskTrend" AS ENUM ('INSUFFICIENT_HISTORY', 'IMPROVING', 'STABLE', 'WORSENING');
+CREATE TYPE "TreatmentPriorityLevel" AS ENUM ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW');

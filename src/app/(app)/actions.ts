@@ -15,6 +15,9 @@ import {
   startAssessment,
   submitAssessment,
 } from "@/server/domains/assessment/service";
+import { getActivePrioritizationWeights } from "@/server/domains/assessment-config/service";
+import { computePriorityFromAssessment, factorMapFromRows, riskHasCrownJewelExposure } from "@/server/domains/prioritization/apply";
+import { loadScoringDefinition } from "@/server/domains/scoring/repository";
 import {
   addControlApplicability,
   addControlCompensation,
@@ -55,6 +58,14 @@ import {
   withdrawExceptionRenewal,
   type ExceptionDraftView,
 } from "@/server/domains/exception/service";
+import {
+  decideFindingDefaultChange,
+  decidePrioritizationChange,
+  decideScoringModelChange,
+  proposeFindingDefaultChange,
+  proposePrioritizationChange,
+  proposeScoringModelChange,
+} from "@/server/domains/assessment-config/service";
 import {
   decideAppetiteChange,
   decideScoringChange,
@@ -282,13 +293,28 @@ export interface DraftView {
   targetScore: number | null;
   targetRating: string | null;
   appetite: { status: string; explanation: string };
+  treatmentPriority: { score: number; level: string; explanation: string };
   issues: FieldIssue[];
 }
 
 export async function saveDraftAction(assessmentId: string, patch: Record<string, unknown>): Promise<ActionResult<DraftView>> {
   return run(async (ctx) => {
+    const db = getDb();
     const draft = await saveAssessmentDraft(ctx, assessmentId, patch);
-    const appetite = await evaluateAppetiteForRisk(getDb(), ctx.organizationId, draft.risk.categoryId, draft.residualScore);
+    const appetite = await evaluateAppetiteForRisk(db, ctx.organizationId, draft.risk.categoryId, draft.residualScore);
+    const [definition, priRules, crownJewel] = await Promise.all([
+      loadScoringDefinition(db, ctx.organizationId, draft.scoringModelVersionId),
+      getActivePrioritizationWeights(db, ctx.organizationId),
+      riskHasCrownJewelExposure(db, ctx.organizationId, draft.riskId),
+    ]);
+    const treatmentPriority = computePriorityFromAssessment(definition, priRules.weights, {
+      residualScore: draft.residualScore,
+      residualRating: draft.residualRating,
+      appetiteStatus: appetite.status,
+      crownJewelExposure: crownJewel,
+      factorRatings: factorMapFromRows(draft.factorRatings),
+      confidence: draft.confidence,
+    });
     return {
       rowVersion: draft.rowVersion,
       wizardStep: draft.wizardStep,
@@ -300,7 +326,8 @@ export async function saveDraftAction(assessmentId: string, patch: Record<string
       targetScore: draft.targetScore,
       targetRating: draft.targetRating,
       appetite: { status: appetite.status, explanation: appetite.explanation },
-      issues: submissionIssues(factsOf(draft, await latestTestsFor(getDb(), draft)), todayUtc()),
+      treatmentPriority: { score: treatmentPriority.score, level: treatmentPriority.level, explanation: treatmentPriority.explanation },
+      issues: submissionIssues(factsOf(draft, await latestTestsFor(db, draft)), todayUtc()),
     };
   });
 }
@@ -339,6 +366,38 @@ export async function proposeAppetiteChangeAction(input: unknown) {
 /** Simulated impact of an appetite proposal. Reads only. */
 export async function previewAppetiteChangeAction(input: unknown) {
   return run((ctx) => previewAppetiteChange(ctx, input));
+}
+
+export async function proposeScoringModelSelectionAction(input: unknown) {
+  const result = await run((ctx) => proposeScoringModelChange(ctx, input));
+  if (result.ok) revalidatePath("/assessments/configuration");
+  return result;
+}
+
+export async function proposePrioritizationChangeAction(input: unknown) {
+  const result = await run((ctx) => proposePrioritizationChange(ctx, input));
+  if (result.ok) revalidatePath("/assessments/configuration");
+  return result;
+}
+
+export async function proposeFindingDefaultChangeAction(input: unknown) {
+  const result = await run((ctx) => proposeFindingDefaultChange(ctx, input));
+  if (result.ok) revalidatePath("/assessments/configuration");
+  return result;
+}
+
+export async function decideAssessmentConfigAction(
+  kind: "scoringModel" | "prioritization" | "findingDefault",
+  id: string,
+  input: unknown,
+) {
+  const result = await run((ctx) => {
+    if (kind === "scoringModel") return decideScoringModelChange(ctx, id, input);
+    if (kind === "prioritization") return decidePrioritizationChange(ctx, id, input);
+    return decideFindingDefaultChange(ctx, id, input);
+  });
+  if (result.ok) revalidatePath("/assessments/configuration");
+  return result;
 }
 
 export async function decideMethodologyChangeAction(kind: "scoring" | "appetite", id: string, input: unknown) {
