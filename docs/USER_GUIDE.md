@@ -177,8 +177,17 @@ dimension) with rationale; select the controls that address the risk and rate ea
 and operating effectiveness, naming the evidence (choose a document held in the Evidence Library
 for that control, or type a reference); rate residual likelihood and impact with
 rationale; see the comparison with appetite; choose a treatment strategy and, unless accepting,
-the action, owner, due date and target risk; state your confidence, overall rationale and next
-assessment date; review and submit.
+the action, owner, due date and target risk; state your confidence, optional qualitative factor
+ratings (velocity, threat capability and similar), overall rationale and next assessment date;
+review and submit. Factor ratings and the treatment priority preview affect prioritization only;
+they do not change inherent or residual scores. After approval the risk detail page shows
+treatment priority, trend from approved assessment history and assessment confidence.
+
+**Assessment configuration** (`/assessments/configuration`, under Automated Risk Assessments) is
+where cyber risk managers propose changes to the active scoring model (qualitative 3×3, 4×4 or 5×5),
+prioritization weights and the default severity for findings generated from assessment rules. A
+different person approves each proposal before it takes effect, the same as risk methodology on the
+Administration page.
 
 Things the wizard will insist on:
 
