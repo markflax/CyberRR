@@ -1994,3 +1994,84 @@ creating findings from answers (G16; submissions list the findings the answers w
 linking assessments to risks and the risk scoring model (G17), campaigns and schedules, assignment
 by role or group, notifications by email or Teams (`NOTIFY_EMAIL_ENABLED` and
 `NOTIFY_TEAMS_ENABLED` stay off), and import of answers. The server action body limit stays at 2 MB.
+
+## ADR-037: Automated findings and proposed risks (platform phase G16)
+
+**Status:** accepted. Implements G16 of the platform plan (sections 4.1 and G16). Details in
+[ASSESSMENT_FINDINGS.md](ASSESSMENT_FINDINGS.md).
+
+**Context.** G14 templates carry finding rules and G15 submissions list the findings the answers
+would raise, but nothing was created. G16 turns a matching rule into a proposed finding that a
+person triages, and connects accepted findings to the G11 register, remediation and "propose a
+risk". The plan's constraint is that nothing becomes an approved enterprise risk without the
+normal risk workflow.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261219000000_finding_triage_enums` adds `PROPOSED`, `DISMISSED`
+   and `MERGED` to `FindingStatus` (kept on rollback, like earlier enum migrations).
+   `20261219000100_finding_rules_runtime` adds the generation and triage columns to `Finding`
+   (assessment, rule key, question key, citation, generated-from and last-evaluated record version,
+   whether the rule still matches, the people excluded from triage, triager, time, reason, merge
+   target), a partial unique index on assessment and rule key, three checks, an extended
+   `finding_integrity` trigger and two new triggers on remediation actions and finding links. No
+   existing row changes meaning: manual findings still start Open. The rollback restores the G11
+   trigger and closes every proposed, dismissed or merged finding with a closure reason before it
+   drops the columns, so the G11 schema can hold them.
+2. **Rules are conditions on answers.** A finding rule is the G14 condition grammar, so thresholds
+   are numeric and percentage comparisons on answers. There is no rule on the overall assessment
+   score, because the grammar has no score operand; adding one would change G14's published
+   content format and is left to the backlog. A rule whose question was not asked is skipped, even
+   if its condition would otherwise hold. The one evaluator (`matchingFindingRules`) is shared by
+   the preview, the submission page and the server.
+3. **Evaluated on submission and on approval, idempotently.** Both moments evaluate the rules
+   against the record version being submitted or approved, in the same transaction. One generated
+   finding per assessment and rule (partial unique index); later evaluations update whether the rule
+   still matches and the record version last evaluated, and create findings only for rules that
+   match for the first time. Because answers cannot change in review, the approval pass usually
+   confirms the last submission.
+4. **Proposed, with a citation.** A generated finding starts Proposed (trigger), with the rule's
+   title, severity and recommendation, a description generated from the citation, the assessment's
+   classification and scope, and Related links to the controls the template maps to the question.
+   The citation is a JSON snapshot (format `cyberrr-generated-finding`, version 1) of the
+   assessment, template version and hash, rule, question, answer as shown and other answers read;
+   what generated a finding never changes (trigger).
+5. **Human triage with three outcomes.** Accept (named owner required, never defaulted; target
+   date, kind, severity and note optional) makes it Open; merge into an open or in-remediation
+   finding the triager can see, with a reason, makes it Merged; dismiss with a reason makes it
+   Dismissed. Merged and Dismissed are final. Every decision names the row version. Before
+   acceptance a proposed finding cannot be edited, linked, remediated, closed or used to propose a
+   risk (service and triggers).
+6. **Triage is independent of the assessment.** `finding.triage` (CISO, cyber risk manager,
+   compliance manager) is the 85th permission. The submitter, the lead assessor, active assignees,
+   everyone who saved an answer or provided requested evidence and the owner are excluded, and at
+   the approval pass also those the review run excluded; the list is stored on the finding and a
+   check refuses a triager in it.
+7. **Never withdrawn automatically.** A proposed finding whose rule stops matching stays Proposed
+   and is marked as no longer matching, for a person to dismiss. A dismissed or merged finding is
+   not reopened when the rule matches again.
+8. **Accepted findings use G11 unchanged.** Risks are proposed with "Propose a risk": a Draft,
+   unassessed risk created through `insertNewRisk` and linked back. Deficiencies are accepted with
+   the kind control deficiency (without the G12 test detail). Remediation actions are added as for
+   any finding. Exceptions are linked, not created; vendor risks wait for G21.
+9. **Pages.** Assessment Findings (`/assessments/findings`) is the findings register fixed to
+   assessment findings, with triage presets and an audited export of the same rows; it has no saved
+   views, because saved views are keyed by register and the findings register's views would apply
+   their source filter on top of the fixed one. The assessment gets a Findings tab, the finding page
+   a citation and triage panel, the findings register an Awaiting triage preset, and My Work a
+   Findings to triage list. Proposed, dismissed and merged findings are not counted as open or past
+   their target date.
+
+**Alternatives not taken.** Creating Open findings directly from rules (the plan requires triage).
+Creating Draft risks from rules (a risk is proposed only from an accepted finding, by a person).
+Withdrawing proposed findings when a resubmission no longer matches (a person decides; the match is
+kept on record). Re-evaluating assessments when a template's rules change (an assessment is
+evaluated against its own template version). A separate proposed-finding table (triage would then
+have to copy rows into the register and keep two numbering schemes).
+
+**Consequence.** Submitting or approving an assessment proposes findings that cite their rule,
+question and answer; people triage them, and accepted findings can be remediated and can propose a
+Draft risk. Not built: score rules, creating exceptions or vendor risks from findings, saved views
+on Assessment Findings, triage reminders. `NOTIFY_EMAIL_ENABLED` and `NOTIFY_TEAMS_ENABLED` stay
+off and the server action body limit stays at 2 MB. G16 also corrects the G15 assessment actions,
+which revalidated `/my-work` instead of `/workspace`.

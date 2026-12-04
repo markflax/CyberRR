@@ -18,7 +18,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 
 ## Authorization
 
-- 22 roles, 84 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 85 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
@@ -115,6 +115,16 @@ performed. A dependency audit runs in CI (see the gaps table).
   trigger). Assignments, reviewers, assets, processes, frameworks and evidence requests must belong
   to the same organization and template version (triggers). The runtime role cannot delete or
   truncate assessments, assignments, answers or evidence requests.
+- Assessment findings (G16, ADR-037): findings proposed by an assessment's finding rules are
+  created by the submission or approval transaction, start Proposed (trigger) and cite the rule,
+  question and answer; what generated them never changes (trigger). `finding.triage` (CISO, Cyber
+  Risk Manager, Compliance Manager) accepts, merges or dismisses them, never by the submitter, an
+  author or the owner of the assessment, whose ids are stored on the finding and checked by the
+  database (`Finding_triager_not_excluded`); each decision checks the row version. Until accepted a
+  finding cannot be edited, linked, remediated, closed or used to propose a risk (service and
+  triggers). Accepting never creates, scores or approves a risk; a risk is proposed only by a
+  person, from an accepted finding, as a Draft. Merge targets must be visible to the triager and in
+  the same organization (service and trigger).
 - Methodology and appetite: `methodology.edit` (CISO, Cyber Risk Manager) proposes; `methodology.approve`
   (CISO) decides. A proposer cannot decide their own change, in the service or in the database.
 - Each grant has a scope: any record, or only records where the user is a named party (owner,
@@ -380,6 +390,8 @@ performed. A dependency audit runs in CI (see the gaps table).
 | A statement export differs between readers | linked risks and evidence the reader cannot see are counted rather than named, so two readers may hold different files for the same version; each export is audited with the version and content hash |
 | Template authors are read from the audit history | the approver exclusion covers the creator and everyone with an audited content edit of the version; a change made outside the application, by the migration role, would not be counted |
 | Assessment authors are read from the audit history | the approver exclusion covers the lead assessor, active assignees and everyone with an audited answer or evidence provision; a change made outside the application, by the migration role, would not be counted |
+| Proposed findings reveal answers | a proposed finding's citation quotes the answer that matched the rule; the finding takes the assessment's classification and scope, so it is seen by the people who may see findings of that classification and scope, who may not all be named on the assessment |
+| Triage exclusions are read from the audit history | the submitter, authors and owner are excluded from triage as listed at evaluation time; an answer changed outside the application, by the migration role, would not be counted |
 | Assessment answers are not encrypted separately | answers and notes are stored like other record text and protected by the record's classification and party rules; there is no field-level encryption |
 | Starter templates are reviewed only by the adopting organization | the 18 starters are original writing labelled "Starter template, review before use" until published; the platform does not claim they meet any standard |
 | Reminders depend on an external schedule | if `npm run jobs:run` is not scheduled or fails, nobody is reminded of approvals, expiries or reviews; My Work and the derived states stay correct, and the Scheduled Jobs page shows when it last ran |

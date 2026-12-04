@@ -6,8 +6,9 @@ builder, previewed in the browser with the server's own evaluator, and published
 A published version never changes, so an assessment started against it (G15) is always read
 against the questions, conditions and scoring that were approved.
 
-Templates do not yet produce assessments, findings or risks. Assessments start in G15, finding
-rules are applied in G16, and assessment scores are linked to the risk scoring model in G17.
+Assessments are answered against templates since G15, and finding rules propose findings when an
+assessment is submitted or approved since G16 ([ASSESSMENT_FINDINGS.md](ASSESSMENT_FINDINGS.md)).
+Assessment scores are linked to the risk scoring model in G17.
 
 ## Templates and versions
 
@@ -88,7 +89,9 @@ The template score is not a risk rating and does not use the risk scoring model.
 
 A finding rule says which answers to a question indicate a finding, with its severity, title and
 recommendation. Rules are authored and shown in the preview ("Findings these answers would
-raise"); they create nothing until G16.
+raise"). Since G16 a submitted or approved assessment proposes one finding per matching rule,
+for a person to triage; a rule on a question that was not asked is skipped, in the preview as on
+the server.
 
 A question can be mapped to up to twenty organization controls. Seeing or changing the mappings
 needs `control.view`; others see only how many controls are mapped.
@@ -193,7 +196,7 @@ with rollback SQL in `prisma/rollback/20261217000100_assessment_templates.sql`. 
 
 ## Not yet built
 
-Answering assessments (G15), applying finding rules (G16), linking scores to the risk model
+Rules on the overall score, linking scores to the risk model
 (G17), campaigns and schedules (G18), branching to whole sections, guidance by role,
 translation, importing and exporting templates, saved views for templates, and third-party
 questionnaires (G23). See `KNOWN_LIMITATIONS.md`.

@@ -152,8 +152,8 @@ from findings or exceptions and their exception links stay. See
 ## Not yet built
 
 See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md): findings are not record registry types (no
-global search, comments or shared related-records panels); no Proposed or Dismissed finding status
-and no finding-level Pending Validation; no remediation on risks, vendors or audit requests; no
+global search, comments or shared related-records panels); no Dismissed status for findings that
+an assessment did not propose and no finding-level Pending Validation; no remediation on risks, vendors or audit requests; no
 reminders for overdue actions; auditors cannot record findings, and control testers record
 deficiencies only through a reviewed failing test.
 
@@ -167,3 +167,13 @@ finding page shows this in a **Control deficiency** panel. Such a finding keeps 
 reference and control link; it cannot be closed while a required retest has not passed; the
 classification is finalized by someone with `control.classifyDeficiency` (CISO, internal auditor) other than the tester, with a
 rationale, and never changes afterwards. See [CONTROL_TESTING.md](CONTROL_TESTING.md).
+
+## Findings proposed by assessments (G16)
+
+An assessment's finding rules propose findings with the status **Proposed** when it is submitted
+or approved, each citing the rule, the question and the answer. A person with `finding.triage`
+who did not submit, answer or own the assessment accepts one (to Open, with a named owner), merges
+it into an open finding, or dismisses it with a reason; Merged and Dismissed are final. Until it is
+accepted a proposed finding takes no edits, links, remediation actions, closure or risk proposal.
+Proposed, dismissed and merged findings are not counted as open. See
+[ASSESSMENT_FINDINGS.md](ASSESSMENT_FINDINGS.md).

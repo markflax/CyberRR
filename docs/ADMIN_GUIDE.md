@@ -108,6 +108,12 @@ definition (a cyber risk manager or compliance manager reviews; a risk approver 
 approves, the CISO alone when a crown jewel is in scope) can be changed on
 `/admin/workflows` like the others. See [ASSESSMENTS.md](ASSESSMENTS.md).
 
+Assessment findings (ADR-037): `finding.triage` (CISO, Cyber Risk Manager, Compliance Manager)
+accepts, merges or dismisses the findings an assessment's finding rules propose. Nobody triages a
+finding of an assessment they submitted, answered or own; the people excluded are fixed on the
+finding when it is proposed. Accepting needs a named owner; nothing defaults to the CISO. See
+[ASSESSMENT_FINDINGS.md](ASSESSMENT_FINDINGS.md).
+
 In the interface System Administrator is shown as "Platform administrator" and Security Analyst as "Risk analyst". The role keys, and so audit history, are unchanged.
 
 ### Access scope
@@ -303,7 +309,9 @@ Applicability on the shipped ISO/IEC 27001:2022 identifiers (all 93 entries deci
 organization control added, two risks linked, version 1 approved by the CISO, and one later draft
 change), and fictional assessment templates: the Enterprise cybersecurity starter with two
 questions mapped to controls, published as version 1 after approval by the CISO, the Ransomware
-readiness starter as a draft, and two question library items. The seed creates no
+readiness starter as a draft, and two question library items, and two fictional assessments on
+that template: an approved enterprise assessment, whose incident response answer made the
+template's finding rule propose one finding awaiting triage, and an APAC one in progress. The seed creates no
 notifications; run `npm run jobs:run` after seeding to create them. Demo exceptions are created through the services
 with an earlier date passed as "now", so their submitted, approved, effective and expiry dates
 can be in the past; their audit events carry the real seed time.

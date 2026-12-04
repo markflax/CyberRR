@@ -123,6 +123,8 @@ list read live from the module that owns it:
 - **My remediation actions**: remediation actions you own that are not finished (overdue first),
   and actions reported complete that you may validate (never one you own or reported).
 - **My findings**: open findings you own, with how many are past their target date.
+- **Findings to triage**: findings an assessment proposed that you may accept, merge or dismiss
+  (shown to the CISO, cyber risk managers and compliance managers).
 - **My exception deadlines**: exceptions you requested, own or assessed that expire soon, have
   expired in the last 30 days, or have a review due.
 - **Evidence expiring**: evidence documents you own expiring within 30 days or recently expired.
@@ -330,6 +332,29 @@ On a finding's page:
   is on an exception's Related Records tab ("propose a risk from EXC-…").
 - **Remediation** lists the finding's actions. **Close finding** needs every action validated or
   cancelled and a reason; **Reopen** needs a reason. Closing a finding never changes a risk.
+
+### Findings proposed by an assessment
+
+When an assessment is submitted or approved, its template's finding rules are checked against the
+answers. Each rule that matches proposes one finding, shown as **Proposed, awaiting triage**, with a
+panel citing the rule, the question and the answer. Resubmitting never adds a second finding for
+the same rule; if the rule no longer matches, the finding says so. **Automated Risk Assessments →
+Assessment Findings** lists findings from assessments (presets: Awaiting triage, Accepted and open,
+Dismissed, Merged, All), the assessment's **Findings** tab lists the ones it proposed, and My Work
+lists the ones waiting for you.
+
+The CISO, a cyber risk manager or a compliance manager triages a proposed finding, unless they
+submitted, answered or own the assessment:
+
+- **Accept finding**: choose the owner, and optionally a target date, the kind (finding or control
+  deficiency), the severity and a note. It becomes an Open finding you can link, remediate and
+  propose a risk from. The proposed risk is a Draft with no assessment, as above.
+- **Merge into an existing finding**: give the number of an open finding you can see and why it is
+  the same issue.
+- **Dismiss**: say why it is not a finding.
+
+Merged and dismissed findings are final. Until a proposed finding is accepted it cannot be edited,
+linked or remediated. Details are in [ASSESSMENT_FINDINGS.md](ASSESSMENT_FINDINGS.md).
 
 ## Remediation actions
 
@@ -737,12 +762,12 @@ System Administrators add people, change their roles and access scope and deacti
 Importing risks or assets from Excel or JSON, updating existing risks or assets by import,
 importing business processes, deleting organization structure entries, shared saved views (views are personal), email and Teams notifications (built, not enabled), adding a
 treatment outside an assessment, formal risk acceptance with expiry outside exceptions, and
-reports. For evidence: removing a link, and a report of stored files no document uses. For policies: retiring a document and bulk approval. Delegation of risk and exception approvals. For exceptions: reports. For findings: findings generated automatically by
-assessments, dismissing a finding, comments, global search, and remediation reminders. For the Statement of
+reports. For evidence: removing a link, and a report of stored files no document uses. For policies: retiring a document and bulk approval. Delegation of risk and exception approvals. For exceptions: reports. For findings: dismissing a finding that was not
+proposed by an assessment, comments, global search, and remediation reminders. For the Statement of
 Applicability: frameworks other than ISO/IEC 27001, carrying decisions to a new framework version,
-and review-date reminders. For assessment templates: applying finding rules, conditions on
-whole sections, and importing or exporting templates. For assessments: findings and risks from
-answers, campaigns and schedules, assignment to a group, and importing or exporting answers. See
+and review-date reminders. For assessment templates: rules on the overall score, conditions on
+whole sections, and importing or exporting templates. For assessments: creating exceptions or vendor risks from their
+findings, linking scores to the risk model, campaigns and schedules, assignment to a group, and importing or exporting answers. See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## Control testing

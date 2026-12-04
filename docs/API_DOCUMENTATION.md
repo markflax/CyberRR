@@ -219,11 +219,14 @@ See [FINDINGS_AND_REMEDIATION.md](FINDINGS_AND_REMEDIATION.md).
 
 - `GET /api/v1/findings/export`: CSV of the filtered findings register (query parameters `q`,
   `status`, `notClosed`, `severity`, `source`, `kind`, `ownerId`, `mine`, `overdue`,
-  `businessUnitId`, `sort`, `dir`), named `findings-register-YYYY-MM-DD.csv`: finding ID, title,
+  `businessUnitId`, `assessment` (an `ASM-` number, since G16), `sort`, `dir`), named `findings-register-YYYY-MM-DD.csv`: finding ID, title,
   severity, status, kind, source and reference, classification, owner, identified and target
   dates, the number of remediation actions and links, description, root cause, business impact
   and recommendation. Rows are the findings the caller may see. Requires `finding.export`.
-  Audited as `finding.exported`.
+  Audited as `finding.exported`. Since G16 `status` also takes `PROPOSED`, `DISMISSED` and
+  `MERGED`, and `notClosed` and `overdue` count only open and in-remediation findings. The
+  Assessment Findings page exports through the same route with `source=ASSESSMENT`. Triage has no
+  API; it is a server action (see [ASSESSMENT_FINDINGS.md](ASSESSMENT_FINDINGS.md)).
 - `GET /api/v1/remediation/export`: CSV of the filtered remediation register (query parameters
   `q`, `status`, `unfinished`, `parent` = `FINDING` or `EXCEPTION`, `ownerId`, `mine`, `overdue`,
   `awaitingValidation`, `sort`, `dir`), named `remediation-register-YYYY-MM-DD.csv`: action ID,

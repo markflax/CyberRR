@@ -8,7 +8,9 @@ exactly as it was submitted.
 
 An assessment (`ASM-YYYY-NNNN`) is not a risk assessment. A risk assessment scores one risk's
 inherent, residual or target position ([RISK_METHODOLOGY.md](RISK_METHODOLOGY.md)) and is
-unchanged. Assessments do not yet raise findings (G16) or feed the risk register (G17).
+unchanged. Since G16, submitting or approving an assessment proposes findings from its
+template's finding rules, for a person to triage ([ASSESSMENT_FINDINGS.md](ASSESSMENT_FINDINGS.md)).
+Assessments do not yet feed the risk register's scoring (G17).
 
 ## The record
 
@@ -130,7 +132,7 @@ score is shown as "Not scored", never as zero. It is not a risk rating.
 |---|---|---|
 | `/assessments/all` | `assessment.view` | All Assessments: presets Open, Mine, Submitted, Under review, Past due date, Reassessment due; filters; column chooser; saved views; CSV export (`assessment.export`) |
 | `/assessments/new` | `assessment.manage` | set up an assessment on a published template |
-| `/assessments/ASM-…` | `assessment.view` and record access | Overview, Questionnaire, Assignments, Evidence, Review and approval, Submissions, History and comments |
+| `/assessments/ASM-…` | `assessment.view` and record access | Overview, Questionnaire, Assignments, Evidence, Review and approval, Submissions, Findings (since G16, with `finding.view`), History and comments |
 | `/assessments/ASM-…/submissions/N` | as above | one submission read-only: its answers, evaluation, documents, requests, decisions and hash |
 | `/assessments/history` | `assessment.view` | Assessment History: every submission and how its run ended |
 | `/controls/assessments` | `assessment.view` | Control Assessments: All Assessments preset to control effectiveness assessments |
@@ -184,8 +186,8 @@ start-up by `db-protections`:
 
 ## Not yet built
 
-Findings from answers (G16; each submission lists the findings the answers would raise), links
-to risks and the risk scoring model (G17), the Blade 1 overview, campaigns and schedules (G18),
+Links to risks and the risk scoring model (G17; risks are proposed from accepted findings since
+G16), the Blade 1 overview, campaigns and schedules (G18),
 assignment to a role or group, email or Teams notifications (`NOTIFY_EMAIL_ENABLED` and
 `NOTIFY_TEAMS_ENABLED` stay off), importing answers, and third-party questionnaires (G23). See
 `KNOWN_LIMITATIONS.md`.
