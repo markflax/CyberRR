@@ -41,7 +41,7 @@ export function SavedViews({
   const onSave = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
-    const name = String(new FormData(form).get("name") ?? "");
+    const name = String(new FormData(form).get("viewName") ?? "");
     startTransition(async () => {
       setProblem(null);
       setDone(null);
@@ -131,7 +131,7 @@ export function SavedViews({
               <label htmlFor="saved-view-name" className="label">
                 Save the current filters and sort order as
               </label>
-              <input id="saved-view-name" name="name" className="input w-72" required minLength={2} maxLength={80} placeholder="For example: Outside appetite, no treatment" />
+              <input id="saved-view-name" name="viewName" className="input w-72" required minLength={2} maxLength={80} placeholder="For example: Outside appetite, no treatment" />
             </div>
             <button type="submit" className="btn" disabled={pending}>
               {pending ? "Saving…" : "Save view"}
