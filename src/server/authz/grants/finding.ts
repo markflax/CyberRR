@@ -11,6 +11,7 @@ const REMEDIATION_LEAD: Grants<FindingPermission> = {
   "finding.create": "any",
   "finding.manage": "any",
   "finding.export": "any",
+  "finding.triage": "any",
   "remediation.manage": "any",
   "remediation.validate": "any",
 };
@@ -30,6 +31,9 @@ const REMEDIATION_LEAD: Grants<FindingPermission> = {
  * - `remediation.validate` validates or rejects a reported completion, never one the same person
  *   owns or reported (service and check constraint).
  * - `finding.export` exports both registers.
+ * - `finding.triage` (G16, ADR-037) accepts, merges or dismisses a finding an assessment's finding
+ *   rules proposed: the CISO, the cyber risk manager and the compliance manager. Never the
+ *   assessment's submitter, answerers or owner (service and check constraint).
  */
 export const FINDING_GRANTS: Partial<Record<RoleKey, Grants<FindingPermission>>> = {
   SYSTEM_ADMINISTRATOR: VIEW,

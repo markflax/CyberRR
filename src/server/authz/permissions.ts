@@ -76,6 +76,7 @@ export const PERMISSIONS = [
   "finding.create",
   "finding.manage",
   "finding.export",
+  "finding.triage",
   "remediation.manage",
   "remediation.validate",
   "audit.view",

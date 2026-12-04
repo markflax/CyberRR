@@ -5,6 +5,7 @@ import { FindingForm } from "@/components/FindingForms";
 import { Alert, PageHeader } from "@/components/ui";
 import { getContext } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
+import { untriagedBlocker } from "@/server/domains/finding/rules";
 import { getFindingDetail, getFindingFormOptions, type FindingDetail } from "@/server/domains/finding/service";
 import { isoDay } from "@/server/validation";
 
@@ -25,6 +26,8 @@ export default async function EditFindingPage({ params }: Props) {
     throw e;
   }
   const { finding: f } = detail;
+  const untriaged = untriagedBlocker(f.status);
+  if (untriaged) return <Alert tone="error">{untriaged}</Alert>;
   if (!detail.can.manage) return <Alert tone="error">Your role does not allow editing this finding.</Alert>;
   if (f.status === "CLOSED") return <Alert tone="error">A closed finding cannot be edited. Reopen it first.</Alert>;
   const options = await getFindingFormOptions(ctx);

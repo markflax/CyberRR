@@ -174,6 +174,7 @@ import {
 } from "@/server/domains/framework/service";
 import { closeFinding, createFinding, linkFinding, reopenFinding, unlinkFinding, updateFinding } from "@/server/domains/finding/service";
 import { proposeRiskFromException, proposeRiskFromFinding } from "@/server/domains/finding/proposal";
+import { acceptProposedFinding, dismissProposedFinding, mergeProposedFinding } from "@/server/domains/finding/triage";
 import { finalizeDeficiencyClassification, proposeDeficiencyClassification } from "@/server/domains/finding/deficiency";
 import {
   cancelControlTest,
@@ -1013,6 +1014,7 @@ function revalidateFindings() {
   revalidatePath("/remediation", "layout");
   revalidatePath("/exceptions", "layout");
   revalidatePath("/risks", "layout");
+  revalidatePath("/assessments", "layout");
   revalidatePath("/workspace");
 }
 
@@ -1035,9 +1037,12 @@ const FINDING_ACTIONS = {
   reopen: (ctx: RequestContext, id: string, input: Record<string, unknown>) => reopenFinding(ctx, id, input),
   link: (ctx: RequestContext, id: string, input: Record<string, unknown>) => linkFinding(ctx, id, input),
   unlink: (ctx: RequestContext, id: string, input: Record<string, unknown>) => unlinkFinding(ctx, id, input),
+  accept: (ctx: RequestContext, id: string, input: Record<string, unknown>) => acceptProposedFinding(ctx, id, input),
+  merge: (ctx: RequestContext, id: string, input: Record<string, unknown>) => mergeProposedFinding(ctx, id, input),
+  dismiss: (ctx: RequestContext, id: string, input: Record<string, unknown>) => dismissProposedFinding(ctx, id, input),
 } as const;
 
-/** Close, reopen, link or unlink a finding. The service authorizes, validates, checks the row version and audits. */
+/** Close, reopen, link or unlink a finding, or triage a proposed one. The service authorizes, validates, checks the row version and audits. */
 export async function findingAction(findingId: string, action: keyof typeof FINDING_ACTIONS, input: Record<string, unknown>) {
   if (!Object.hasOwn(FINDING_ACTIONS, action)) return { ok: false as const, message: "Unknown action.", issues: [] };
   const result = await run((ctx) => FINDING_ACTIONS[action](ctx, findingId, input));
@@ -1157,7 +1162,7 @@ export async function deficiencyAction(findingId: string, action: keyof typeof D
 function revalidateSoa() {
   revalidatePath("/soa", "layout");
   revalidatePath("/approvals");
-  revalidatePath("/my-work");
+  revalidatePath("/workspace");
 }
 
 export async function createSoaAction(input: Record<string, unknown>) {
@@ -1213,7 +1218,7 @@ export async function decideSoaStepAction(input: Record<string, unknown>) {
 function revalidateTemplates() {
   revalidatePath("/assessments", "layout");
   revalidatePath("/approvals");
-  revalidatePath("/my-work");
+  revalidatePath("/workspace");
 }
 
 const TEMPLATE_CREATE_ACTIONS = {
@@ -1306,9 +1311,10 @@ export async function libraryAction(itemId: string | null, action: "create" | ke
 
 function revalidateAssessments() {
   revalidatePath("/assessments", "layout");
+  revalidatePath("/findings", "layout");
   revalidatePath("/controls/assessments");
   revalidatePath("/approvals");
-  revalidatePath("/my-work");
+  revalidatePath("/workspace");
 }
 
 /** Set up a draft assessment on a published template. Returns its number. */

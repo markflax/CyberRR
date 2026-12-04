@@ -44,7 +44,8 @@ test.describe("Assessment templates", () => {
     await nav.getByRole("button", { name: "Automated Risk Assessments" }).click();
     await expect(nav.getByRole("link", { name: "Assessment Builder", exact: true })).toBeVisible();
     await expect(nav.getByRole("link", { name: "All Assessments", exact: true })).toBeVisible();
-    for (const disabled of ["Assessment Campaigns", "Assessment Findings"]) await expect(nav.getByRole("link", { name: disabled })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Assessment Findings", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Assessment Campaigns" })).toHaveCount(0);
     await nav.getByRole("link", { name: "Assessment Templates", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Assessment Templates" })).toBeVisible();
     await expect(page.getByTestId("template-list")).toContainText("Enterprise cybersecurity risk assessment");

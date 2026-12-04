@@ -435,8 +435,12 @@ export function evaluateTemplate(questions: readonly LogicQuestion[], answers: A
   };
 }
 
-/** Finding rules whose condition holds for the answers, evaluated with the same visibility as the questions. */
-export function matchingFindingRules<R extends { key: string; condition: Condition }>(questions: readonly LogicQuestion[], rules: readonly R[], answers: Answers): R[] {
+/**
+ * Finding rules whose condition holds for the answers, evaluated with the same visibility as the
+ * questions. A rule attached to a question (`question`) is skipped when that question was not
+ * asked, so "not answered" never fires for a follow-up the respondent never saw.
+ */
+export function matchingFindingRules<R extends { key: string; condition: Condition; question?: string }>(questions: readonly LogicQuestion[], rules: readonly R[], answers: Answers): R[] {
   const ev = evaluateTemplate(questions, answers);
   const visible = new Map(ev.questions.map((s) => [s.key, s.visible]));
   const types = new Map(questions.map((q) => [q.key, q.type]));
@@ -444,5 +448,5 @@ export function matchingFindingRules<R extends { key: string; condition: Conditi
     const st = ev.questions.find((s) => s.key === k);
     return visible.get(k) && st?.answered ? (answers[k] ?? null) : null;
   };
-  return rules.filter((r) => conditionHolds(r.condition, (k) => types.get(k), answerOf));
+  return rules.filter((r) => (r.question === undefined || visible.get(r.question) === true) && conditionHolds(r.condition, (k) => types.get(k), answerOf));
 }

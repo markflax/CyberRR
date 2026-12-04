@@ -31,6 +31,8 @@ import { contentSha256 } from "@/server/canonical";
 import { getDb, type Db, type Tx } from "@/server/db";
 import { currentPublishedVersionOf, listPublishedTemplateVersions, publishedTemplateVersion, type PublishedTemplateVersion } from "@/server/domains/assessmenttemplate/service";
 import { listApplicableFrameworks } from "@/server/domains/framework/service";
+import { findingProposals, type EvaluationTrigger } from "@/server/domains/finding/evaluate";
+import { applyAssessmentFindingRules } from "@/server/domains/finding/generated";
 import { allocateIdentifier } from "@/server/domains/ids";
 import { stepDecisionSchema } from "@/server/domains/policy/schemas";
 import { getActiveScoringDefinition } from "@/server/domains/scoring/repository";
@@ -877,6 +879,7 @@ export async function submitAssessment(ctx: RequestContext, assessmentId: string
       }
       const run = await startRun(tx, ctx, { subject: { type: "ASSESSMENT", assessmentId: a.id }, content: { ...content }, facts, parties, definition, now });
       await touch(tx, a, { status: to, submittedAt: now });
+      await evaluateFindingRules(tx, ctx, a, template, content, run.recordVersion, "SUBMISSION", [ctx.userId, ...parties.AUTHOR, a.ownerId], now);
       await audit(tx, ctx, a, "assessment.submitted", {
         previousValues: { status: a.status },
         newValues: {
@@ -923,11 +926,31 @@ export async function startAssessmentReview(ctx: RequestContext, assessmentId: s
   });
 }
 
-async function approvedScore(tx: Tx, recordVersionId: string): Promise<{ score: number | null; rule: string }> {
+async function approvedContent(tx: Tx, recordVersionId: string): Promise<AssessmentContent> {
   const rv = await tx.recordVersion.findFirstOrThrow({ where: { id: recordVersionId }, select: { content: true } });
   const content = readContent(rv.content);
   if (!content) throw workflow("The submitted content of this assessment cannot be read.");
-  return { score: content.evaluation.score.value, rule: content.methodology.scoringRule };
+  return content;
+}
+
+/**
+ * Evaluates the template's finding rules against a submitted snapshot and writes the proposed
+ * findings (G16). The snapshot, not the live answers, is evaluated, so the findings cite exactly
+ * what was submitted or approved.
+ */
+async function evaluateFindingRules(
+  tx: Tx,
+  ctx: RequestContext,
+  a: Core,
+  template: PublishedTemplateVersion,
+  content: AssessmentContent,
+  recordVersion: { version: number; contentSha256: string },
+  trigger: EvaluationTrigger,
+  excludedIds: readonly (string | null)[],
+  now: Date,
+) {
+  const proposals = findingProposals(template.content, content, { recordVersion: recordVersion.version, contentSha256: recordVersion.contentSha256, trigger });
+  return applyAssessmentFindingRules(tx, ctx, { assessment: a, recordVersion: recordVersion.version, trigger, proposals, excludedIds: excludedIds.filter((id): id is string => !!id) }, now);
 }
 
 type StepInput = { stepId: string; recordVersionId: string; contentSha256: string; decision: "APPROVE" | "RETURN"; rationale: string };
@@ -957,7 +980,9 @@ async function decide(tx: Tx, ctx: RequestContext, input: StepInput, now: Date, 
     },
   });
   if (decided.outcome === "APPROVED") {
-    const { score, rule } = await approvedScore(tx, decided.recordVersion.id);
+    const content = await approvedContent(tx, decided.recordVersion.id);
+    const score = content.evaluation.score.value;
+    const rule = content.methodology.scoringRule;
     await touch(tx, a, {
       status: "APPROVED",
       approvedRecordVersionId: decided.recordVersion.id,
@@ -971,6 +996,9 @@ async function decide(tx: Tx, ctx: RequestContext, input: StepInput, now: Date, 
       previousValues: { status: "UNDER_REVIEW" },
       newValues: { status: "APPROVED", recordVersion: decided.recordVersion.version, contentSha256: decided.recordVersion.contentSha256, score, scoreRule: rule },
     });
+    const run = await tx.workflowInstance.findFirstOrThrow({ where: { organizationId: ctx.organizationId, assessmentId: a.id, recordVersionId: decided.recordVersion.id }, select: { submittedById: true, excludedPartyIds: true } });
+    const excluded = [run.submittedById, ...run.excludedPartyIds, ...(await authorsOf(tx, ctx, a)), a.ownerId];
+    await evaluateFindingRules(tx, ctx, a, await templateOf(tx, a), content, decided.recordVersion, "APPROVAL", excluded, now);
   } else if (decided.outcome === "RETURNED") {
     await touch(tx, a, { status: "IN_PROGRESS" });
     await audit(tx, ctx, a, "assessment.returned", { previousValues: { status: "UNDER_REVIEW" }, newValues: { status: "IN_PROGRESS", recordVersion: decided.recordVersion.version }, rationale: input.rationale });

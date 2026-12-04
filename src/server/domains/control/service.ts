@@ -518,6 +518,17 @@ export async function findControlForEvidence(db: Db | Tx, ctx: RequestContext, w
   return control;
 }
 
+/**
+ * The controls of the caller's organization with these codes, for links a published template's
+ * question mapping implies (G16 generated findings). Not a read on the caller's behalf: the
+ * links are shown only to people who hold `control.view`.
+ */
+export async function controlsMappedByCode(db: Db | Tx, ctx: RequestContext, codes: readonly string[]): Promise<{ id: string; controlCode: string }[]> {
+  const valid = codes.filter((c) => controlCodeSchema.safeParse(c).success);
+  if (valid.length === 0) return [];
+  return db.control.findMany({ where: { organizationId: ctx.organizationId, controlCode: { in: valid } }, select: { id: true, controlCode: true }, orderBy: { controlCode: "asc" } });
+}
+
 /** Locks the control row for the rest of the transaction, so concurrent evidence changes on it are serialized. */
 export async function lockControlForEvidence(tx: Tx, ctx: RequestContext, controlId: string): Promise<EvidenceControlRecord> {
   await lockControl(tx, ctx, controlId);

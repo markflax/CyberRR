@@ -45,6 +45,21 @@ export const findingLinkSchema = z.object({
 
 export const findingUnlinkSchema = z.object({ linkId: z.string().min(1).max(64), rationale: text(10, 1000) });
 
+export const findingAcceptSchema = z.object({
+  rowVersion,
+  ownerId: z.string({ error: "Choose the person who owns the finding." }).trim().min(1, "Choose the person who owns the finding.").max(64),
+  targetDate: z.preprocess(blank, isoDate.optional()),
+  kind: z.preprocess(blank, z.enum(enumValues(FindingKind)).default("FINDING")),
+  severity: optionalEnum(FindingSeverity),
+  rationale: optionalText(1000),
+});
+export const findingMergeSchema = z.object({
+  rowVersion,
+  into: z.string({ error: "Enter the finding to merge into (FND-…)." }).trim().regex(/^FND-\d{4}-\d{4,}$/, "Enter the finding to merge into (FND-…)."),
+  rationale: text(10, 1000),
+});
+export const findingDismissSchema = z.object({ rowVersion, rationale: text(10, 1000) });
+
 // ───────────────────────────── Register ─────────────────────────────
 
 export const FINDING_SORT_FIELDS = ["findingNumber", "title", "severity", "status", "source", "targetDate", "identifiedOn"] as const;
@@ -66,16 +81,18 @@ export const FINDING_COLUMNS = [
 export const findingFilterSchema = z.object({
   q: z.preprocess(blank, z.string().trim().max(200).optional()),
   status: optionalEnum(FindingStatus),
-  /** Open and in remediation together: everything not closed. */
+  /** Open and in remediation together: accepted and not closed. */
   notClosed: flag,
   severity: optionalEnum(FindingSeverity),
   source: optionalEnum(FindingSource),
   kind: optionalEnum(FindingKind),
   ownerId: optionalId,
   mine: flag,
-  /** Not closed and past its target date. */
+  /** Open or in remediation, and past its target date. */
   overdue: flag,
   businessUnitId: optionalId,
+  /** Findings an assessment's finding rules generated, by assessment number. */
+  assessment: z.preprocess(blank, z.string().regex(/^ASM-\d{4}-\d{4,}$/).optional()),
 });
 export type FindingFilters = z.infer<typeof findingFilterSchema>;
 

@@ -149,6 +149,12 @@ describe("database protection check", () => {
     );
   });
 
+  it("covers the G16 generated finding rules: one finding per assessment rule, triage recorded, no self-triage", () => {
+    expect(REQUIRED_TRIGGERS).toEqual(expect.arrayContaining(["finding_integrity", "remediation_finding_triaged", "finding_link_triaged"]));
+    expect(REQUIRED_CHECK_CONSTRAINTS).toEqual(expect.arrayContaining(["Finding_generation_complete", "Finding_triage_matches_status", "Finding_triager_not_excluded"]));
+    expect(REQUIRED_UNIQUE_INDEXES).toEqual(expect.arrayContaining(["Finding_one_per_assessment_rule"]));
+  });
+
   it("reports a runtime role that can delete or truncate evidence documents", () => {
     expect(protectionProblems({ ...complete(), noDeletePrivileges: ["Evidence:DELETE"] })).toEqual([
       "The connected database role holds DELETE on Evidence, which must never be deleted from.",

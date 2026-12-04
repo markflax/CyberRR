@@ -19,7 +19,15 @@ export const FINDING_KIND_OPTIONS: NamedOption[] = [
   { id: "FINDING", name: "Finding" },
   { id: "DEFICIENCY", name: "Control deficiency" },
 ];
-export const FINDING_STATUS_OPTIONS = options(["OPEN", "IN_REMEDIATION", "CLOSED"]);
+export const FINDING_STATUS_LABEL: Record<string, string> = {
+  OPEN: "Open",
+  IN_REMEDIATION: "In Remediation",
+  CLOSED: "Closed",
+  PROPOSED: "Proposed, awaiting triage",
+  DISMISSED: "Dismissed in triage",
+  MERGED: "Merged in triage",
+};
+export const FINDING_STATUS_OPTIONS = options(Object.keys(FINDING_STATUS_LABEL), (v) => FINDING_STATUS_LABEL[v] ?? label(v));
 export const CLASSIFICATION_OPTIONS = options(["PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"]);
 export const LINK_TARGET_OPTIONS: NamedOption[] = [
   { id: "RISK", name: "Risk (CYB-…)" },
@@ -43,6 +51,16 @@ export const FINDING_PRESETS = [
   { name: "Past target date", query: { overdue: "1" } },
   { name: "Mine", query: { mine: "1", notClosed: "1" } },
   { name: "Control deficiencies", query: { kind: "DEFICIENCY", notClosed: "1" } },
+  { name: "Awaiting triage", query: { status: "PROPOSED" } },
+] as const;
+
+/** The Assessment Findings presets; the page always filters to findings from assessments. */
+export const ASSESSMENT_FINDING_PRESETS = [
+  { name: "Awaiting triage", query: { status: "PROPOSED" } },
+  { name: "Accepted and open", query: { notClosed: "1" } },
+  { name: "Dismissed", query: { status: "DISMISSED" } },
+  { name: "Merged", query: { status: "MERGED" } },
+  { name: "All", query: {} },
 ] as const;
 
 export const REMEDIATION_PRESETS = [

@@ -29,7 +29,7 @@ export function TemplatePreview({ logic, sections, introduction }: { logic: Logi
   const byKey = useMemo(() => new Map(logic.map((q) => [q.key, q])), [logic]);
   const result = useMemo((): { ev: Evaluation; findings: { key: string; title: string; severity: FindingSeverity }[] } | { error: string } => {
     try {
-      const rules = sections.flatMap((s) => s.questions.flatMap((q) => q.findingRules));
+      const rules = sections.flatMap((s) => s.questions.flatMap((q) => q.findingRules.map((f) => ({ ...f, question: q.key }))));
       return { ev: evaluateTemplate(logic, answers as Answers), findings: matchingFindingRules(logic, rules, answers as Answers) };
     } catch (e) {
       return { error: e instanceof Error ? e.message : "This template cannot be evaluated." };

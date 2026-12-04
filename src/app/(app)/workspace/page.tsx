@@ -437,6 +437,36 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
           </Panel>
         )}
 
+        {work.findingsToTriage && (
+          <Panel title="Findings to triage" actions={<span className="text-muted">{work.findingsToTriage.total} proposed by assessment rules</span>}>
+            <div data-testid="findings-to-triage">
+              {work.findingsToTriage.rows.length === 0 ? (
+                <p className="px-3 py-2 text-muted">No proposed finding is waiting for you.</p>
+              ) : (
+                <>
+                  <Table headers={["Proposed finding", "Severity", "Assessment", "Proposed on"]}>
+                    {work.findingsToTriage.rows.map((f) => (
+                      <tr key={f.id} data-finding={f.findingNumber} className="hover:bg-surface-2">
+                        <td className="td min-w-64">
+                          <Link className="hover:underline" href={`/findings/${f.findingNumber}`}>
+                            <span className="link font-mono text-xs">{f.findingNumber}</span> {f.title}
+                          </Link>
+                        </td>
+                        <td className="td">
+                          <Badge className={RATING_CLASS[f.severity]}>{label(f.severity)}</Badge>
+                        </td>
+                        <td className="td font-mono text-xs">{f.assessment?.assessmentNumber}</td>
+                        <td className="td whitespace-nowrap">{fmtDate(f.identifiedOn)}</td>
+                      </tr>
+                    ))}
+                  </Table>
+                  <More shown={work.findingsToTriage.rows.length} total={work.findingsToTriage.total} />
+                </>
+              )}
+            </div>
+          </Panel>
+        )}
+
         {work.controlTests && (
           <Panel title="My control tests" actions={<span className="text-muted">{work.controlTests.drafts} drafts · {work.controlTests.awaitingReview} for me to review</span>}>
             <div data-testid="my-control-tests">

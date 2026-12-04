@@ -443,11 +443,12 @@ describe("Automated Risk Assessments navigation (Blade 1)", () => {
     expect(blade).toMatchObject({ href: "/assessments/all", enabled: true, permission: ["assessment.view", "template.view"] });
   });
 
-  it("enables only the tabs that work: All Assessments and History (G15), Templates and Builder (G14)", () => {
+  it("enables only the tabs that work: All Assessments and History (G15), Templates and Builder (G14), Assessment Findings (G16)", () => {
     expect(blade.children.filter((c) => c.enabled).map((c) => [c.label, c.href, c.permission])).toEqual([
       ["All Assessments", "/assessments/all", "assessment.view"],
       ["Assessment Templates", "/assessments/templates", "template.view"],
       ["Assessment Builder", "/assessments/builder", "template.manage"],
+      ["Assessment Findings", "/assessments/findings", "finding.view"],
       ["Assessment History", "/assessments/history", "assessment.view"],
     ]);
     expect(blade.children).toHaveLength(10);

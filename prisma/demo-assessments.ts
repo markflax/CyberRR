@@ -7,7 +7,10 @@
  * the "Protection and detection" section to the senior security analyst.
  *
  * - The annual assessment is answered, submitted, reviewed by the compliance manager and approved
- *   by the Director, Enterprise Risk, so it has an approved submission in Assessment History.
+ *   by the Director, Enterprise Risk, so it has an approved submission in Assessment History. Its
+ *   incident response answer matches the template's finding rule F1, so submitting it proposes a
+ *   finding (G16) that waits in Assessment Findings for the cyber risk manager, the CISO or the
+ *   compliance manager to triage.
  * - The APAC assessment is in progress, with an open evidence request, so it shows in My Work.
  *
  * The answers are fictional.
@@ -62,7 +65,7 @@ export async function seedDemoAssessments(db: Db, as: (key: string) => RequestCo
   await answer(lead, annual.id, "Q3", "partial");
   await answer(analyst, annual.id, "Q5", 86);
   await answer(analyst, annual.id, "Q6", true);
-  await answer(analyst, annual.id, "Q8", "annual");
+  await answer(analyst, annual.id, "Q8", "adhoc", "The last tabletop exercise was run when the auditors asked for one (demo).");
   await answer(analyst, annual.id, "Q9", isoDay(new Date(today.getTime() - 120 * DAY)));
   await updateAssessmentSummary(lead, annual.id, {
     rowVersion: await rowVersion(annual.id),

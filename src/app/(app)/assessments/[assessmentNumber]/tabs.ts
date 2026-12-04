@@ -8,5 +8,6 @@ export const ASSESSMENT_TABS = defineRecordTabs([
   { key: "evidence", label: "Evidence", standard: "evidence" },
   { key: "review", label: "Review and approval", standard: "workflow" },
   { key: "submissions", label: "Submissions" },
+  { key: "findings", label: "Findings" },
   { key: "history", label: "History and comments", standard: "history" },
 ] as const);

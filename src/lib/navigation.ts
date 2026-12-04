@@ -98,7 +98,7 @@ export const NAVIGATION: NavGroup[] = [
           { label: "Assessment Builder", href: "/assessments/builder", enabled: true, permission: "template.manage" },
           { label: "Quantitative Analysis", href: "/assessments/quantitative", enabled: false },
           { label: "Scheduled Assessments", href: "/assessments/scheduled", enabled: false },
-          { label: "Assessment Findings", href: "/assessments/findings", enabled: false },
+          { label: "Assessment Findings", href: "/assessments/findings", enabled: true, permission: "finding.view" },
           { label: "Assessment History", href: "/assessments/history", enabled: true, permission: "assessment.view" },
           { label: "Configuration", href: "/assessments/configuration", enabled: false },
         ],

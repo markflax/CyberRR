@@ -6,7 +6,7 @@ import { findExceptionForEvidence, linkProposedRisk } from "@/server/domains/exc
 import { TERMINAL } from "@/server/domains/exception/lifecycle";
 import { insertNewRisk, prepareNewRisk } from "@/server/domains/risk/service";
 import { todayUtc } from "@/server/validation";
-import { riskPrefillFromException, riskPrefillFromFinding } from "./rules";
+import { riskPrefillFromException, riskPrefillFromFinding, untriagedBlocker } from "./rules";
 import { findingNumberSchema } from "./schemas";
 import { findVisibleFinding, lockVisibleFinding } from "./service";
 
@@ -19,7 +19,8 @@ import { findVisibleFinding, lockVisibleFinding } from "./service";
  * transaction, and both records are audited.
  *
  * Proposing needs `risk.create` and the right to link on the source: `finding.manage` on the
- * finding, or `exception.edit` on the exception.
+ * finding, or `exception.edit` on the exception. A finding an assessment's rules proposed must be
+ * accepted in triage first (G16): a rule never leads to a risk without two people's decisions.
  */
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -41,6 +42,8 @@ export async function getFindingRiskProposal(ctx: RequestContext, findingNumber:
   });
   requireOnFinding(ctx, "finding.manage", finding);
   if (!can(ctx, "risk.create")) throw forbidden("Your role does not allow creating risks.");
+  const untriaged = untriagedBlocker(finding.status);
+  if (untriaged) throw workflow(untriaged);
   if (finding.status === "CLOSED") throw workflow("Reopen the finding before proposing a risk from it.");
   return {
     source: { kind: "finding" as const, id: finding.id, number: finding.findingNumber, title: finding.title },
@@ -60,6 +63,8 @@ export async function proposeRiskFromFinding(ctx: RequestContext, findingId: str
   return db.$transaction(async (tx) => {
     const finding = await lockVisibleFinding(tx, ctx, findingId);
     if (!canOnFinding(ctx, "finding.manage", finding)) throw forbidden();
+    const untriaged = untriagedBlocker(finding.status);
+    if (untriaged) throw workflow(untriaged);
     if (finding.status === "CLOSED") throw workflow("Reopen the finding before proposing a risk from it.");
     const risk = await insertNewRisk(tx, ctx, input);
     await tx.findingLink.create({

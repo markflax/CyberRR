@@ -25,7 +25,7 @@ import { RecordHeader, RecordTabs, SummaryItem as Summary } from "@/components/r
 import { Alert, Badge, CrownJewelBadge, EmptyState, Field, Panel, Prose, StatusBadge } from "@/components/ui";
 import { ASSESSMENT_EVIDENCE_ROLE_LABEL, ASSESSMENT_STATUS_LABEL, ASSIGNMENT_STATUS_LABEL, EVIDENCE_REQUEST_STATUS_LABEL } from "@/lib/assessment-records";
 import { ASSESSMENT_TYPE_LABEL, SCORING_RULE_NOTE } from "@/lib/assessment-templates";
-import { fmtDate, fmtDateTime, label } from "@/lib/format";
+import { fmtDate, fmtDateTime, label, RATING_CLASS } from "@/lib/format";
 import { currentTab } from "@/lib/record-tabs";
 import { roleLabel } from "@/lib/roles";
 import { getContext } from "@/server/auth/session";
@@ -34,6 +34,7 @@ import { AppError } from "@/server/errors";
 import { ASSESSMENT_FROZEN_MESSAGE } from "@/server/domains/assessmentrecord/record";
 import { ASSESSMENT_EVIDENCE_ROLES, getAssessmentDetail, getAssessmentFormOptions, type AssessmentDetail } from "@/server/domains/assessmentrecord/service";
 import { getEvidenceFormOptions, getEvidenceWorkspace, listLinkableEvidence } from "@/server/domains/evidence/service";
+import { listGeneratedFindings } from "@/server/domains/finding/triage";
 import { listRecordTimeline } from "@/server/platform/comments/service";
 import { isoDay } from "@/server/validation";
 import { ASSESSMENT_TABS } from "./tabs";
@@ -94,6 +95,7 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
       {tab === "evidence" && <EvidenceTab detail={detail} ctx={ctx} />}
       {tab === "review" && <ReviewTab detail={detail} />}
       {tab === "submissions" && <SubmissionsTab detail={detail} />}
+      {tab === "findings" && <FindingsTab detail={detail} ctx={ctx} />}
       {tab === "history" && <ActivityPanel record={{ type: "ASSESSMENT", id: a.id }} timeline={await listRecordTimeline(ctx, { type: "ASSESSMENT", id: a.id })} title="History" />}
     </>
   );
@@ -621,6 +623,64 @@ function SubmissionsTab({ detail }: { detail: AssessmentDetail }) {
                 <td className="td">{s.reason}</td>
                 <td className="td font-mono text-xs">{s.contentSha256.slice(0, 12)}</td>
                 <td className="td">{s.id === a.approvedRecordVersionId && <Badge className="border-low/40 bg-low-bg text-low">Approved</Badge>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
+  );
+}
+
+async function FindingsTab({ detail, ctx }: { detail: AssessmentDetail; ctx: RequestContext }) {
+  const a = detail.assessment;
+  const { rows, hidden, canView } = await listGeneratedFindings(ctx, a.id);
+  if (!canView) return <Alert tone="info">Your role does not include viewing findings.</Alert>;
+  const proposed = rows.filter((f) => f.status === "PROPOSED").length;
+  return (
+    <Panel
+      title="Findings proposed by the template's rules"
+      actions={hidden > 0 ? `${hidden} more finding${hidden === 1 ? "" : "s"} you cannot see` : "Evaluated on each submission and on approval"}
+    >
+      <p className="p-3 text-sm text-muted">
+        When the assessment is submitted or approved, each finding rule of its template version is checked against the submitted answers. A rule that matches proposes one finding, citing the rule, the question and the answer. A proposed finding is not
+        an issue until someone accepts it in triage, and a risk is never created from it without the normal risk workflow.
+        {proposed > 0 && can(ctx, "finding.triage") && (
+          <>
+            {" "}
+            <Link className="link" href={`/assessments/findings?assessment=${a.assessmentNumber}&status=PROPOSED`}>
+              Triage the {proposed} proposed finding{proposed === 1 ? "" : "s"}
+            </Link>
+          </>
+        )}
+      </p>
+      {rows.length === 0 ? (
+        <EmptyState title="No findings proposed">{detail.submissions.length === 0 ? "Nothing is evaluated until the assessment is submitted." : "No finding rule matched the submitted answers."}</EmptyState>
+      ) : (
+        <table className="w-full border-collapse" data-testid="assessment-findings">
+          <thead>
+            <tr>{["Finding", "Rule", "Answer", "Severity", "Status", "Rule still matches", "Triage"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((f) => (
+              <tr key={f.id} data-finding={f.findingNumber}>
+                <td className="td">
+                  <Link className="link font-mono text-xs" href={`/findings/${f.findingNumber}`}>{f.findingNumber}</Link> {f.title}
+                </td>
+                <td className="td text-sm">
+                  <span className="font-mono text-xs">{f.assessmentRuleKey}</span> on {f.assessmentQuestionKey}
+                  {f.condition && <p className="text-xs text-muted">{f.condition}</p>}
+                </td>
+                <td className="td text-sm">{f.answer ?? <span className="text-muted">Not recorded</span>}</td>
+                <td className="td"><Badge className={RATING_CLASS[f.severity]}>{label(f.severity)}</Badge></td>
+                <td className="td"><StatusBadge value={f.status} /></td>
+                <td className="td text-sm">{f.ruleStillMatches ? "Yes" : "No"} (submission {f.lastEvaluatedVersion})</td>
+                <td className="td text-sm">
+                  {f.status === "PROPOSED"
+                    ? "Awaiting triage"
+                    : `${f.status === "MERGED" ? `Merged into ${f.mergedInto}` : f.status === "DISMISSED" ? "Dismissed" : "Accepted"}${f.triagedBy ? ` by ${f.triagedBy.name}` : ""}${f.triagedAt ? `, ${fmtDate(f.triagedAt)}` : ""}`}
+                  {f._count.links > 0 && <p className="text-xs text-muted">Risk proposed</p>}
+                </td>
               </tr>
             ))}
           </tbody>

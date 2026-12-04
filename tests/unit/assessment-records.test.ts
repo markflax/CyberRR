@@ -234,9 +234,9 @@ describe("assessment content", () => {
 });
 
 describe("assessment permissions and workflow", () => {
-  it("adds five permissions, 84 in total", () => {
+  it("adds five permissions, 84 in total then and 85 since G16 added finding triage", () => {
     expect(PERMISSIONS.filter((p) => p.startsWith("assessment.")).sort()).toEqual(["assessment.approve", "assessment.export", "assessment.manage", "assessment.respond", "assessment.view"]);
-    expect(PERMISSIONS).toHaveLength(84);
+    expect(PERMISSIONS).toHaveLength(85);
   });
 
   it("routes approval only to roles holding assessment.approve", () => {

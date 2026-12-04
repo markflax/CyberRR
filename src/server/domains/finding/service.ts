@@ -3,8 +3,10 @@ import type { FindingLinkTarget } from "@/generated/prisma/enums";
 import { Prisma } from "@/generated/prisma/client";
 import { diff, recordAudit } from "@/server/audit/audit";
 import {
+  ASSESSMENT_ACCESS_SELECT,
   ASSET_ACCESS_SELECT,
   can,
+  canViewAssessment,
   canOnFinding,
   canViewAsset,
   canViewException,
@@ -28,7 +30,7 @@ import { findVisibleAssetByNumber } from "@/server/domains/inventory/service";
 import { findVisibleRiskByNumber } from "@/server/domains/risk/service";
 import { parse, todayUtc, toDate } from "@/server/validation";
 import { isControlDeficiency, retestPending } from "./deficiency";
-import { findingCloseBlocker, identifiedOnBlocker, statusOnReopen, targetDateBlocker } from "./rules";
+import { ACTIVE_FINDING_STATUSES, findingCloseBlocker, identifiedOnBlocker, statusOnReopen, targetDateBlocker, triageBlocker, untriagedBlocker } from "./rules";
 import {
   findingCloseSchema,
   findingFilterSchema,
@@ -55,6 +57,8 @@ import {
  * - Linking needs access to both sides: `finding.manage` on the finding and sight of the risk,
  *   control, exception or asset. Linked records the caller cannot see are counted, never described.
  * - Closing a finding never closes, accepts or rescores a linked risk.
+ * - A finding an assessment's rules proposed (G16) is triaged first, in `triage.ts`; until it is
+ *   accepted it cannot be edited, linked, closed or remediated.
  */
 
 const PERSON = { select: { id: true, name: true, title: true } } as const;
@@ -95,14 +99,15 @@ export function findingFilterWhere(ctx: RequestContext, f: FindingFilters, today
     });
   }
   if (f.status) and.push({ status: f.status });
-  if (f.notClosed) and.push({ status: { not: "CLOSED" } });
+  if (f.notClosed) and.push({ status: { in: [...ACTIVE_FINDING_STATUSES] } });
   if (f.severity) and.push({ severity: f.severity });
   if (f.source) and.push({ source: f.source });
   if (f.kind) and.push({ kind: f.kind });
   if (f.ownerId) and.push({ ownerId: f.ownerId });
   if (f.mine) and.push({ ownerId: ctx.userId });
-  if (f.overdue) and.push({ status: { not: "CLOSED" }, targetDate: { lt: today } });
+  if (f.overdue) and.push({ status: { in: [...ACTIVE_FINDING_STATUSES] }, targetDate: { lt: today } });
   if (f.businessUnitId) and.push({ businessUnitId: f.businessUnitId });
+  if (f.assessment) and.push({ assessment: { assessmentNumber: f.assessment } });
   return { AND: and };
 }
 
@@ -241,6 +246,8 @@ export async function updateFinding(ctx: RequestContext, findingId: string, raw:
   const db = getDb();
   const current = await loadFinding(db, ctx, findingId);
   requireOnFinding(ctx, "finding.manage", current);
+  const untriaged = untriagedBlocker(current.status);
+  if (untriaged) throw workflow(untriaged);
   if (current.status === "CLOSED") throw workflow("A closed finding cannot be edited. Reopen it first.");
   const input = parse(findingUpdateSchema, raw);
   if (current.kind === "DEFICIENCY" && (await isControlDeficiency(db, current.id))) {
@@ -351,6 +358,8 @@ export async function linkFinding(ctx: RequestContext, findingId: string, raw: u
   return db.$transaction(async (tx) => {
     const finding = await lockFinding(tx, ctx, findingId);
     requireOnFinding(ctx, "finding.manage", finding);
+    const untriaged = untriagedBlocker(finding.status);
+    if (untriaged) throw workflow(untriaged);
     if (finding.status === "CLOSED") throw workflow("Records cannot be linked to a closed finding.");
     const target = await findLinkTarget(tx, ctx, input.targetType, input.reference);
     const existing = await tx.findingLink.count({ where: { findingId: finding.id, [target.column]: target.id } });
@@ -377,6 +386,8 @@ export async function unlinkFinding(ctx: RequestContext, findingId: string, raw:
   return db.$transaction(async (tx) => {
     const finding = await lockFinding(tx, ctx, findingId);
     requireOnFinding(ctx, "finding.manage", finding);
+    const untriaged = untriagedBlocker(finding.status);
+    if (untriaged) throw workflow(untriaged);
     const link = await tx.findingLink.findFirst({ where: { id: input.linkId, findingId: finding.id } });
     if (!link) throw notFound("Link");
     if (link.relation === "PROPOSED_RISK") throw workflow("The link to the risk proposed from this finding is kept.");
@@ -401,6 +412,10 @@ const FINDING_DETAIL_INCLUDE = {
   owner: PERSON,
   createdBy: { select: { id: true, name: true } },
   closedBy: { select: { id: true, name: true } },
+  triagedBy: { select: { id: true, name: true } },
+  mergedInto: { select: { ...FINDING_ACCESS_SELECT, id: true, findingNumber: true, title: true, status: true } },
+  mergedFrom: { select: { ...FINDING_ACCESS_SELECT, id: true, findingNumber: true, title: true, assessmentRuleKey: true, triagedAt: true }, orderBy: { findingNumber: "asc" } },
+  assessment: { select: { ...ASSESSMENT_ACCESS_SELECT, id: true, assessmentNumber: true, title: true } },
   businessUnit: { select: { id: true, name: true } },
   legalEntity: { select: { id: true, name: true } },
   region: { select: { id: true, name: true } },
@@ -432,15 +447,23 @@ export async function getFindingDetail(ctx: RequestContext, findingNumber: strin
   const db = getDb();
   const finding = await db.finding.findFirst({ where: { organizationId: ctx.organizationId, findingNumber }, include: FINDING_DETAIL_INCLUDE });
   if (!finding || !canViewFinding(ctx, finding)) throw notFound("Finding");
-  const { links: allLinks, ...rest } = finding;
+  const { links: allLinks, mergedInto, mergedFrom: allMergedFrom, assessment, ...rest } = finding;
   const links = allLinks.filter((l) => linkVisible(ctx, l));
+  const mergedFrom = allMergedFrom.filter((m) => canViewFinding(ctx, m));
+  const accepted = untriagedBlocker(finding.status) === null;
+  const triageable = can(ctx, "finding.triage") && finding.status === "PROPOSED";
   return {
     finding: rest,
     links: { rows: links, hidden: allLinks.length - links.length },
+    mergedInto: mergedInto && canViewFinding(ctx, mergedInto) ? { visible: true as const, findingNumber: mergedInto.findingNumber, title: mergedInto.title, status: mergedInto.status } : mergedInto ? { visible: false as const } : null,
+    mergedFrom: { rows: mergedFrom, hidden: allMergedFrom.length - mergedFrom.length },
+    assessment: assessment ? { assessmentNumber: assessment.assessmentNumber, title: assessment.title, visible: canViewAssessment(ctx, assessment) } : null,
     can: {
-      manage: canOnFinding(ctx, "finding.manage", finding),
-      proposeRisk: can(ctx, "risk.create") && canOnFinding(ctx, "finding.manage", finding) && finding.status !== "CLOSED",
-      addRemediation: can(ctx, "remediation.manage") && finding.status !== "CLOSED",
+      manage: accepted && canOnFinding(ctx, "finding.manage", finding),
+      proposeRisk: accepted && can(ctx, "risk.create") && canOnFinding(ctx, "finding.manage", finding) && finding.status !== "CLOSED",
+      addRemediation: accepted && can(ctx, "remediation.manage") && finding.status !== "CLOSED",
+      triage: triageable,
+      triageBlocker: triageable ? triageBlocker(finding, ctx.userId) : null,
     },
   };
 }
