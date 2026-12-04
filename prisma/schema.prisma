@@ -316,6 +316,77 @@ enum CounterKind {
   ASSESSMENT_CAMPAIGN
   ASSESSMENT_SCHEDULE
   QUANT_ANALYSIS
+  VENDOR
+}
+
+enum VendorLifecycleStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED
+  OFFBOARDING
+  ARCHIVED
+}
+
+enum VendorCategory {
+  TECHNOLOGY
+  CLOUD_SAAS
+  PROFESSIONAL_SERVICES
+  FACILITIES
+  MARKETING
+  HR_STAFFING
+  FINANCIAL
+  LEGAL
+  DATA_ANALYTICS
+  MANUFACTURING
+  OTHER
+}
+
+enum VendorCriticality {
+  LOW
+  MODERATE
+  HIGH
+  CRITICAL
+}
+
+enum VendorQualitativeRating {
+  LOW
+  MODERATE
+  HIGH
+  CRITICAL
+}
+
+enum VendorAssessmentStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETE
+  OVERDUE
+}
+
+enum VendorApprovalStatus {
+  NOT_REQUIRED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum VendorServiceStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum VendorTier {
+  TIER_1_CRITICAL
+  TIER_2_HIGH
+  TIER_3_MODERATE
+  TIER_4_LOW
+}
+
+enum VendorTierFactorLevel {
+  NOT_RECORDED
+  LOW
+  MODERATE
+  HIGH
+  CRITICAL
 }
 
 enum QuantDistributionKind {
@@ -516,6 +587,12 @@ model Organization {
   externalRecordRefs        ExternalRecordRef[]
   threatIndicatorRefs       ThreatIndicatorRef[]
   integrationWebhookNonces  IntegrationWebhookNonce[]
+  vendors                   Vendor[]
+  vendorServices            VendorService[]
+  vendorContacts            VendorContact[]
+  vendorBusinessUnits       VendorBusinessUnit[]
+  vendorTierAssessments     VendorTierAssessment[]
+  riskVendors               RiskVendor[]
 }
 
 model LegalEntity {
@@ -577,6 +654,7 @@ model BusinessUnit {
   controlScopes     ControlApplicability[]
   findings             Finding[]
   engagementAssessments EngagementAssessment[]
+  vendorBusinessUnits  VendorBusinessUnit[]
 
   @@unique([organizationId, name])
 }
@@ -770,6 +848,17 @@ model User {
   quantAnalysesSubmitted         QuantAnalysis[]               @relation("QuantAnalysisSubmittedBy")
   quantAnalysesApproved          QuantAnalysis[]               @relation("QuantAnalysisApprovedBy")
   quantAnalysesReturned          QuantAnalysis[]               @relation("QuantAnalysisReturnedBy")
+  vendorsBusinessOwned           Vendor[]                      @relation("VendorBusinessOwner")
+  vendorsRelationshipManaged     Vendor[]                      @relation("VendorRelationshipManager")
+  vendorsProcurementOwned        Vendor[]                      @relation("VendorProcurementOwner")
+  vendorsSecurityOwned           Vendor[]                      @relation("VendorSecurityOwner")
+  vendorsLegalOwned              Vendor[]                      @relation("VendorLegalOwner")
+  vendorsCreated                 Vendor[]                      @relation("VendorCreatedBy")
+  vendorsRetired                 Vendor[]                      @relation("VendorRetiredBy")
+  vendorContactsCreated          VendorContact[]               @relation("VendorContactCreatedBy")
+  vendorTierAssessmentsConfirmed VendorTierAssessment[]        @relation("VendorTierConfirmedBy")
+  vendorTierAssessmentsOverridden VendorTierAssessment[]       @relation("VendorTierOverriddenBy")
+  riskVendorsLinked              RiskVendor[]                  @relation("RiskVendorLinkedBy")
 
   @@index([organizationId, isActive])
 }
@@ -1248,6 +1337,7 @@ model Risk {
   comments       Comment[]
   assetLinks     RiskAsset[]
   processLinks   RiskProcess[]
+  vendorLinks    RiskVendor[]
   soaEntries     SoaEntryRisk[]
   quantAnalyses  QuantAnalysis[]
 
@@ -2558,6 +2648,8 @@ model Comment {
   businessProcess        BusinessProcess?      @relation(fields: [businessProcessId], references: [id])
   engagementAssessmentId String?
   engagementAssessment   EngagementAssessment? @relation(fields: [engagementAssessmentId], references: [id])
+  vendorId               String?
+  vendor                 Vendor?                @relation(fields: [vendorId], references: [id])
   correctsId        String?
   corrects          Comment?         @relation("CommentCorrections", fields: [correctsId], references: [id])
   corrections       Comment[]        @relation("CommentCorrections")
@@ -2571,6 +2663,7 @@ model Comment {
   @@index([assetId, createdAt])
   @@index([businessProcessId, createdAt])
   @@index([engagementAssessmentId, createdAt])
+  @@index([vendorId, createdAt])
 }
 
 /// Traceability between an exception and the risk scenarios it relates to. Exceptions never
@@ -5118,4 +5211,186 @@ model IntegrationWebhookNonce {
   receivedAt     DateTime     @default(now()) @db.Timestamptz(6)
 
   @@unique([organizationId, connectorKey, nonce])
+}
+
+/// Third-party organization in the vendor inventory (G21). Retired vendors are kept; they are never deleted.
+model Vendor {
+  id                      String                  @id @default(cuid())
+  organizationId          String
+  organization            Organization            @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier, never reused. Example: VND-2026-0001.
+  vendorNumber            String
+  legalName               String
+  tradingName             String?
+  parentVendorId          String?
+  parentVendor            Vendor?                 @relation("VendorHierarchy", fields: [parentVendorId], references: [id])
+  childVendors            Vendor[]                @relation("VendorHierarchy")
+  website                 String?
+  headquarters            String?
+  /// Countries or regions where the vendor operates, as stated by the organization.
+  geographicLocations     String[]                @default([])
+  category                VendorCategory?
+  lifecycleStatus         VendorLifecycleStatus   @default(DRAFT)
+  classification          Classification          @default(INTERNAL)
+  businessOwnerId         String?
+  businessOwner           User?                   @relation("VendorBusinessOwner", fields: [businessOwnerId], references: [id])
+  relationshipManagerId   String?
+  relationshipManager     User?                   @relation("VendorRelationshipManager", fields: [relationshipManagerId], references: [id])
+  procurementOwnerId      String?
+  procurementOwner        User?                   @relation("VendorProcurementOwner", fields: [procurementOwnerId], references: [id])
+  securityOwnerId         String?
+  securityOwner           User?                   @relation("VendorSecurityOwner", fields: [securityOwnerId], references: [id])
+  legalOwnerId            String?
+  legalOwner              User?                   @relation("VendorLegalOwner", fields: [legalOwnerId], references: [id])
+  contractSummary         String?
+  contractValue           Decimal?                @db.Decimal(18, 2)
+  annualSpend             Decimal?                @db.Decimal(18, 2)
+  contractStartDate       DateTime?               @db.Date
+  contractEndDate         DateTime?               @db.Date
+  renewalDate             DateTime?               @db.Date
+  vendorCriticality       VendorCriticality?
+  inherentRiskRating      VendorQualitativeRating?
+  residualRiskRating      VendorQualitativeRating?
+  dataClassification      Classification?
+  dataProcessingLocations String[]                @default([])
+  processesPersonalInfo   Boolean                 @default(false)
+  privilegedAccess        Boolean                 @default(false)
+  networkConnectivity     Boolean                 @default(false)
+  productionAccess        Boolean                 @default(false)
+  usesSubprocessors       Boolean                 @default(false)
+  subprocessorNotes       String?
+  businessContinuityNotes String?
+  regulatoryApplicability String[]                @default([])
+  assessmentStatus        VendorAssessmentStatus  @default(NOT_STARTED)
+  approvalStatus          VendorApprovalStatus    @default(NOT_REQUIRED)
+  lastAssessmentDate      DateTime?               @db.Date
+  nextAssessmentDate      DateTime?               @db.Date
+  externalSecurityRating  String?
+  retiredAt               DateTime?               @db.Timestamptz(6)
+  retiredById             String?
+  retiredBy               User?                   @relation("VendorRetiredBy", fields: [retiredById], references: [id])
+  retirementReason        String?
+  rowVersion              Int                     @default(1)
+  createdById             String
+  createdBy               User                    @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  createdAt               DateTime                @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime                @updatedAt @db.Timestamptz(6)
+
+  services        VendorService[]
+  contacts        VendorContact[]
+  businessUnits   VendorBusinessUnit[]
+  tierAssessments VendorTierAssessment[]
+  riskLinks       RiskVendor[]
+  comments        Comment[]
+
+  searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"vendorNumber\", ''::text) || ' '::text) || COALESCE(\"legalName\", ''::text)), ((((COALESCE(\"tradingName\", ''::text) || ' '::text) || COALESCE(\"contractSummary\", ''::text)) || ' '::text) || COALESCE(headquarters, ''::text)))"))
+
+  @@unique([organizationId, vendorNumber])
+  @@index([organizationId, lifecycleStatus])
+  @@index([organizationId, category])
+  @@index([searchVector], type: Gin)
+}
+
+model VendorService {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  vendorId       String
+  vendor         Vendor              @relation(fields: [vendorId], references: [id])
+  name           String
+  description    String?
+  status         VendorServiceStatus @default(ACTIVE)
+  rowVersion     Int                 @default(1)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @db.Timestamptz(6)
+
+  @@unique([vendorId, name])
+  @@index([organizationId, vendorId])
+}
+
+model VendorContact {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  vendorId       String
+  vendor         Vendor       @relation(fields: [vendorId], references: [id])
+  name           String
+  email          String?
+  phone          String?
+  role           String?
+  isPrimary      Boolean      @default(false)
+  rowVersion     Int          @default(1)
+  createdById    String
+  createdBy      User         @relation("VendorContactCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+
+  @@index([organizationId, vendorId])
+}
+
+model VendorBusinessUnit {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  vendorId       String
+  vendor         Vendor       @relation(fields: [vendorId], references: [id])
+  businessUnitId String
+  businessUnit   BusinessUnit @relation(fields: [businessUnitId], references: [id])
+
+  @@unique([vendorId, businessUnitId])
+  @@index([organizationId, businessUnitId])
+}
+
+/// Tiering inputs, recommendation and confirmation for one vendor. The newest row is current.
+model VendorTierAssessment {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  vendorId       String
+  vendor         Vendor       @relation(fields: [vendorId], references: [id])
+  modelVersion   String
+  businessCriticality        VendorTierFactorLevel @default(NOT_RECORDED)
+  dataSensitivity            VendorTierFactorLevel @default(NOT_RECORDED)
+  dataVolume                 VendorTierFactorLevel @default(NOT_RECORDED)
+  privilegedAccessFactor     VendorTierFactorLevel @default(NOT_RECORDED)
+  operationalDependency      VendorTierFactorLevel @default(NOT_RECORDED)
+  financialExposure          VendorTierFactorLevel @default(NOT_RECORDED)
+  regulatoryExposure         VendorTierFactorLevel @default(NOT_RECORDED)
+  geographicRisk             VendorTierFactorLevel @default(NOT_RECORDED)
+  supplyChainConcentration   VendorTierFactorLevel @default(NOT_RECORDED)
+  alternativeProviders       VendorTierFactorLevel @default(NOT_RECORDED)
+  recoveryCapabilities       VendorTierFactorLevel @default(NOT_RECORDED)
+  recommendedTier            VendorTier
+  recommendedScore           Int
+  recommendedMaxScore        Int
+  recommendationComplete     Boolean              @default(false)
+  recommendationExplanation  String[]
+  confirmedTier              VendorTier?
+  confirmedById              String?
+  confirmedBy                User?                @relation("VendorTierConfirmedBy", fields: [confirmedById], references: [id])
+  confirmedAt                DateTime?            @db.Timestamptz(6)
+  overrideTier               VendorTier?
+  overrideJustification      String?
+  overriddenById             String?
+  overriddenBy               User?                @relation("VendorTierOverriddenBy", fields: [overriddenById], references: [id])
+  overriddenAt               DateTime?            @db.Timestamptz(6)
+  createdAt                  DateTime             @default(now()) @db.Timestamptz(6)
+
+  @@index([organizationId, vendorId, createdAt(sort: Desc)])
+}
+
+model RiskVendor {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  riskId         String
+  risk           Risk         @relation(fields: [riskId], references: [id])
+  vendorId       String
+  vendor         Vendor       @relation(fields: [vendorId], references: [id])
+  createdById    String
+  createdBy      User         @relation("RiskVendorLinkedBy", fields: [createdById], references: [id])
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@unique([riskId, vendorId])
+  @@index([organizationId, vendorId])
 }

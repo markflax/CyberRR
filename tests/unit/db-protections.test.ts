@@ -93,12 +93,31 @@ describe("database protection check", () => {
   it("covers the inventory: retire-only assets and processes, provenance, and same-organization links", () => {
     expect(NO_DELETE_TABLES).toEqual(expect.arrayContaining(["Asset", "BusinessProcess"]));
     expect(REQUIRED_TRIGGERS).toEqual(
-      expect.arrayContaining(["asset_integrity", "business_process_integrity", "risk_asset_same_organization", "risk_process_same_organization", "process_asset_same_organization", "exception_scope_asset_same_organization"]),
+      expect.arrayContaining([
+        "asset_integrity",
+        "business_process_integrity",
+        "risk_asset_same_organization",
+        "risk_process_same_organization",
+        "process_asset_same_organization",
+        "exception_scope_asset_same_organization",
+        "vendor_reference_same_organization",
+        "vendor_tier_same_organization",
+        "risk_vendor_same_organization",
+      ]),
     );
     expect(REQUIRED_CHECK_CONSTRAINTS).toEqual(
-      expect.arrayContaining(["Asset_provenance_complete", "Asset_retirement_recorded", "BusinessProcess_recovery_objectives_valid", "ImportBatch_module_format"]),
+      expect.arrayContaining([
+        "Asset_provenance_complete",
+        "Asset_retirement_recorded",
+        "BusinessProcess_recovery_objectives_valid",
+        "ImportBatch_module_format",
+        "Vendor_vendorNumber_format",
+        "VendorTierAssessment_override_justified",
+      ]),
     );
-    expect(REQUIRED_UNIQUE_INDEXES).toEqual(expect.arrayContaining(["Asset_organizationId_assetNumber_key", "RiskAsset_riskId_assetId_key", "ProcessAsset_processId_assetId_key"]));
+    expect(REQUIRED_UNIQUE_INDEXES).toEqual(
+      expect.arrayContaining(["Asset_organizationId_assetNumber_key", "RiskAsset_riskId_assetId_key", "RiskVendor_riskId_vendorId_key", "Vendor_organizationId_vendorNumber_key", "ProcessAsset_processId_assetId_key"]),
+    );
   });
 
   it("covers the evidence library: append-only reviews, reviewer segregation, catalog integrity and one link per record", () => {

@@ -12,6 +12,7 @@ import { SOA_GRANTS } from "./grants/soa";
 import { ENGAGEMENT_GRANTS } from "./grants/engagement";
 import { QUANT_GRANTS } from "./grants/quant";
 import { TEMPLATE_GRANTS } from "./grants/template";
+import { VENDOR_GRANTS } from "./grants/vendor";
 
 /**
  * Authorization policy: one table, composed from per-domain files in `grants/` and exhaustively
@@ -111,6 +112,11 @@ export const PERMISSIONS = [
   "inventory.import",
   "inventory.export",
   "inventory.comment",
+  "vendor.view",
+  "vendor.manage",
+  "vendor.tier",
+  "vendor.export",
+  "vendor.comment",
   "evidence.view",
   "evidence.manage",
   "evidence.review",
@@ -167,7 +173,7 @@ export const ROLE_CLEARANCE: Record<RoleKey, Classification> = {
  */
 export const EXTERNAL_ROLES: readonly RoleKey[] = ["EXTERNAL_AUDITOR", "VENDOR_RESPONDENT"];
 
-const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, INVENTORY_GRANTS, EVIDENCE_GRANTS, POLICY_GRANTS, CONTROL_GRANTS, FRAMEWORK_GRANTS, SOA_GRANTS, TEMPLATE_GRANTS, ENGAGEMENT_GRANTS, QUANT_GRANTS, FINDING_GRANTS, PLATFORM_GRANTS] as const;
+const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, INVENTORY_GRANTS, VENDOR_GRANTS, EVIDENCE_GRANTS, POLICY_GRANTS, CONTROL_GRANTS, FRAMEWORK_GRANTS, SOA_GRANTS, TEMPLATE_GRANTS, ENGAGEMENT_GRANTS, QUANT_GRANTS, FINDING_GRANTS, PLATFORM_GRANTS] as const;
 
 export const ROLE_GRANTS: Record<RoleKey, Partial<Record<Permission, Scope>>> = Object.fromEntries(
   (Object.keys(ROLE_CLEARANCE) as RoleKey[]).map((role) => [role, Object.assign({}, ...DOMAIN_GRANTS.map((domain) => domain[role] ?? {}))]),

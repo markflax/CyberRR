@@ -33,6 +33,7 @@ test("a risk manager finds a risk by its number from the command palette and ope
   await signInAs(page, "Marcus Oyelaran");
   const riskNumber = await restrictedRiskNumber(page);
 
+  await page.locator("#main").click();
   await page.keyboard.press("Control+K");
   const dialog = page.getByRole("dialog", { name: "Search" });
   await expect(dialog).toBeVisible();

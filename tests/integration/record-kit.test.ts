@@ -62,10 +62,10 @@ describe("record registry", () => {
     expect(await canViewRecord(analyst, onRisk(r.id))).toBe(false);
     expect(await canViewRecord(manager, onRisk(r.id))).toBe(true);
 
-    await expectError(findRecord(getDb(), manager, { type: "VENDOR", id: r.id }), "VALIDATION");
+    await expectError(findRecord(getDb(), manager, { type: "VENDOR", id: r.id }), "NOT_FOUND");
     expect(await canViewRecord(manager, { type: "VENDOR", id: r.id })).toBe(false);
     expect(await canViewRecord(manager, { type: "RISK", id: "" })).toBe(false);
-    expect(() => adapterFor("VENDOR" as "RISK")).toThrow(/not found/i);
+    expect(adapterFor("VENDOR").type).toBe("VENDOR");
   });
 
   it("searches each type under its own visibility and never returns what the caller cannot see", async () => {
@@ -192,8 +192,8 @@ describe("saved views per register", () => {
     await expectError(createSavedView(external, { module: "exceptions", name: "Not mine to see", query: {} }), "FORBIDDEN");
     await expectError(listSavedViews(external, "exceptions"), "FORBIDDEN");
     await expectError(deleteSavedView(external, "any-id"), "FORBIDDEN");
-    await expectError(createSavedView(manager, { module: "vendors", name: "Unknown register", query: {} }), "VALIDATION");
-    await expectError(listSavedViews(manager, "vendors"), "VALIDATION");
+    await expectError(createSavedView(manager, { module: "vendor-intake", name: "Unknown register", query: {} }), "VALIDATION");
+    await expectError(listSavedViews(manager, "vendor-intake"), "VALIDATION");
     await expectError(createSavedView(manager, { module: "exceptions", name: "Risk status", query: { status: "MONITORING" } }), "VALIDATION");
     await expectError(createSavedView(manager, { module: "exceptions", name: "Risk column", query: {}, columns: ["inherent"] }), "VALIDATION");
     await expectError(createSavedView(manager, { name: "Bad column", query: {}, columns: "title" }), "VALIDATION");

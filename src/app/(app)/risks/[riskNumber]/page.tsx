@@ -21,6 +21,8 @@ import { AppError } from "@/server/errors";
 import { evaluateAppetiteForRisk } from "@/server/domains/assessment/service";
 import { countRiskReassessmentFlags, listExceptionsForRisk } from "@/server/domains/exception/service";
 import { listRiskInventory, listRiskLinkChoices } from "@/server/domains/inventory/service";
+import { listVendorLinkChoices, listVendorsForRisk } from "@/server/domains/vendor/service";
+import { vendorCategoryLabel } from "@/lib/vendors";
 import { getRiskByNumber, getRiskFormOptions, type RiskDetail } from "@/server/domains/risk/service";
 import { scoreIfComplete } from "@/server/domains/scoring/engine";
 import { loadScoringDefinition } from "@/server/domains/scoring/repository";
@@ -567,66 +569,106 @@ async function ExceptionsTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestCont
 }
 
 async function InventoryTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestContext }) {
-  if (!hasPermission(ctx, "inventory.view")) return <Alert tone="info">Your role does not include viewing the asset inventory.</Alert>;
-  const [{ assets, processes, canEdit }, choices] = await Promise.all([listRiskInventory(ctx, risk.id), listRiskLinkChoices(ctx, risk.id)]);
+  const showInventory = hasPermission(ctx, "inventory.view");
+  const showVendors = hasPermission(ctx, "vendor.view");
+  if (!showInventory && !showVendors) return <Alert tone="info">Your role does not include viewing linked inventory or vendors.</Alert>;
+  const [{ assets, processes, canEdit }, choices, vendors, vendorChoices] = await Promise.all([
+    showInventory ? listRiskInventory(ctx, risk.id) : Promise.resolve({ assets: { rows: [], hidden: 0 }, processes: { rows: [], hidden: 0 }, canEdit: false }),
+    showInventory ? listRiskLinkChoices(ctx, risk.id) : Promise.resolve({ assets: [], processes: [] }),
+    showVendors ? listVendorsForRisk(ctx, risk.id) : Promise.resolve({ rows: [], hidden: 0 }),
+    showVendors && canOnRisk(ctx, "risk.edit", risk) ? listVendorLinkChoices(ctx, risk.id) : Promise.resolve([]),
+  ]);
+  const vendorTarget = { kind: "risk-vendor", riskId: risk.id } as const;
   const assetTarget = { kind: "risk-asset", riskId: risk.id } as const;
   const processTarget = { kind: "risk-process", riskId: risk.id } as const;
-  const editHeading = canEdit ? [""] : [];
+  const canEditVendors = canOnRisk(ctx, "risk.edit", risk) && showVendors;
   return (
     <div className="space-y-3">
-      <RelatedRecordsPanel
-        title="Affected assets"
-        note={<>The free-text &ldquo;affected asset or process&rdquo; in the risk statement is kept as written; these links name the inventory records it refers to.</>}
-        count={assets.rows.length}
-        hidden={assets.hidden}
-        noun="asset"
-        empty="No inventory assets are linked to this risk"
-        hiddenTestId="hidden-assets"
-        footer={canEdit ? <LinkPicker target={assetTarget} label="Link an asset" choices={choices.assets.map((a) => ({ id: a.id, label: `${a.assetNumber} · ${a.name}` }))} empty="There are no other active assets you can see to link." /> : undefined}
-      >
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>{["Asset", "Name", "Kind", "Data classification", "Status", ...editHeading].map((h, i) => <th key={`${h}-${i}`} scope="col" className="th">{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {assets.rows.map((a) => (
-              <tr key={a.id}>
-                <td className="td font-mono text-xs"><Link className="link" href={`/inventory/assets/${a.assetNumber}`}>{a.assetNumber}</Link></td>
-                <td className="td">{a.name} {a.crownJewel && <CrownJewelBadge />}</td>
-                <td className="td">{label(a.kind)}</td>
-                <td className="td">{a.dataClassification ? label(a.dataClassification) : <span className="text-muted">Not recorded</span>}</td>
-                <td className="td"><StatusBadge value={a.status} /></td>
-                {canEdit && <td className="td"><UnlinkButton target={assetTarget} targetId={a.id} name={a.assetNumber} /></td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </RelatedRecordsPanel>
-      <RelatedRecordsPanel
-        title="Affected business processes"
-        count={processes.rows.length}
-        hidden={processes.hidden}
-        noun="business process"
-        empty="No business processes are linked to this risk"
-        footer={canEdit ? <LinkPicker target={processTarget} label="Link a business process" choices={choices.processes.map((p) => ({ id: p.id, label: `${p.processNumber} · ${p.name}` }))} empty="There are no other active business processes you can see to link." /> : undefined}
-      >
-        <table className="w-full border-collapse">
-          <thead>
-            <tr>{["Process", "Name", "Criticality", "Status", ...editHeading].map((h, i) => <th key={`${h}-${i}`} scope="col" className="th">{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {processes.rows.map((p) => (
-              <tr key={p.id}>
-                <td className="td font-mono text-xs"><Link className="link" href={`/inventory/processes/${p.processNumber}`}>{p.processNumber}</Link></td>
-                <td className="td">{p.name} {p.crownJewel && <CrownJewelBadge />}</td>
-                <td className="td">{p.criticality ? label(p.criticality) : <span className="text-muted">Not recorded</span>}</td>
-                <td className="td"><StatusBadge value={p.status} /></td>
-                {canEdit && <td className="td"><UnlinkButton target={processTarget} targetId={p.id} name={p.processNumber} /></td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </RelatedRecordsPanel>
+      {showInventory && (
+        <RelatedRecordsPanel
+          title="Affected assets"
+          note={<>The free-text &ldquo;affected asset or process&rdquo; in the risk statement is kept as written; these links name the inventory records it refers to.</>}
+          count={assets.rows.length}
+          hidden={assets.hidden}
+          noun="asset"
+          empty="No inventory assets are linked to this risk"
+          hiddenTestId="hidden-assets"
+          footer={canEdit ? <LinkPicker target={assetTarget} label="Link an asset" choices={choices.assets.map((a) => ({ id: a.id, label: `${a.assetNumber} · ${a.name}` }))} empty="There are no other active assets you can see to link." /> : undefined}
+        >
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>{["Asset", "Name", "Kind", "Data classification", "Status", ...(canEdit ? [""] : [])].map((h, i) => <th key={`${h}-${i}`} scope="col" className="th">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {assets.rows.map((a) => (
+                <tr key={a.id}>
+                  <td className="td font-mono text-xs"><Link className="link" href={`/inventory/assets/${a.assetNumber}`}>{a.assetNumber}</Link></td>
+                  <td className="td">{a.name} {a.crownJewel && <CrownJewelBadge />}</td>
+                  <td className="td">{label(a.kind)}</td>
+                  <td className="td">{a.dataClassification ? label(a.dataClassification) : <span className="text-muted">Not recorded</span>}</td>
+                  <td className="td"><StatusBadge value={a.status} /></td>
+                  {canEdit && <td className="td"><UnlinkButton target={assetTarget} targetId={a.id} name={a.assetNumber} /></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </RelatedRecordsPanel>
+      )}
+      {showInventory && (
+        <RelatedRecordsPanel
+          title="Affected business processes"
+          count={processes.rows.length}
+          hidden={processes.hidden}
+          noun="business process"
+          empty="No business processes are linked to this risk"
+          footer={canEdit ? <LinkPicker target={processTarget} label="Link a business process" choices={choices.processes.map((p) => ({ id: p.id, label: `${p.processNumber} · ${p.name}` }))} empty="There are no other active business processes you can see to link." /> : undefined}
+        >
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>{["Process", "Name", "Criticality", "Status", ...(canEdit ? [""] : [])].map((h, i) => <th key={`${h}-${i}`} scope="col" className="th">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {processes.rows.map((p) => (
+                <tr key={p.id}>
+                  <td className="td font-mono text-xs"><Link className="link" href={`/inventory/processes/${p.processNumber}`}>{p.processNumber}</Link></td>
+                  <td className="td">{p.name} {p.crownJewel && <CrownJewelBadge />}</td>
+                  <td className="td">{p.criticality ? label(p.criticality) : <span className="text-muted">Not recorded</span>}</td>
+                  <td className="td"><StatusBadge value={p.status} /></td>
+                  {canEdit && <td className="td"><UnlinkButton target={processTarget} targetId={p.id} name={p.processNumber} /></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </RelatedRecordsPanel>
+      )}
+      {showVendors && (
+        <RelatedRecordsPanel
+          title="Linked vendors"
+          count={vendors.rows.length}
+          hidden={vendors.hidden}
+          noun="vendor"
+          empty="No vendors are linked to this risk"
+          hiddenTestId="hidden-vendors"
+          footer={canEditVendors ? <LinkPicker target={vendorTarget} label="Link a vendor" choices={vendorChoices.map((v) => ({ id: v.id, label: `${v.vendorNumber} · ${v.legalName}` }))} empty="There are no other active vendors you can see to link." /> : undefined}
+        >
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>{["Vendor", "Legal name", "Category", "Status", ...(canEditVendors ? [""] : [])].map((h, i) => <th key={`${h}-${i}`} scope="col" className="th">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {vendors.rows.map((v) => (
+                <tr key={v.id}>
+                  <td className="td font-mono text-xs"><Link className="link" href={`/vendors/inventory/${v.vendorNumber}`}>{v.vendorNumber}</Link></td>
+                  <td className="td">{v.legalName}</td>
+                  <td className="td">{vendorCategoryLabel(v.category)}</td>
+                  <td className="td"><StatusBadge value={v.lifecycleStatus} /></td>
+                  {canEditVendors && <td className="td"><UnlinkButton target={vendorTarget} targetId={v.id} name={v.vendorNumber} /></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </RelatedRecordsPanel>
+      )}
     </div>
   );
 }

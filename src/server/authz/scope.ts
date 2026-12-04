@@ -69,6 +69,17 @@ export function scopeWhere(scope: UserScope): { OR: Array<{ businessUnitId: { in
   return { OR: any };
 }
 
+/** Filter on `BusinessUnit` rows (primary key `id`) for joins such as vendor business units. */
+export function businessUnitScopeWhere(scope: UserScope): {
+  OR: Array<{ id: { in: string[] } } | { legalEntityId: { in: string[] } } | { regionId: { in: string[] } }>;
+} {
+  const any: Array<{ id: { in: string[] } } | { legalEntityId: { in: string[] } } | { regionId: { in: string[] } }> = [];
+  if (scope.businessUnitIds.length > 0) any.push({ id: { in: [...scope.businessUnitIds] } });
+  if (scope.legalEntityIds.length > 0) any.push({ legalEntityId: { in: [...scope.legalEntityIds] } });
+  if (scope.regionIds.length > 0) any.push({ regionId: { in: [...scope.regionIds] } });
+  return { OR: any };
+}
+
 /**
  * Why a write is refused because it places a record outside the caller's scope, or null.
  * Without this a limited user could create a record they could not then see.

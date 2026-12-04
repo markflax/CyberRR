@@ -8,7 +8,7 @@ import {
   visibleClassifications,
   type Permission,
 } from "./permissions";
-import { recordInScope, scopeWhere, SCOPE_SELECT, type ScopeDimensions, type UserScope } from "./scope";
+import { businessUnitScopeWhere, recordInScope, scopeWhere, SCOPE_SELECT, type ScopeDimensions, type UserScope } from "./scope";
 
 /** The authenticated caller. Built on the server from the session and the database, never from client input. */
 export interface RequestContext {
@@ -365,6 +365,114 @@ export function processVisibilityWhere(ctx: RequestContext): Prisma.BusinessProc
   return {
     organizationId: ctx.organizationId,
     OR: [ctx.scope ? { AND: [cleared, scopeWhere(ctx.scope)] } : cleared, { ownerId: ctx.userId }, { createdById: ctx.userId }],
+  };
+}
+
+// ───────────────────────────── Vendors ─────────────────────────────
+
+export interface VendorAccessFields {
+  organizationId: string;
+  classification: Classification;
+  businessOwnerId: string | null;
+  relationshipManagerId: string | null;
+  procurementOwnerId: string | null;
+  securityOwnerId: string | null;
+  legalOwnerId: string | null;
+  createdById: string;
+  businessUnits: {
+    businessUnitId: string;
+    businessUnit: { id: string; legalEntityId: string | null; regionId: string | null };
+  }[];
+}
+
+export const VENDOR_ACCESS_SELECT = {
+  organizationId: true,
+  classification: true,
+  businessOwnerId: true,
+  relationshipManagerId: true,
+  procurementOwnerId: true,
+  securityOwnerId: true,
+  legalOwnerId: true,
+  createdById: true,
+  businessUnits: { select: { businessUnitId: true, businessUnit: { select: { id: true, legalEntityId: true, regionId: true } } } },
+} as const;
+
+export function isVendorParty(ctx: RequestContext, v: VendorAccessFields): boolean {
+  return (
+    v.businessOwnerId === ctx.userId ||
+    v.relationshipManagerId === ctx.userId ||
+    v.procurementOwnerId === ctx.userId ||
+    v.securityOwnerId === ctx.userId ||
+    v.legalOwnerId === ctx.userId ||
+    v.createdById === ctx.userId
+  );
+}
+
+function vendorInScope(ctx: RequestContext, v: VendorAccessFields): boolean {
+  if (!ctx.scope) return true;
+  if (v.businessUnits.length === 0) return false;
+  return v.businessUnits.some((bu) =>
+    recordInScope(ctx.scope, {
+      businessUnitId: bu.businessUnitId,
+      legalEntityId: bu.businessUnit.legalEntityId,
+      regionId: bu.businessUnit.regionId,
+    }),
+  );
+}
+
+function vendorVisible(ctx: RequestContext, v: VendorAccessFields): boolean {
+  if (v.organizationId !== ctx.organizationId) return false;
+  if (!can(ctx, "vendor.view")) return false;
+  if (isVendorParty(ctx, v)) return true;
+  return visibleClassifications(ctx.roles).includes(v.classification) && vendorInScope(ctx, v);
+}
+
+function vendorAllowed(ctx: RequestContext, permission: Permission, party: boolean): boolean {
+  const scope = grantScope(ctx.roles, permission);
+  return scope === "any" || (scope === "party" && party);
+}
+
+export function canViewVendor(ctx: RequestContext, v: VendorAccessFields): boolean {
+  return vendorVisible(ctx, v);
+}
+
+export function canOnVendor(ctx: RequestContext, permission: Permission, v: VendorAccessFields): boolean {
+  return canViewVendor(ctx, v) && vendorAllowed(ctx, permission, isVendorParty(ctx, v));
+}
+
+export function requireOnVendor<T extends VendorAccessFields>(ctx: RequestContext, permission: Permission, v: T | null): asserts v is T {
+  if (!v || !canViewVendor(ctx, v)) throw notFound("Vendor");
+  if (!canOnVendor(ctx, permission, v)) throw forbidden();
+}
+
+export function vendorVisibilityWhere(ctx: RequestContext): Prisma.VendorWhereInput {
+  if (!can(ctx, "vendor.view")) return { id: "__none__" };
+  const cleared: Prisma.VendorWhereInput = { classification: { in: visibleClassifications(ctx.roles) } };
+  const scoped: Prisma.VendorWhereInput = ctx.scope
+    ? {
+        AND: [
+          cleared,
+          {
+            businessUnits: {
+              some: {
+                businessUnit: businessUnitScopeWhere(ctx.scope),
+              },
+            },
+          },
+        ],
+      }
+    : cleared;
+  return {
+    organizationId: ctx.organizationId,
+    OR: [
+      scoped,
+      { businessOwnerId: ctx.userId },
+      { relationshipManagerId: ctx.userId },
+      { procurementOwnerId: ctx.userId },
+      { securityOwnerId: ctx.userId },
+      { legalOwnerId: ctx.userId },
+      { createdById: ctx.userId },
+    ],
   };
 }
 

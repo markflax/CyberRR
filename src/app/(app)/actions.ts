@@ -91,6 +91,17 @@ import {
   updateProcess,
 } from "@/server/domains/inventory/service";
 import {
+  confirmVendorTier,
+  createVendor,
+  linkRiskVendor,
+  overrideVendorTier,
+  reactivateVendor,
+  retireVendor,
+  unlinkRiskVendor,
+  updateTierFactors,
+  updateVendor,
+} from "@/server/domains/vendor/service";
+import {
   createBusinessUnit,
   createLegalEntity,
   createRegion,
@@ -780,8 +791,12 @@ export async function unlinkProcessAssetAction(processId: string, assetId: strin
   return result.ok ? { ok: true as const, data: undefined } : result;
 }
 
-export async function linkRiskInventoryAction(riskId: string, kind: "asset" | "process", targetId: string) {
+export async function linkRiskInventoryAction(riskId: string, kind: "asset" | "process" | "vendor", targetId: string) {
   const result = await run(async (ctx) => {
+    if (kind === "vendor") {
+      const linked = await linkRiskVendor(ctx, riskId, { targetId });
+      return { riskNumber: linked.riskNumber, href: `/vendors/inventory/${linked.vendorNumber}` };
+    }
     const linked = kind === "asset" ? await linkRiskAsset(ctx, riskId, { targetId }) : await linkRiskProcess(ctx, riskId, { targetId });
     return { riskNumber: linked.riskNumber, href: "assetNumber" in linked ? `/inventory/assets/${linked.assetNumber}` : `/inventory/processes/${linked.processNumber}` };
   });
@@ -792,8 +807,12 @@ export async function linkRiskInventoryAction(riskId: string, kind: "asset" | "p
   return result.ok ? { ok: true as const, data: undefined } : result;
 }
 
-export async function unlinkRiskInventoryAction(riskId: string, kind: "asset" | "process", targetId: string) {
+export async function unlinkRiskInventoryAction(riskId: string, kind: "asset" | "process" | "vendor", targetId: string) {
   const result = await run(async (ctx) => {
+    if (kind === "vendor") {
+      const removed = await unlinkRiskVendor(ctx, riskId, targetId);
+      return { riskNumber: removed.riskNumber, href: `/vendors/inventory/${removed.vendorNumber}` };
+    }
     const removed = kind === "asset" ? await unlinkRiskAsset(ctx, riskId, targetId) : await unlinkRiskProcess(ctx, riskId, targetId);
     return { riskNumber: removed.riskNumber, href: "assetNumber" in removed ? `/inventory/assets/${removed.assetNumber}` : `/inventory/processes/${removed.processNumber}` };
   });
@@ -801,6 +820,53 @@ export async function unlinkRiskInventoryAction(riskId: string, kind: "asset" | 
     revalidatePath(`/risks/${result.data.riskNumber}`);
     revalidatePath(result.data.href);
   }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+function vendorFormPayload(formData: FormData) {
+  return { ...formObject(formData), businessUnitIds: formData.getAll("businessUnitIds") };
+}
+
+export async function createVendorAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createVendor(ctx, vendorFormPayload(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/vendors/inventory");
+  redirect(`/vendors/inventory/${result.data.vendorNumber}`);
+}
+
+export async function updateVendorAction(vendorId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => updateVendor(ctx, vendorId, vendorFormPayload(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/vendors/inventory");
+  revalidatePath(`/vendors/inventory/${result.data.vendorNumber}`);
+  redirect(`/vendors/inventory/${result.data.vendorNumber}`);
+}
+
+export async function setVendorRetiredAction(vendorId: string, retire: boolean, input: { rationale: string; rowVersion: number }) {
+  const payload = { rowVersion: input.rowVersion, reason: input.rationale };
+  const result = await run((ctx) => (retire ? retireVendor(ctx, vendorId, payload) : reactivateVendor(ctx, vendorId, payload)));
+  if (result.ok) {
+    revalidatePath("/vendors/inventory");
+    revalidatePath(`/vendors/inventory/${result.data.vendorNumber}`);
+  }
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function updateVendorTierFactorsAction(vendorId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => updateTierFactors(ctx, vendorId, input));
+  if (result.ok) revalidatePath("/vendors/inventory", "layout");
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function confirmVendorTierAction(vendorId: string, rowVersion: number) {
+  const result = await run((ctx) => confirmVendorTier(ctx, vendorId, { rowVersion, acceptRecommended: true as const }));
+  if (result.ok) revalidatePath("/vendors/inventory", "layout");
+  return result.ok ? { ok: true as const, data: undefined } : result;
+}
+
+export async function overrideVendorTierAction(vendorId: string, input: { rowVersion: number; overrideTier: string; justification: string }) {
+  const result = await run((ctx) => overrideVendorTier(ctx, vendorId, input));
+  if (result.ok) revalidatePath("/vendors/inventory", "layout");
   return result.ok ? { ok: true as const, data: undefined } : result;
 }
 
