@@ -1878,3 +1878,34 @@ copy remediation or links onto the target in this phase.
 
 **Consequence.** G34 remediation prioritization can extend the same weight schema; quantitative models
 remain G19.
+
+## ADR-039: Assessment campaigns, schedules and overview (platform phase G18)
+
+**Status:** accepted. Implements G18 of the platform plan (Blade 1).
+
+**Context.** G15–G17 delivered engagement assessments, generated findings and configuration. The blade
+still needed population-based distribution, recurrence, reassessment discipline and an overview
+dashboard.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261221000000_g18_enums` adds campaign target kind, schedule
+   frequency and counter kinds. `20261221000100_assessment_campaigns` adds campaign and schedule
+   tables, issuance links, engagement reassessment fields, the `assessment_schedules` job,
+   integrity triggers and revoked DELETE on campaign tables.
+2. **Campaigns use existing `engagement.manage`.** Launch pins a `TemplatePublication`, resolves
+   targets (business unit, asset or process) and materializes at most one draft engagement per
+   target through `AssessmentCampaignIssuance` uniqueness.
+3. **Schedules run under the service identity** through `npm run jobs:run -- --job assessment_schedules`,
+   using the schedule owner as `createdById` on generated assessments and `recordSystemAudit` for
+   materialization and reassessment-due transitions (person `recordAudit` remains for UI launches).
+4. **Reassessment months** copy onto engagements at creation; on approval, `nextReassessmentOn` is set
+   and the job moves approved engagements to `REASSESSMENT_DUE` when the date passes.
+5. **Overview metrics** register under `engagement` in the metric registry; assessment trends stay
+   listed as unavailable until G27 snapshots.
+6. **Reminders** add `engagement.overdue` and `engagement.reassessment_due` notification rules.
+
+**Assumption.** Vendor targets wait for G21; merge of campaign assessments with prior runs is out of
+scope (one issuance row per campaign and target forever).
+
+**Consequence.** G19 quantification and G21 vendors extend populations without changing issuance rules.

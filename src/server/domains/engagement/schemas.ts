@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AssessmentType, EngagementAssessmentStatus } from "@/generated/prisma/enums";
+import { AssessmentType, EngagementAssessmentStatus, FindingSeverity } from "@/generated/prisma/enums";
 import type { RegisterColumn } from "@/lib/register";
 import { isoDate, optionalId, optionalText, text } from "@/server/validation";
 
@@ -97,6 +97,21 @@ export const engagementFilterSchema = z.object({
   /** Approved and closed assessments for the history register. */
   history: flag,
   businessUnitId: optionalId,
+  regionId: optionalId,
+  legalEntityId: optionalId,
+  overdue: flag,
+  inProgress: flag,
+  completed: flag,
+  awaitingApproval: flag,
+  upcomingReassessment: flag,
+  /** Metric registry: assessment-sourced findings by severity. */
+  assessmentFindingSeverity: optionalEnum(FindingSeverity),
+  assessmentFindingsOpen: flag,
+  /** Metric registry: distinct business units or regions with assessments. */
+  coveredBusinessUnit: flag,
+  coveredRegion: flag,
+  businessUnitDenominator: flag,
+  regionDenominator: flag,
 });
 export type EngagementFilters = z.infer<typeof engagementFilterSchema>;
 

@@ -22,3 +22,10 @@ Evidence attaches through the shared library on the assessment record. Comments 
 ## Workflow
 
 The default route is one CISO approval step, ten-day SLA, with required scope and executive summary on submit. Definitions are versioned under **Administration → Workflow Definitions** (record type **Engagement assessment**).
+
+## Campaigns and schedules (G18)
+
+- **Campaigns** (`CMP-`) issue one published template version to selected business units, assets or processes. Launch creates one draft engagement per target; relaunch does not duplicate issuances.
+- **Scheduled assessments** (`SCH-`) recur on a calendar frequency. The `assessment_schedules` job (`npm run jobs:run -- --job assessment_schedules`) materializes draft assessments on or after `nextRunOn` and advances the schedule.
+- **Reassessment** months may be set on launch or on a schedule. When an assessment is approved, `nextReassessmentOn` is calculated; after that date the job sets status to **Reassessment due**.
+- **Overview** registers engagement metrics (finding counts drill down to the findings register). Assessment trend charts stay unavailable until position snapshots (G27).

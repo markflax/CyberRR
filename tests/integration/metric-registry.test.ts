@@ -5,6 +5,9 @@ import { getDb } from "@/server/db";
 import { getDashboard } from "@/server/domains/dashboard/metrics";
 import { getExceptionOverview, type ChartPoint } from "@/server/domains/exception/metrics";
 import { listExceptions } from "@/server/domains/exception/service";
+import { engagementMetricDomain } from "@/server/domains/engagement/metrics";
+import { listEngagementAssessments } from "@/server/domains/engagement/service";
+import { listFindings } from "@/server/domains/finding/service";
 import { listRisks } from "@/server/domains/risk/service";
 import type { EvaluatedMetric } from "@/server/platform/metrics/domain";
 import { globalFilterSchema, type GlobalFilters } from "@/server/platform/metrics/global-filters";
@@ -21,9 +24,11 @@ import { seedDemoOrganization } from "../../prisma/demo-organization";
 const REGISTERS = {
   risk: (ctx: RequestContext, query: Record<string, string>) => listRisks(ctx, query),
   exception: (ctx: RequestContext, query: Record<string, string>, now: Date) => listExceptions(ctx, query, now),
+  engagement: (ctx: RequestContext, query: Record<string, string>, _now: Date) => listEngagementAssessments(ctx, query),
 } satisfies Record<MetricDomainKey, (ctx: RequestContext, query: Record<string, string>, now: Date) => Promise<{ total: number }>>;
 
-const PATHS: Record<MetricDomainKey, string> = { risk: "/risks", exception: "/exceptions/register" };
+const PATHS: Record<MetricDomainKey, string> = { risk: "/risks", exception: "/exceptions/register", engagement: "/assessments/all" };
+
 
 let demo: Awaited<ReturnType<typeof seedDemoOrganization>>;
 let manager: RequestContext;
@@ -38,8 +43,21 @@ const COPY_PREFIX = "reconcile-";
 
 async function registerTotal(domain: MetricDomainKey, ctx: RequestContext, href: string): Promise<number> {
   const url = new URL(href, "http://reconcile.test");
+  const query = Object.fromEntries(url.searchParams);
+  if (domain === "engagement" && (query.assessmentFindingSeverity || query.assessmentFindingsOpen)) {
+    return (
+      await listFindings(ctx, {
+        source: "ASSESSMENT",
+        notClosed: true,
+        ...(query.assessmentFindingSeverity ? { severity: query.assessmentFindingSeverity } : {}),
+      })
+    ).total;
+  }
+  if (domain === "engagement" && (query.businessUnitDenominator || query.regionDenominator || query.coveredBusinessUnit || query.coveredRegion)) {
+    return engagementMetricDomain.countWhere(ctx, query, now, getDb());
+  }
   expect(url.pathname).toBe(PATHS[domain]);
-  return (await REGISTERS[domain](ctx, Object.fromEntries(url.searchParams), now)).total;
+  return (await REGISTERS[domain](ctx, query, now)).total;
 }
 
 /** Every population a metric reports, with the link that should show the same rows. */

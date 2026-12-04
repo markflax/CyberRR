@@ -143,7 +143,8 @@ describe("reminders job", () => {
     const before = await notifications(org.organizationId);
     const second = await runJob("reminders", { organizationIds: [org.organizationId], channels: NO_CHANNELS });
     expect(second[0]?.status).toBe("SUCCEEDED");
-    expect(Object.values(second[0]?.summary?.created ?? {}).reduce((a, b) => a + (b ?? 0), 0)).toBe(0);
+    const createdAgain = Object.values(second[0]?.summary?.created ?? {});
+    expect(createdAgain.reduce<number>((sum, n) => sum + (n ?? 0), 0)).toBe(0);
     expect(await notifications(org.organizationId)).toBe(before);
   });
 
@@ -464,7 +465,7 @@ describe("My Work and scheduled jobs pages", () => {
 
   it("shows job runs to administrators of the organization only", async () => {
     const runs = await listJobRuns(admin);
-    expect(runs.jobs.map((j) => j.key)).toEqual(["reminders"]);
+    expect(runs.jobs.map((j) => j.key)).toEqual(["assessment_schedules", "reminders"]);
     expect(runs.runs.length).toBeGreaterThan(0);
     expect(runs.runs.every((r) => r.jobKey === "reminders")).toBe(true);
     const theirs = new Set((await listJobRuns(outsider)).runs.map((r) => r.id));

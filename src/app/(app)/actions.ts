@@ -167,6 +167,13 @@ import {
   withdrawEngagement,
 } from "@/server/domains/engagement/service";
 import {
+  closeCampaign,
+  createCampaignDraft,
+  createSchedule,
+  launchCampaign,
+  setCampaignTargets,
+} from "@/server/domains/campaign/service";
+import {
   addBuiltInFramework,
   addObligationDeadline,
   checkFrameworkImport,
@@ -1374,3 +1381,53 @@ export async function withdrawEngagementAction(assessmentNumber: string, input: 
   if (result.ok) revalidateEngagements();
   return result;
 }
+
+// ───────────────────────────── Assessment campaigns and schedules (G18) ─────────────────────────────
+
+function revalidateCampaigns() {
+  revalidateEngagements();
+  revalidatePath("/assessments/campaigns");
+  revalidatePath("/assessments/scheduled");
+}
+
+export async function createCampaignDraftAction(_prev: unknown, formData: FormData) {
+  const result = await run((ctx) => createCampaignDraft(ctx, Object.fromEntries(formData)));
+  if (result.ok) revalidateCampaigns();
+  return result.ok ? { ok: true as const, data: result.data } : result;
+}
+
+export async function setCampaignTargetsAction(campaignId: string, input: Record<string, unknown>) {
+  const result = await run((ctx) => setCampaignTargets(ctx, campaignId, input));
+  if (result.ok) revalidateCampaigns();
+  return result;
+}
+
+export async function launchCampaignAction(campaignId: string, input: Record<string, unknown>) {
+  const raw = input as { rowVersion: number; targets?: { targetKind: string; targetId: string }[] };
+  const result = await run(async (ctx) => {
+    if (raw.targets?.length) {
+      const campaign = await getDb().assessmentCampaign.findFirst({
+        where: { id: campaignId, organizationId: ctx.organizationId },
+        select: { rowVersion: true },
+      });
+      if (!campaign) throw new Error("Campaign not found");
+      await setCampaignTargets(ctx, campaignId, { rowVersion: campaign.rowVersion, targets: raw.targets });
+    }
+    return launchCampaign(ctx, campaignId, input);
+  });
+  if (result.ok) revalidateCampaigns();
+  return result;
+}
+
+export async function closeCampaignAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => closeCampaign(ctx, input));
+  if (result.ok) revalidateCampaigns();
+  return result;
+}
+
+export async function createScheduleAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => createSchedule(ctx, input));
+  if (result.ok) revalidateCampaigns();
+  return result.ok ? { ok: true as const, data: result.data } : result;
+}
+

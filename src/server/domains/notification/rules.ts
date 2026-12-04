@@ -20,6 +20,8 @@ export const NOTIFICATION_RULES = {
   "evidence.expiring": { label: "Evidence expiring", description: "A current evidence document you own, or uploaded without an owner, expires within 30 days or has expired." },
   "policy.review_due": { label: "Policy reviews due", description: "A policy document you own is due for review within 30 days or overdue." },
   "policy.acknowledgement_due": { label: "Policy acknowledgements", description: "You have been asked to acknowledge a policy version." },
+  "engagement.overdue": { label: "Assessments overdue", description: "An engagement assessment you own or assess is past its due date." },
+  "engagement.reassessment_due": { label: "Reassessments due", description: "An approved assessment you own or assess is due for reassessment." },
 } as const;
 
 export type NotificationRuleKey = keyof typeof NOTIFICATION_RULES;
@@ -94,6 +96,8 @@ const TITLE: Record<NotificationRuleKey, string> = {
   "evidence.expiring": "Evidence expiring",
   "policy.review_due": "Policy review due",
   "policy.acknowledgement_due": "Policy acknowledgement requested",
+  "engagement.overdue": "Assessment overdue",
+  "engagement.reassessment_due": "Reassessment due",
 };
 
 /** The text of a notification: rule, identifier and date only. */

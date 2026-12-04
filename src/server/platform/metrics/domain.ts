@@ -8,7 +8,7 @@ import { applyGlobalFilters, asQuery, type DimensionMap, type GlobalDimension, t
 import { metricsVersion, type FilterValue, type MetricDefinition, type UnavailableMetric } from "./types";
 
 /** The part of a database client metrics read through. A pooled client and a transaction client both satisfy it. */
-export type MetricReader = Pick<Tx, "risk" | "riskCategory" | "exception">;
+export type MetricReader = Pick<Tx, "risk" | "riskCategory" | "exception" | "engagementAssessment" | "finding" | "businessUnit" | "region">;
 
 export interface MetricDomainSpec<F> {
   key: string;

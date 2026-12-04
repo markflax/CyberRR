@@ -7,6 +7,7 @@ import { getDb, type Db } from "@/server/db";
 import { DeliveryError, readChannelConfig, sendEmail, sendTeams, type ChannelConfig, type FetchLike } from "@/server/domains/notification/channels";
 import { dedupeKey, effectivePreferences, notificationText, type NotificationRuleKey, type WorkItem } from "@/server/domains/notification/rules";
 import { loadUserScope } from "@/server/domains/user/service";
+import { runAssessmentSchedules } from "./assessment-schedules";
 import { collectWorkItems } from "./reminders";
 
 /**
@@ -26,7 +27,7 @@ import { collectWorkItems } from "./reminders";
  */
 
 export const SERVICE_IDENTITY = "scheduler";
-export const JOB_KEYS = ["reminders"] as const;
+export const JOB_KEYS = ["reminders", "assessment_schedules"] as const;
 export type JobKey = (typeof JOB_KEYS)[number];
 
 const MAX_DELIVERY_ATTEMPTS = 3;
@@ -51,8 +52,8 @@ export interface OrganizationRunResult {
 
 export interface RunSummary {
   people: number;
-  items: Partial<Record<NotificationRuleKey, number>>;
-  created: Partial<Record<NotificationRuleKey, number>>;
+  items: Partial<Record<NotificationRuleKey | string, number>>;
+  created: Partial<Record<NotificationRuleKey | string, number>>;
   suppressedByPreference: number;
   deliveries: { sent: number; failed: number };
 }
@@ -147,7 +148,10 @@ async function runForOrganization(db: Db, job: JobKey, organizationId: string, n
   const sys: SystemContext = { organizationId, serviceIdentity: SERVICE_IDENTITY, correlationId: randomUUID() };
   const run = await db.jobRun.create({ data: { jobKey: job, organizationId, asOf: now, correlationId: sys.correlationId }, select: { id: true } });
   try {
-    const summary = await reminders(db, organizationId, run.id, now, sys.correlationId, channels, fetchImpl);
+    const summary =
+      job === "assessment_schedules"
+        ? await assessmentSchedules(db, organizationId, run.id, now, sys)
+        : await reminders(db, organizationId, run.id, now, sys.correlationId, channels, fetchImpl);
     await db.$transaction(async (tx) => {
       await tx.jobRun.update({ where: { id: run.id }, data: { status: "SUCCEEDED", finishedAt: new Date(), summary: summary as unknown as Prisma.InputJsonValue } });
       await recordSystemAudit(tx, sys, { action: "job.run_completed", recordType: "JobRun", recordId: run.id, recordLabel: job, newValues: { ...summary, asOf: now.toISOString() } });
@@ -161,6 +165,20 @@ async function runForOrganization(db: Db, job: JobKey, organizationId: string, n
     });
     return { organizationId, jobRunId: run.id, status: "FAILED", summary: null, error };
   }
+}
+
+async function assessmentSchedules(db: Db, organizationId: string, _jobRunId: string, now: Date, sys: SystemContext): Promise<RunSummary> {
+  const schedule = await runAssessmentSchedules(db, organizationId, now, sys);
+  return {
+    people: 0,
+    items: {
+      schedulesDue: schedule.schedulesDue,
+      reassessmentMarked: schedule.reassessmentDue,
+    },
+    created: { assessmentsMaterialized: schedule.assessmentsCreated },
+    suppressedByPreference: 0,
+    deliveries: { sent: 0, failed: 0 },
+  };
 }
 
 async function reminders(db: Db, organizationId: string, jobRunId: string, now: Date, correlationId: string, channels: ChannelConfig, fetchImpl: FetchLike): Promise<RunSummary> {
