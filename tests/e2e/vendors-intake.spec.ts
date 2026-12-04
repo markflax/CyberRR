@@ -14,6 +14,14 @@ async function switchTo(page: Page, name: string) {
   await signInAs(page, name);
 }
 
+async function completeOnboardingStage(page: Page, stagePattern: RegExp) {
+  const button = page.getByRole("button", { name: stagePattern });
+  await expect(button).toBeVisible({ timeout: 15_000 });
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(button).toBeHidden({ timeout: 30_000 });
+}
+
 test("procurement starts intake and the CISO approves through pending approval", async ({ page }) => {
   const vendorName = `E2E Intake Vendor ${Date.now()}`;
   await signInAs(page, "Marcus Oyelaran");
@@ -46,12 +54,10 @@ test("procurement starts intake and the CISO approves through pending approval",
   await page.getByRole("button", { name: "Finalize intake answers" }).click();
   await expect(page.getByText("Security: Required")).toBeVisible();
 
-  let advanceButton = page.getByRole("button", { name: /Complete .* stage/ });
-  while (await advanceButton.isVisible()) {
-    await advanceButton.click();
-    await page.waitForTimeout(300);
-    advanceButton = page.getByRole("button", { name: /Complete .* stage/ });
-  }
+  await completeOnboardingStage(page, /Complete intake review stage/i);
+  await completeOnboardingStage(page, /Complete due diligence stage/i);
+  await completeOnboardingStage(page, /Complete security assessment stage/i);
+  await completeOnboardingStage(page, /Complete contract review stage/i);
 
   await switchTo(page, "Dana Whitfield");
   await page.goto(vendorIntakeUrl);
