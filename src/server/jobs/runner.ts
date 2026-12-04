@@ -9,6 +9,7 @@ import { dedupeKey, effectivePreferences, notificationText, type NotificationRul
 import { loadUserScope } from "@/server/domains/user/service";
 import { runAssessmentSchedules } from "./assessment-schedules";
 import { syncOrganizationConnectors } from "@/server/domains/integration/sync";
+import { runVendorMonitoringJobs } from "@/server/domains/vendor/monitoring/job";
 import { collectWorkItems } from "./reminders";
 
 /**
@@ -174,10 +175,11 @@ async function integrationSync(db: Db, organizationId: string, jobRunId: string,
   const results = await syncOrganizationConnectors(db, organizationId, now, jobRunId, fetchImpl);
   const created = results.reduce((a, r) => a + (r.summary?.created ?? 0), 0);
   const updated = results.reduce((a, r) => a + (r.summary?.updated ?? 0), 0);
+  const monitoring = await runVendorMonitoringJobs(db, organizationId, now);
   return {
     people: 0,
     items: { connectors: results.length },
-    created: { threatIndicators: created + updated },
+    created: { threatIndicators: created + updated, monitoringSignals: monitoring.signalsCreated, concentrationReviews: monitoring.concentrationReviews },
     suppressedByPreference: 0,
     deliveries: { sent: 0, failed: 0 },
   };

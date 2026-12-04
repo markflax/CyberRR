@@ -318,6 +318,7 @@ enum CounterKind {
   QUANT_ANALYSIS
   VENDOR
   CONTRACT
+  MONITORING_SIGNAL
 }
 
 enum VendorLifecycleStatus {
@@ -609,6 +610,10 @@ model Organization {
   vendorContractClauses     VendorContractClauseReview[]
   vendorOffboardings        VendorOffboarding[]
   vendorOffboardingItems    VendorOffboardingItem[]
+  monitoringSignals         MonitoringSignal[]
+  vendorDependencies        VendorDependency[]
+  vendorProductMappings     VendorProductMapping[]
+  monitoringReviewLinks     MonitoringReviewLink[]
 }
 
 model LegalEntity {
@@ -884,6 +889,10 @@ model User {
   vendorOffboardingItemsOwned      VendorOffboardingItem[]       @relation("VendorOffboardingItemOwner")
   vendorOffboardingItemsCompleted  VendorOffboardingItem[]       @relation("VendorOffboardingItemCompleter")
   vendorOffboardingItemsValidated  VendorOffboardingItem[]       @relation("VendorOffboardingItemValidator")
+  monitoringSignalsCreated         MonitoringSignal[]            @relation("MonitoringSignalCreatedBy")
+  monitoringSignalsVerified        MonitoringSignal[]            @relation("MonitoringSignalVerifiedBy")
+  vendorDependenciesCreated        VendorDependency[]            @relation("VendorDependencyCreatedBy")
+  vendorProductMappingsCreated     VendorProductMapping[]        @relation("VendorProductMappingCreatedBy")
 
   @@index([organizationId, isActive])
 }
@@ -986,6 +995,7 @@ model Asset {
   controls              ControlApplicability[]
   findings              FindingLink[]
   engagementAssessments EngagementAssessmentAsset[]
+  monitoringSignals     MonitoringSignal[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -1649,6 +1659,7 @@ model Control {
   deficiencies        ControlDeficiencyDetail[]
   soaEntries          SoaEntry[]
   templateMappings    TemplateQuestionControlMapping[]
+  monitoringSignals   MonitoringSignal[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -3975,6 +3986,7 @@ model Finding {
   deficiency              ControlDeficiencyDetail?
   testResults             ControlTestResult[]
   engagementCitations     EngagementAssessmentFinding[]
+  monitoringReviewLinks   MonitoringReviewLink[]
 
   @@unique([organizationId, findingNumber])
   @@index([organizationId, status, severity])
@@ -5219,6 +5231,46 @@ enum ThreatVerificationStatus {
   DISPUTED
 }
 
+enum MonitoringSignalSource {
+  MANUAL
+  FILE_IMPORT
+  CONNECTOR
+}
+
+enum MonitoringSignalType {
+  RATING_DETERIORATION
+  BREACH_REPORT
+  RANSOMWARE_INCIDENT
+  KEV_EXPOSURE
+  EVIDENCE_EXPIRY
+  CONTRACT_EXPIRY
+  REMEDIATION_OVERDUE
+  OWNERSHIP_CHANGE
+  SERVICE_CHANGE
+  SUBPROCESSOR_CHANGE
+  OTHER
+}
+
+enum MonitoringSignalConfidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum VendorDependencyKind {
+  SUBPROCESSOR
+  HOSTING_PROVIDER
+  SHARED_INFRASTRUCTURE
+  TECHNOLOGY
+  OTHER
+}
+
+enum MonitoringSubjectType {
+  VENDOR
+  ASSET
+  CONTROL
+}
+
 /// Per-organization connector configuration. Secrets are referenced by environment key name only.
 model IntegrationConnection {
   id              String                   @id @default(cuid())
@@ -5304,6 +5356,8 @@ model ThreatIndicatorRef {
   contentHash                String
   createdAt                  DateTime                 @default(now()) @db.Timestamptz(6)
   updatedAt                  DateTime                 @updatedAt @db.Timestamptz(6)
+
+  monitoringSignals MonitoringSignal[]
 
   @@unique([organizationId, cveId, sourceConnectorKey])
   @@index([organizationId, kevListed])
@@ -5399,6 +5453,10 @@ model Vendor {
   findingLinks        FindingLink[]
   contracts           VendorContract[]
   offboarding         VendorOffboarding?
+  monitoringSignals   MonitoringSignal[]
+  dependencies        VendorDependency[]        @relation("VendorDependencies")
+  dependedOnBy        VendorDependency[]        @relation("VendorDependencyProvider")
+  productMappings     VendorProductMapping[]
 
   searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"vendorNumber\", ''::text) || ' '::text) || COALESCE(\"legalName\", ''::text)), ((((COALESCE(\"tradingName\", ''::text) || ' '::text) || COALESCE(\"contractSummary\", ''::text)) || ' '::text) || COALESCE(headquarters, ''::text)))"))
 
@@ -5684,4 +5742,111 @@ model VendorOffboardingItem {
 
   @@unique([offboardingId, kind])
   @@index([organizationId, offboardingId])
+}
+
+/// Observed monitoring event tied to a vendor, asset or control (G25). Unverified until a person confirms.
+model MonitoringSignal {
+  id                   String                     @id @default(cuid())
+  organizationId       String
+  organization         Organization               @relation(fields: [organizationId], references: [id])
+  /// Permanent identifier. Example: SIG-2026-0001.
+  signalNumber         String
+  source               MonitoringSignalSource
+  sourceConnectorKey   String?
+  sourceReference      String?
+  signalType           MonitoringSignalType
+  title                String
+  description          String?
+  vendorId             String?
+  vendor               Vendor?                    @relation(fields: [vendorId], references: [id])
+  assetId              String?
+  asset                Asset?                     @relation(fields: [assetId], references: [id])
+  controlId            String?
+  control              Control?                   @relation(fields: [controlId], references: [id])
+  observedAt           DateTime                   @db.Timestamptz(6)
+  severity             FindingSeverity
+  confidence           MonitoringSignalConfidence @default(MEDIUM)
+  verificationStatus   ThreatVerificationStatus   @default(UNVERIFIED)
+  verifiedAt           DateTime?                  @db.Timestamptz(6)
+  verifiedById         String?
+  verifiedBy           User?                      @relation("MonitoringSignalVerifiedBy", fields: [verifiedById], references: [id])
+  threatIndicatorRefId String?
+  threatIndicatorRef   ThreatIndicatorRef?        @relation(fields: [threatIndicatorRefId], references: [id])
+  rowVersion           Int                        @default(1)
+  createdById          String
+  createdBy            User                       @relation("MonitoringSignalCreatedBy", fields: [createdById], references: [id])
+  createdAt            DateTime                   @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime                   @updatedAt @db.Timestamptz(6)
+
+  reviewLinks MonitoringReviewLink[]
+
+  @@unique([organizationId, signalNumber])
+  @@index([organizationId, verificationStatus, observedAt])
+  @@index([organizationId, vendorId])
+}
+
+/// Fourth-party or subprocessor dependency for concentration analysis (G25).
+model VendorDependency {
+  id                   String               @id @default(cuid())
+  organizationId       String
+  organization         Organization         @relation(fields: [organizationId], references: [id])
+  vendorId             String
+  vendor               Vendor               @relation("VendorDependencies", fields: [vendorId], references: [id])
+  kind                 VendorDependencyKind
+  /// When the provider is also tracked as a vendor record.
+  providerVendorId     String?
+  providerVendor       Vendor?              @relation("VendorDependencyProvider", fields: [providerVendorId], references: [id])
+  /// Free-text provider name when no vendor record exists.
+  providerName         String
+  description          String?
+  geography            String?
+  criticality          VendorCriticality?
+  hasViableAlternative Boolean              @default(true)
+  notes                String?
+  rowVersion           Int                  @default(1)
+  createdById          String
+  createdBy            User                 @relation("VendorDependencyCreatedBy", fields: [createdById], references: [id])
+  createdAt            DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime             @updatedAt @db.Timestamptz(6)
+
+  @@index([organizationId, vendorId])
+  @@index([organizationId, providerVendorId])
+}
+
+/// Maps a vendor to product names for KEV exposure matching (G25).
+model VendorProductMapping {
+  id                   String       @id @default(cuid())
+  organizationId       String
+  organization         Organization @relation(fields: [organizationId], references: [id])
+  vendorId             String
+  vendor               Vendor       @relation(fields: [vendorId], references: [id])
+  /// Case-insensitive substring matched against threat indicator vendor project.
+  vendorProjectPattern String
+  /// Optional substring matched against threat indicator product.
+  productPattern       String?
+  rowVersion           Int          @default(1)
+  createdById          String
+  createdBy            User         @relation("VendorProductMappingCreatedBy", fields: [createdById], references: [id])
+  createdAt            DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime     @updatedAt @db.Timestamptz(6)
+
+  @@unique([organizationId, vendorId, vendorProjectPattern, productPattern])
+}
+
+/// Idempotent link from a monitoring threshold rule to a PROPOSED finding (G25).
+model MonitoringReviewLink {
+  id                 String                @id @default(cuid())
+  organizationId     String
+  organization       Organization          @relation(fields: [organizationId], references: [id])
+  ruleKey            String
+  subjectType        MonitoringSubjectType
+  subjectId          String
+  findingId          String
+  finding            Finding               @relation(fields: [findingId], references: [id])
+  monitoringSignalId String?
+  monitoringSignal   MonitoringSignal?     @relation(fields: [monitoringSignalId], references: [id])
+  createdAt          DateTime              @default(now()) @db.Timestamptz(6)
+
+  @@unique([organizationId, ruleKey, subjectType, subjectId])
+  @@index([organizationId, findingId])
 }
