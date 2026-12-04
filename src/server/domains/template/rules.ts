@@ -225,6 +225,40 @@ export function evaluateScoringRules(
   return rules.reduce((sum, r) => (evaluateCondition(r.condition, answers) ? sum + r.scoreDelta : sum), 0);
 }
 
+export interface MatchedFindingRule {
+  name: string;
+  findingTitle: string;
+  findingText: string;
+  questionKey: string | null;
+  citedAnswer: unknown;
+}
+
+/** Finding rules that match runtime answers. Skips rules whose conditions reference hidden questions. */
+export function evaluateFindingRules(
+  rules: readonly { name: string; condition: TemplateCondition; findingTitle: string; findingText: string }[],
+  input: {
+    answers: Readonly<Record<string, unknown>>;
+    visibleQuestionKeys: ReadonlySet<string>;
+  },
+): MatchedFindingRule[] {
+  const matched: MatchedFindingRule[] = [];
+  for (const rule of rules) {
+    const keys = conditionQuestionKeys(rule.condition);
+    if (keys.some((k) => !input.visibleQuestionKeys.has(k))) continue;
+    if (!evaluateCondition(rule.condition, input.answers)) continue;
+    const questionKey = keys.find((k) => input.visibleQuestionKeys.has(k)) ?? keys[0] ?? null;
+    const citedAnswer = questionKey != null ? input.answers[questionKey] : undefined;
+    matched.push({
+      name: rule.name,
+      findingTitle: rule.findingTitle,
+      findingText: rule.findingText,
+      questionKey,
+      citedAnswer,
+    });
+  }
+  return matched;
+}
+
 export function templateSubmissionIssues(definition: WorkflowDefinition, s: TemplateSubmissionSource): FieldIssue[] {
   const issues: FieldIssue[] = missingRequiredFields(definition, "SUBMIT", {
     description: filled(s.description, MIN_DESCRIPTION),

@@ -36,6 +36,7 @@ const STEPS: [label: string, sql: string][] = [
   ["remediation dependencies", `DELETE FROM "RemediationDependency" WHERE "organizationId" = ANY($1)`],
   ["remediation due date changes", `DELETE FROM "RemediationDueDateChange" WHERE "organizationId" = ANY($1)`],
   ["remediation actions", `DELETE FROM "RemediationAction" WHERE "organizationId" = ANY($1)`],
+  ["engagement assessment findings", `DELETE FROM "EngagementAssessmentFinding" WHERE "organizationId" = ANY($1)`],
   ["finding links", `DELETE FROM "FindingLink" WHERE "organizationId" = ANY($1)`],
   ["findings", `DELETE FROM "Finding" WHERE "organizationId" = ANY($1)`],
   ["notification deliveries", `DELETE FROM "NotificationDelivery" WHERE "organizationId" = ANY($1)`],

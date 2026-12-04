@@ -28,6 +28,7 @@ import { findVisibleAssetByNumber } from "@/server/domains/inventory/service";
 import { findVisibleRiskByNumber } from "@/server/domains/risk/service";
 import { parse, todayUtc, toDate } from "@/server/validation";
 import { isControlDeficiency, retestPending } from "./deficiency";
+import { getEngagementFindingCitation } from "./triage";
 import { findingCloseBlocker, identifiedOnBlocker, statusOnReopen, targetDateBlocker } from "./rules";
 import {
   findingCloseSchema,
@@ -95,13 +96,13 @@ export function findingFilterWhere(ctx: RequestContext, f: FindingFilters, today
     });
   }
   if (f.status) and.push({ status: f.status });
-  if (f.notClosed) and.push({ status: { not: "CLOSED" } });
+  if (f.notClosed) and.push({ status: { notIn: ["CLOSED", "DISMISSED"] } });
   if (f.severity) and.push({ severity: f.severity });
   if (f.source) and.push({ source: f.source });
   if (f.kind) and.push({ kind: f.kind });
   if (f.ownerId) and.push({ ownerId: f.ownerId });
   if (f.mine) and.push({ ownerId: ctx.userId });
-  if (f.overdue) and.push({ status: { not: "CLOSED" }, targetDate: { lt: today } });
+  if (f.overdue) and.push({ status: { notIn: ["CLOSED", "DISMISSED"] }, targetDate: { lt: today } });
   if (f.businessUnitId) and.push({ businessUnitId: f.businessUnitId });
   return { AND: and };
 }
@@ -241,7 +242,8 @@ export async function updateFinding(ctx: RequestContext, findingId: string, raw:
   const db = getDb();
   const current = await loadFinding(db, ctx, findingId);
   requireOnFinding(ctx, "finding.manage", current);
-  if (current.status === "CLOSED") throw workflow("A closed finding cannot be edited. Reopen it first.");
+  if (current.status === "CLOSED" || current.status === "DISMISSED") throw workflow("A closed finding cannot be edited. Reopen it first.");
+  if (current.status === "PROPOSED") throw workflow("Accept or dismiss a proposed finding before editing it.");
   const input = parse(findingUpdateSchema, raw);
   if (current.kind === "DEFICIENCY" && (await isControlDeficiency(db, current.id))) {
     if (input.kind !== "DEFICIENCY" || input.source !== "CONTROL_TEST" || (input.sourceReference ?? null) !== current.sourceReference) {
@@ -434,13 +436,30 @@ export async function getFindingDetail(ctx: RequestContext, findingNumber: strin
   if (!finding || !canViewFinding(ctx, finding)) throw notFound("Finding");
   const { links: allLinks, ...rest } = finding;
   const links = allLinks.filter((l) => linkVisible(ctx, l));
+  const citation = await getEngagementFindingCitation(db, ctx.organizationId, finding.id);
+  const triageable = finding.status === "PROPOSED" && canOnFinding(ctx, "finding.manage", finding);
   return {
     finding: rest,
     links: { rows: links, hidden: allLinks.length - links.length },
+    assessmentCitation: citation
+      ? {
+          ruleName: citation.ruleName,
+          questionKey: citation.questionKey,
+          citedAnswer: citation.citedAnswer,
+          assessmentNumber: citation.engagementAssessment.assessmentNumber,
+          assessmentTitle: citation.engagementAssessment.title,
+        }
+      : null,
     can: {
       manage: canOnFinding(ctx, "finding.manage", finding),
-      proposeRisk: can(ctx, "risk.create") && canOnFinding(ctx, "finding.manage", finding) && finding.status !== "CLOSED",
-      addRemediation: can(ctx, "remediation.manage") && finding.status !== "CLOSED",
+      triage: triageable,
+      proposeRisk:
+        can(ctx, "risk.create") &&
+        canOnFinding(ctx, "finding.manage", finding) &&
+        finding.status !== "CLOSED" &&
+        finding.status !== "DISMISSED" &&
+        finding.status !== "PROPOSED",
+      addRemediation: can(ctx, "remediation.manage") && finding.status !== "CLOSED" && finding.status !== "DISMISSED" && finding.status !== "PROPOSED",
     },
   };
 }

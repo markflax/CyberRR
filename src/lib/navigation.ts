@@ -124,7 +124,7 @@ export const NAVIGATION: NavGroup[] = [
           { label: "Builder", href: "/assessments/builder", enabled: true, permission: "template.manage" },
           { label: "Quantitative Analysis", href: "/assessments/quantitative", enabled: false },
           { label: "Scheduled", href: "/assessments/scheduled", enabled: false },
-          { label: "Findings", href: "/assessments/findings", enabled: false },
+          { label: "Findings", href: "/assessments/findings", enabled: true, permission: "finding.view" },
           { label: "History", href: "/assessments/history", enabled: true, permission: "engagement.view" },
           { label: "Configuration", href: "/assessments/configuration", enabled: false },
         ],

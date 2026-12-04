@@ -255,6 +255,10 @@ describe("finding lifecycle", () => {
     expect(findingTransitionAllowed("OPEN", "IN_REMEDIATION")).toBe(true);
     expect(findingTransitionAllowed("CLOSED", "OPEN")).toBe(true);
     expect(findingTransitionAllowed("OPEN", "OPEN")).toBe(false);
+    expect(findingTransitionAllowed("PROPOSED", "OPEN")).toBe(true);
+    expect(findingTransitionAllowed("PROPOSED", "DISMISSED")).toBe(true);
+    expect(statusAfterActionAdded("PROPOSED")).toEqual({ blocker: "Accept the proposed finding before adding remediation actions." });
+    expect(FINDING_PRESETS[0]?.name).toBe("Proposed (assessment)");
   });
 
   it("checks identification and target dates as calendar days", () => {

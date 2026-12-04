@@ -6,6 +6,7 @@ import type { PERMISSIONS } from "@/server/authz/permissions";
 import { contentSha256 } from "@/server/canonical";
 import {
   evaluateCondition,
+  evaluateFindingRules,
   evaluateScoringRules,
   findVisibilityCycle,
   templateContentSha256,
@@ -79,6 +80,19 @@ describe("navigation", () => {
     expect(children.find((c) => c.href === "/assessments/templates")?.enabled).toBe(true);
     expect(children.find((c) => c.href === "/assessments/builder")?.enabled).toBe(true);
     expect(children.find((c) => c.href === "/assessments/all")?.enabled).toBe(true);
+    expect(children.find((c) => c.href === "/assessments/findings")?.enabled).toBe(true);
+  });
+});
+
+describe("finding rules evaluation", () => {
+  it("fires matching rules and skips hidden questions", () => {
+    const rules = [{ name: "no-mfa", condition: { op: "eq", questionKey: "mfa", value: false } as TemplateCondition, findingTitle: "MFA gap", findingText: "MFA is not enforced." }];
+    const visible = new Set(["mfa"]);
+    const matched = evaluateFindingRules(rules, { answers: { mfa: false }, visibleQuestionKeys: visible });
+    expect(matched).toHaveLength(1);
+    expect(matched[0]?.questionKey).toBe("mfa");
+    expect(evaluateFindingRules(rules, { answers: { mfa: true }, visibleQuestionKeys: visible })).toHaveLength(0);
+    expect(evaluateFindingRules(rules, { answers: { mfa: false }, visibleQuestionKeys: new Set() })).toHaveLength(0);
   });
 });
 

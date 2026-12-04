@@ -19,12 +19,21 @@ A finding (`Finding`, numbered `FND-YYYY-NNNN`) records what was found, wherever
 | Date identified, target remediation date | calendar days in UTC; the target cannot be before the date identified (service and CHECK) |
 | Classification, business unit, legal entity, region | visibility and scope, as for risks |
 
-**Lifecycle.** A finding starts Open. Adding its first remediation action moves it to In
+**Lifecycle.** A finding recorded by hand starts Open. Findings generated from an assessment start
+**Proposed** until someone with `finding.manage` accepts them to Open, merges them into another
+finding (the proposal is dismissed with the merge noted in the reason) or dismisses them with a
+reason (status **Dismissed**). Adding the first remediation action moves an open finding to In
 Remediation. A person with `finding.manage` closes it with a reason once every action is validated
 or cancelled; closing never closes, accepts or rescores a linked risk. A closed finding can be
 reopened with a reason and returns to In Remediation if it still has unfinished actions, otherwise
-to Open. While closed, it takes no new actions or links and its actions cannot change. Findings are
-never deleted by the application.
+to Open. Dismissed findings are terminal. While closed or dismissed, a finding takes no new actions
+or links and its actions cannot change. Findings are never deleted by the application.
+
+**Assessment-generated findings (G16).** When an engagement assessment is submitted or approved, the
+server evaluates the frozen template's finding rules against visible answers. Each matched rule
+creates or updates one Proposed finding and an `EngagementAssessmentFinding` row citing the rule,
+question and answer. Re-evaluation is idempotent per assessment and rule. Propose a risk remains
+manual and only after accept to Open.
 
 **Links.** A finding links to risks, controls, exceptions and assets (`FindingLink`, an exclusive
 arc with one target column per kind). Linking needs `finding.manage` on the finding and view access

@@ -26,5 +26,5 @@ The builder is form-based: sections and questions, conditional visibility and fo
 ## Limitations
 
 - Assessments themselves are not built yet (G15).
-- Finding rules are stored but not executed until G16.
+- Finding rules are evaluated when an engagement assessment is submitted and when it is approved (G16).
 - No campaigns, schedules or Blade 1 overview metrics yet (G18).

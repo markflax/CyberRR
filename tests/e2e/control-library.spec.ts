@@ -32,9 +32,15 @@ async function newControl(page: Page, name: string) {
 test("the Policy and Control Mapping blade shows only the tabs that work", async ({ page }) => {
   await signInAs(page, "Marcus Oyelaran");
   const nav = page.getByRole("navigation", { name: "Primary" });
+  const expandNav = nav.getByRole("button", { name: "Expand navigation" });
+  if (await expandNav.isVisible()) await expandNav.click();
   await nav.getByRole("button", { name: "Policy and Control Mapping" }).click();
+  await expect(nav.getByRole("button", { name: "Policy and Control Mapping" })).toHaveAttribute("aria-expanded", "true");
+  await expect(nav.getByRole("link", { name: "Policy Library", exact: true })).toBeVisible();
   for (const tab of ["Policy Library", "Control Library", "Framework Library", "Framework Mapping", "Statement of Applicability", "Control Assessments", "Control Testing", "Evidence Library", "Control Deficiencies", "Policy Exceptions", "Compliance Obligations", "Change History"]) {
-    await expect(nav.getByRole("link", { name: tab, exact: true })).toBeVisible();
+    const link = nav.getByRole("link", { name: tab, exact: true });
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeVisible();
   }
   await expect(nav.getByText("Control Assurance")).toHaveCount(0);
 

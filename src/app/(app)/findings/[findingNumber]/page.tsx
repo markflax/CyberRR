@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { RemediationPanel } from "@/app/(app)/remediation/_components/RemediationPanel";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { DeficiencyClassificationForm } from "@/components/ControlTestForms";
-import { FindingLinkForm, FindingStatusForm, FindingUnlinkButton } from "@/components/FindingForms";
+import { FindingLinkForm, FindingStatusForm, FindingTriageForm, FindingUnlinkButton } from "@/components/FindingForms";
 import { EventsPanel } from "@/components/record/EventsPanel";
 import { RecordHeader, RecordTabs, SummaryItem as Summary } from "@/components/record/RecordHeader";
 import { Alert, Badge, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, StatusBadge } from "@/components/ui";
@@ -44,6 +44,7 @@ export default async function FindingDetailPage({ params, searchParams }: Props)
   const unfinished = actions.filter((a) => a.status !== "VALIDATED" && a.status !== "CANCELLED").length;
   const risks = detail.links.rows.filter((l) => l.risk);
   const deficiency = f.kind === "DEFICIENCY" ? await getDeficiencyPanel(ctx, f) : null;
+  const formOptions = detail.can.triage ? await getFindingFormOptions(ctx) : null;
 
   return (
     <>
@@ -71,17 +72,20 @@ export default async function FindingDetailPage({ params, searchParams }: Props)
         }
         actions={
           <div className="flex flex-wrap items-start gap-2">
-            {detail.can.manage && f.status !== "CLOSED" && (
+            {detail.can.manage && f.status !== "CLOSED" && f.status !== "DISMISSED" && f.status !== "PROPOSED" && (
               <Link className="btn" href={`/findings/${f.findingNumber}/edit`}>
                 Edit finding
               </Link>
             )}
+            {detail.can.triage && formOptions && <FindingTriageForm findingId={f.id} rowVersion={f.rowVersion} people={formOptions.people} />}
             {detail.can.proposeRisk && (
               <Link className="btn" href={`/risks/new?fromFinding=${f.findingNumber}`}>
                 Propose a risk
               </Link>
             )}
-            {detail.can.manage && <FindingStatusForm findingId={f.id} rowVersion={f.rowVersion} mode={f.status === "CLOSED" ? "reopen" : "close"} />}
+            {detail.can.manage && f.status !== "PROPOSED" && f.status !== "DISMISSED" && (
+              <FindingStatusForm findingId={f.id} rowVersion={f.rowVersion} mode={f.status === "CLOSED" ? "reopen" : "close"} />
+            )}
           </div>
         }
       />
@@ -162,10 +166,33 @@ function OverviewTab({ detail }: { detail: FindingDetail }) {
   const { finding: f } = detail;
   return (
     <div className="space-y-3">
+      {f.status === "PROPOSED" && (
+        <Alert tone="info">This finding was proposed by an assessment rule and awaits triage: accept it to Open, merge it into an existing finding, or dismiss it with a reason.</Alert>
+      )}
       {f.status === "CLOSED" && (
         <Alert tone="info">
           Closed {fmtDateTime(f.closedAt)} by {f.closedBy?.name ?? "a former user"}: {f.closureReason}. Closing a finding does not close, accept or rescore any linked risk.
         </Alert>
+      )}
+      {f.status === "DISMISSED" && (
+        <Alert tone="info">
+          Dismissed {fmtDateTime(f.closedAt)} by {f.closedBy?.name ?? "a former user"}: {f.closureReason}
+        </Alert>
+      )}
+      {detail.assessmentCitation && (
+        <Panel title="Assessment rule">
+          <dl>
+            <Field name="Assessment">
+              <Link className="link font-mono text-xs" href={`/assessments/${detail.assessmentCitation.assessmentNumber}`}>
+                {detail.assessmentCitation.assessmentNumber}
+              </Link>{" "}
+              {detail.assessmentCitation.assessmentTitle}
+            </Field>
+            <Field name="Rule">{detail.assessmentCitation.ruleName}</Field>
+            <Field name="Question">{detail.assessmentCitation.questionKey ?? <NotRecorded />}</Field>
+            <Field name="Answer at evaluation">{detail.assessmentCitation.citedAnswer == null ? <NotRecorded /> : String(detail.assessmentCitation.citedAnswer)}</Field>
+          </dl>
+        </Panel>
       )}
       <Panel title="Finding">
         <dl>

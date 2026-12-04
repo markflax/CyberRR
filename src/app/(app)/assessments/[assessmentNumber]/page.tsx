@@ -119,7 +119,7 @@ export default async function EngagementDetailPage({ params, searchParams }: { p
           {can.submit && contentSha256 && (
             <Panel title="Submit">
               {submissionIssues.length > 0 && (
-                <ul className="mb-2 text-danger text-sm">{submissionIssues.map((i) => <li key={i.path}>{i.message}</li>)}</ul>
+                <ul className="mb-2 text-danger text-sm" data-testid="engagement-submission-issues">{submissionIssues.map((i) => <li key={i.path}>{i.message}</li>)}</ul>
               )}
               <EngagementSubmitButton assessmentNumber={assessment.assessmentNumber} rowVersion={assessment.rowVersion} contentSha256={contentSha256} disabled={submissionIssues.length > 0} />
             </Panel>
