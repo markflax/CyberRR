@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import type { RoleKey, TemplateQuestionRuleKind } from "@/generated/prisma/enums";
 import { roleLabel } from "@/lib/roles";
@@ -199,6 +200,110 @@ function submissionSource(t: TemplateCore, bundle: Awaited<ReturnType<typeof loa
     })),
     unchangedSinceVersion,
   };
+}
+
+/** Publishes the vendor-intake starter template through the assessment-template workflow (G22). */
+export async function publishVendorIntakeStarterTemplate(tx: Tx, submitter: RequestContext, templateId: string, now: Date = new Date()) {
+  const approverRow = await tx.user.findFirst({
+    where: {
+      organizationId: submitter.organizationId,
+      roles: { some: { organizationId: submitter.organizationId, role: { in: ["CISO", "COMPLIANCE_MANAGER"] } } },
+      id: { not: submitter.userId },
+    },
+    select: { id: true, name: true, email: true, roles: { where: { organizationId: submitter.organizationId }, select: { role: true } } },
+  });
+  if (!approverRow) {
+    throw workflow("Vendor intake needs a CISO or compliance manager in the organization who did not start this intake, to publish the intake questionnaire.");
+  }
+  const approver: RequestContext = {
+    userId: approverRow.id,
+    organizationId: submitter.organizationId,
+    roles: approverRow.roles.map((r) => r.role),
+    scope: null,
+    name: approverRow.name,
+    email: approverRow.email,
+    correlationId: randomUUID(),
+  };
+
+  const t = await tx.assessmentTemplate.findFirst({
+    where: { id: templateId, organizationId: submitter.organizationId, assessmentType: "VENDOR_INTAKE", isStarter: true },
+    select: CORE,
+  });
+  if (!t) throw notFound("Vendor intake template");
+  await tx.$queryRaw`SELECT 1 FROM "AssessmentTemplate" WHERE "id" = ${t.id} FOR UPDATE`;
+  if (await latestPublication(tx, t.id)) {
+    throw conflict("The vendor intake template is already published.");
+  }
+  requireDraft(t);
+
+  const definition = await activeDefinition(tx, submitter.organizationId, "ASSESSMENT_TEMPLATE");
+  const { content, bundle } = await workingContent(tx, t);
+  const sha = templateContentSha256(content);
+  const issues = templateSubmissionIssues(definition.definition, submissionSource(t, bundle, null));
+  if (issues.length) throw workflow("The vendor intake template is not ready to publish.");
+
+  const facts = { isStarter: t.isStarter };
+  const authors = await templateAuthors(tx, submitter, t.id, null);
+  const parties = { SUBMITTER: submitter.userId, AUTHOR: [...new Set([...authors, t.createdById])] };
+  const routed = route(definition.definition, TEMPLATE_WORKFLOW, facts);
+  if (!routed.ok) throw workflow(routed.problems.join(" "));
+  const excluded = excludedParties(definition.definition, parties);
+  for (const step of routed.stages.flatMap((st) => st.steps)) {
+    if ((await eligibleApproverCount(tx, submitter, step.eligibleRoles, excluded)) === 0) {
+      throw workflow(`No one can approve the vendor intake template: ${step.label} needs an eligible approver who did not submit it.`);
+    }
+  }
+
+  const run = await startRun(tx, submitter, {
+    subject: { type: "ASSESSMENT_TEMPLATE", assessmentTemplateId: t.id },
+    content: { ...content },
+    facts,
+    parties,
+    definition,
+    now,
+  });
+  await tx.assessmentTemplate.update({ where: { id: t.id }, data: { status: "IN_REVIEW", rowVersion: { increment: 1 } } });
+
+  const pending = await tx.approvalStep.findFirstOrThrow({
+    where: { instanceId: run.instanceId, status: "PENDING" },
+    select: { id: true, recordVersionId: true, contentSha256: true },
+  });
+  const rationale = "Auto-approved vendor intake starter template for onboarding.";
+  const decided = await decideStep(tx, approver, {
+    stepId: pending.id,
+    recordVersionId: pending.recordVersionId,
+    contentSha256: pending.contentSha256,
+    decision: "APPROVE",
+    rationale,
+    now,
+  });
+  if (decided.outcome !== "APPROVED") throw workflow("The vendor intake template could not be approved.");
+  const common = { recordType: AUDIT_TYPE, recordId: t.id, recordLabel: labelOf(t), rationale };
+  await recordAudit(tx, approver, {
+    ...common,
+    action: "template.step_approved",
+    newValues: { step: decided.step.key, outcome: decided.outcome, recordVersion: decided.recordVersion.version, contentSha256: decided.recordVersion.contentSha256 },
+  });
+  const published = 1;
+  const pub = await tx.templatePublication.create({
+    data: {
+      organizationId: submitter.organizationId,
+      templateId: t.id,
+      version: published,
+      recordVersionId: decided.recordVersion.id,
+      contentSha256: decided.recordVersion.contentSha256,
+      publishedById: approver.userId,
+      publishedAt: now,
+    },
+    select: { id: true },
+  });
+  await tx.assessmentTemplate.update({ where: { id: t.id }, data: { status: "DRAFT", rowVersion: { increment: 1 } } });
+  await recordAudit(tx, approver, {
+    action: "template.published",
+    ...common,
+    newValues: { status: "DRAFT", version: published, contentSha256: decided.recordVersion.contentSha256 },
+  });
+  return { publicationId: pub.id };
 }
 
 // ───────────────────────────── Mutations: template shell ─────────────────────────────

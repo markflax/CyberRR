@@ -1,6 +1,7 @@
 import type { RequestContext } from "@/server/authz/authorize";
 import type { Tx } from "@/server/db";
 import { allocateIdentifier } from "@/server/domains/ids";
+import { publishVendorIntakeStarterTemplate } from "@/server/domains/template/service";
 import { VENDOR_INTAKE_QUESTIONS } from "@/lib/vendor-intake";
 
 export const VENDOR_INTAKE_TEMPLATE_NAME = "Vendor intake";
@@ -65,42 +66,6 @@ export async function ensureVendorIntakeTemplate(tx: Tx, ctx: RequestContext): P
   });
   if (publication) return { templateId, publicationId: publication.id };
 
-  const questions = await tx.templateQuestion.findMany({
-    where: { templateId },
-    orderBy: { sortOrder: "asc" },
-    select: { questionKey: true, prompt: true, questionType: true, isMandatory: true, config: true },
-  });
-  const content = {
-    templateNumber: await tx.assessmentTemplate.findUniqueOrThrow({ where: { id: templateId }, select: { templateNumber: true } }).then((t) => t.templateNumber),
-    name: VENDOR_INTAKE_TEMPLATE_NAME,
-    assessmentType: "VENDOR_INTAKE",
-    sections: [{ key: "intake", title: "Intake", questions }],
-  };
-  const contentSha256 = await import("node:crypto").then(({ createHash }) =>
-    createHash("sha256").update(JSON.stringify(content)).digest("hex"),
-  );
-  const rv = await tx.recordVersion.create({
-    data: {
-      organizationId: ctx.organizationId,
-      subjectType: "ASSESSMENT_TEMPLATE",
-      assessmentTemplateId: templateId,
-      version: 1,
-      reason: "SUBMISSION",
-      content,
-      contentSha256,
-      createdById: ctx.userId,
-    },
-  });
-  const pub = await tx.templatePublication.create({
-    data: {
-      organizationId: ctx.organizationId,
-      templateId,
-      version: 1,
-      recordVersionId: rv.id,
-      contentSha256,
-      publishedById: ctx.userId,
-      publishedAt: new Date(),
-    },
-  });
-  return { templateId, publicationId: pub.id };
+  const { publicationId } = await publishVendorIntakeStarterTemplate(tx, ctx, templateId);
+  return { templateId, publicationId };
 }
