@@ -1,14 +1,7 @@
-import type { LucideIcon } from "lucide-react";
-import {
-  Building2,
-  ClipboardCheck,
-  Home,
-  Landmark,
-  Scale,
-  Settings,
-  Shield,
-} from "lucide-react";
 import type { Permission } from "@/server/authz/permissions";
+
+/** Serializable section icon id (mapped to Lucide in the client shell). */
+export type NavSectionIcon = "home" | "shield" | "clipboard" | "building" | "scale" | "landmark" | "settings";
 
 export type NavCountKey = "workApprovals" | "navApprovals" | "exceptionApprovals";
 
@@ -30,7 +23,7 @@ export interface NavItem {
 export interface NavSection {
   id: string;
   label: string;
-  icon: LucideIcon;
+  icon: NavSectionIcon;
   items: NavItem[];
 }
 
@@ -39,7 +32,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "home",
     label: "Home",
-    icon: Home,
+    icon: "home",
     items: [
       { label: "My Work", href: "/workspace", enabled: true, countKey: "workApprovals" },
       { label: "Executive Overview", href: "/dashboard", enabled: true, permission: "dashboard.view" },
@@ -51,7 +44,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "risk",
     label: "Risk",
-    icon: Shield,
+    icon: "shield",
     items: [
       { label: "Risk Register", href: "/risks", enabled: true, permission: "risk.view" },
       {
@@ -119,7 +112,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "assessments",
     label: "Assessments",
-    icon: ClipboardCheck,
+    icon: "clipboard",
     items: [
       {
         label: "Assessments",
@@ -150,7 +143,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "third-parties",
     label: "Third Parties",
-    icon: Building2,
+    icon: "building",
     items: [
       {
         label: "Vendors",
@@ -186,7 +179,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "compliance",
     label: "Compliance",
-    icon: Scale,
+    icon: "scale",
     items: [
       {
         label: "Policies",
@@ -230,7 +223,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "governance",
     label: "Governance & Reporting",
-    icon: Landmark,
+    icon: "landmark",
     items: [
       {
         label: "Approvals",
@@ -251,7 +244,7 @@ export const NAV_SECTIONS: NavSection[] = [
 export const SETTINGS_SECTION: NavSection = {
   id: "settings",
   label: "Settings",
-  icon: Settings,
+  icon: "settings",
   items: [
     { label: "Users & Permissions", href: "/admin/users", enabled: true, permission: "user.manage" },
     { label: "Organization Structure", href: "/admin/organization", enabled: true, permission: "config.manage" },

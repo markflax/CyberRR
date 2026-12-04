@@ -2,7 +2,24 @@
 
 import clsx from "clsx";
 import type { LucideIcon } from "lucide-react";
-import { Bell, ChevronDown, ChevronRight, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react";
+import {
+  Bell,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  ClipboardCheck,
+  Home,
+  Landmark,
+  LogOut,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Scale,
+  Settings,
+  Shield,
+  Sun,
+} from "lucide-react";
+import type { NavSectionIcon } from "@/lib/navigation";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -16,7 +33,6 @@ interface NavLink {
   label: string;
   href: string;
   count?: number;
-  icon?: LucideIcon;
 }
 interface NavEntry extends NavLink {
   children?: never;
@@ -25,9 +41,19 @@ interface NavEntry extends NavLink {
 interface ShellSection {
   id: string;
   label: string;
-  icon: LucideIcon;
+  icon: NavSectionIcon;
   items: NavEntry[];
 }
+
+const SECTION_ICONS: Record<NavSectionIcon, LucideIcon> = {
+  home: Home,
+  shield: Shield,
+  clipboard: ClipboardCheck,
+  building: Building2,
+  scale: Scale,
+  landmark: Landmark,
+  settings: Settings,
+};
 
 const linkClass = (active: boolean) =>
   clsx("flex items-center gap-2 border-l-2 px-3 py-1.5", active ? "border-accent bg-surface-2 font-semibold text-fg" : "border-transparent text-muted hover:bg-surface-2 hover:text-fg");
@@ -194,14 +220,14 @@ function NavSectionBlock({ section, pathname, collapsedRail }: { section: ShellS
   const inSection = section.items.some((item) => navItemInSection(pathname, { label: item.label, href: item.href, enabled: true }));
   const [collapsed, setCollapsed] = useSectionCollapsed(section.id, inSection);
   const expanded = !collapsed;
-  const SectionIcon = section.icon;
+  const SectionIcon = SECTION_ICONS[section.icon];
   const listId = `nav-section-${section.id}`;
 
   if (collapsedRail) {
     return (
       <ul className="mb-2 space-y-0.5">
         {section.items.map((item) => {
-          const Icon = item.icon ?? SectionIcon;
+          const Icon = SectionIcon;
           const active = navHrefActive(pathname, item.href);
           return (
             <li key={item.href}>
