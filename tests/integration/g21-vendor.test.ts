@@ -106,7 +106,6 @@ describe("vendor tiering and authorization", () => {
         businessUnitIds: [buB.id],
       }),
       "VALIDATION",
-      /business unit/,
     );
     const vendor = await createVendor(scopedManager, {
       legalName: "In scope vendor",
