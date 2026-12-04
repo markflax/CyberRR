@@ -12,6 +12,9 @@ ALTER TABLE "RiskAcceptanceRecord" DROP COLUMN IF EXISTS "recordVersionId";
 ALTER TABLE "RiskAcceptanceRecord" DROP COLUMN IF EXISTS "riskId";
 ALTER TABLE "RiskAcceptanceRecord" DROP COLUMN IF EXISTS "vendorId";
 
+-- G22 allows vendor and risk subjects with null exception columns; reverting requires exception-only rows.
+DELETE FROM "RiskAcceptanceRecord" WHERE "exceptionId" IS NULL;
+
 ALTER TABLE "RiskAcceptanceRecord" ALTER COLUMN "exceptionId" SET NOT NULL;
 ALTER TABLE "RiskAcceptanceRecord" ALTER COLUMN "exceptionVersionId" SET NOT NULL;
 ALTER TABLE "RiskAcceptanceRecord" ALTER COLUMN "policyVersionId" SET NOT NULL;
