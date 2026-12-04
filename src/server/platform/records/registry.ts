@@ -33,6 +33,7 @@ const EVIDENCE_SUBJECT_RECORDS = {
   ASSESSMENT_CONTROL: "ASSESSMENT_CONTROL",
   POLICY_VERSION: "POLICY_VERSION",
   ENGAGEMENT_ASSESSMENT: "ENGAGEMENT_ASSESSMENT",
+  VENDOR: "VENDOR",
 } as const satisfies Record<EvidenceSubjectType, RecordType>;
 
 /** Every evidence subject type, for library queries that span them. */

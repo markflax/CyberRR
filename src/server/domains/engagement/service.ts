@@ -227,6 +227,8 @@ function engagementFilterWhere(ctx: RequestContext, f: EngagementFilters): Prism
       ],
     });
   }
+  if (f.vendorId) and.push({ vendorId: f.vendorId });
+  if (f.vendorAssessments) and.push({ vendorId: { not: null }, assessmentType: { not: "VENDOR_INTAKE" } });
   return { AND: and };
 }
 
@@ -315,6 +317,7 @@ export async function createEngagementAssessment(ctx: RequestContext, raw: unkno
         createdById: ctx.userId,
         assessorId: ctx.userId,
         status: "DRAFT",
+        vendorId: input.vendorId ?? null,
       },
       select: { id: true, assessmentNumber: true, rowVersion: true },
     });

@@ -517,6 +517,7 @@ model Organization {
   evidenceVersions         EvidenceVersion[]
   evidenceLinks            EvidenceLink[]
   evidenceReviews          EvidenceReview[]
+  evidenceAttestationDetails EvidenceAttestationDetail[]
   comments                 Comment[]
   assets                   Asset[]
   businessProcesses        BusinessProcess[]
@@ -737,6 +738,7 @@ model User {
   evidenceOwned               Evidence[]                      @relation("EvidenceOwner")
   evidenceReviewed            EvidenceReview[]                @relation("EvidenceReviewer")
   evidenceReviewsOfUploads    EvidenceReview[]                @relation("EvidenceReviewUploader")
+  evidenceAttestationsReviewed EvidenceAttestationDetail[]    @relation("EvidenceAttestationReviewer")
   filesUploaded               StoredFile[]
   comments                    Comment[]
   approvalsRequested          ApprovalRequest[]               @relation("ApprovalRequester")
@@ -2412,6 +2414,28 @@ enum EvidenceSubjectType {
   ASSESSMENT_CONTROL
   POLICY_VERSION
   ENGAGEMENT_ASSESSMENT
+  VENDOR
+}
+
+/// Due-diligence document role on vendor evidence (G23). Stored as the `role` on `EvidenceLink` when the subject is a vendor.
+enum VendorDueDiligenceKind {
+  SOC2_TYPE_I
+  SOC2_TYPE_II
+  ISO_27001_CERTIFICATE
+  PENETRATION_TEST_SUMMARY
+  VULNERABILITY_MANAGEMENT
+  SECURITY_POLICY
+  INCIDENT_RESPONSE_PLAN
+  BUSINESS_CONTINUITY_PLAN
+  DISASTER_RECOVERY_TEST
+  CYBER_INSURANCE_CERTIFICATE
+  DATA_PROCESSING_AGREEMENT
+  PRIVACY_POLICY
+  SUBPROCESSOR_INVENTORY
+  SECURITY_ARCHITECTURE_DIAGRAM
+  AI_GOVERNANCE
+  REGULATORY_ATTESTATION
+  OTHER_DUE_DILIGENCE
 }
 
 /// What an evidence item is. Catalog field; null on documents recorded before it existed.
@@ -2539,6 +2563,7 @@ model Evidence {
   versions           EvidenceVersion[]
   links              EvidenceLink[]
   reviews            EvidenceReview[]
+  attestationDetail  EvidenceAttestationDetail?
   assessmentControls AssessmentControl[]
   soaEntries         SoaEntryEvidence[]
 
@@ -2622,6 +2647,8 @@ model EvidenceLink {
   policyVersion       PolicyVersion?      @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
   engagementAssessmentId String?
   engagementAssessment EngagementAssessment? @relation(fields: [engagementAssessmentId], references: [id], onDelete: Restrict)
+  vendorId            String?
+  vendor              Vendor?             @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   role                String
   required            Boolean             @default(false)
   /// The version number of the record when the document was linked, where the record is versioned.
@@ -2635,12 +2662,39 @@ model EvidenceLink {
   @@unique([evidenceId, assessmentControlId])
   @@unique([evidenceId, policyVersionId])
   @@unique([evidenceId, engagementAssessmentId])
+  @@unique([evidenceId, vendorId])
   @@index([exceptionId])
   @@index([controlId])
   @@index([assessmentControlId])
   @@index([policyVersionId])
   @@index([engagementAssessmentId])
+  @@index([vendorId])
   @@index([organizationId])
+}
+
+/// Attestation metadata for SOC reports, certificates and similar vendor due-diligence evidence (G23).
+model EvidenceAttestationDetail {
+  id                    String                 @id @default(cuid())
+  organizationId        String
+  organization          Organization           @relation(fields: [organizationId], references: [id])
+  evidenceId            String                 @unique
+  evidence              Evidence               @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  documentKind          VendorDueDiligenceKind
+  issuedOn              DateTime?              @db.Date
+  /// Last valid day (UTC). Synced to `Evidence.expiresOn` when set.
+  expiresOn             DateTime?              @db.Date
+  scope                 String?
+  limitations           String?
+  diligenceReviewStatus EvidenceReviewStatus?
+  diligenceReviewerId   String?
+  diligenceReviewer     User?                  @relation("EvidenceAttestationReviewer", fields: [diligenceReviewerId], references: [id])
+  diligenceReviewedAt   DateTime?              @db.Timestamptz(6)
+  diligenceReviewNote   String?
+  rowVersion            Int                    @default(1)
+  createdAt             DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime               @updatedAt @db.Timestamptz(6)
+
+  @@index([organizationId, expiresOn])
 }
 
 /// Append-only discussion shared by every kind of record. The subject is an exclusive arc: exactly
@@ -3843,6 +3897,7 @@ enum FindingLinkTarget {
   CONTROL
   EXCEPTION
   ASSET
+  VENDOR
 }
 
 /// PROPOSED_RISK marks the Draft risk a person proposed from this finding.
@@ -3931,6 +3986,8 @@ model FindingLink {
   exception      Exception?          @relation(fields: [exceptionId], references: [id], onDelete: Restrict)
   assetId        String?
   asset          Asset?              @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  vendorId       String?
+  vendor         Vendor?             @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   rationale      String?
   createdById    String
   createdBy      User                @relation(fields: [createdById], references: [id])
@@ -3940,10 +3997,12 @@ model FindingLink {
   @@unique([findingId, controlId])
   @@unique([findingId, exceptionId])
   @@unique([findingId, assetId])
+  @@unique([findingId, vendorId])
   @@index([organizationId, riskId])
   @@index([organizationId, controlId])
   @@index([organizationId, exceptionId])
   @@index([organizationId, assetId])
+  @@index([organizationId, vendorId])
 }
 
 /// A remediation action of a finding or of an exception (its remediation plan). The original due
@@ -4440,6 +4499,8 @@ model AssessmentTemplate {
   status                       TemplateStatus   @default(DRAFT)
   /// Starter templates ship with the platform and are labelled for review before use.
   isStarter                    Boolean          @default(false)
+  /// SIG, CAIQ and similar content: publication requires a licence attestation (G23).
+  requiresLicenceAttestation   Boolean          @default(false)
   clonedFromTemplateId         String?
   clonedFromTemplate           AssessmentTemplate?  @relation("TemplateCloneLineage", fields: [clonedFromTemplateId], references: [id], onDelete: SetNull)
   clonedFromPublicationVersion Int?
@@ -5321,6 +5382,8 @@ model Vendor {
   riskAcceptances RiskAcceptanceRecord[]
   recordVersions      RecordVersion[]            @relation("VendorRecordVersions")
   workflowInstances   WorkflowInstance[]
+  evidenceLinks       EvidenceLink[]
+  findingLinks        FindingLink[]
 
   searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"vendorNumber\", ''::text) || ' '::text) || COALESCE(\"legalName\", ''::text)), ((((COALESCE(\"tradingName\", ''::text) || ' '::text) || COALESCE(\"contractSummary\", ''::text)) || ' '::text) || COALESCE(headquarters, ''::text)))"))
 

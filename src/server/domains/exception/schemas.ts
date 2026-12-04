@@ -331,6 +331,8 @@ export const exceptionFilterSchema = z.object({
   closure: z.preprocess(blank, z.enum(CLOSURE_FILTERS).optional()),
   /** Deviates from a policy in the Policy Library (a linked policy version, not only a free-text reference). */
   deviatesFromPolicy: flag,
+  /** Exceptions with a vendor in scope. */
+  scopeVendor: flag,
 });
 export type ExceptionFilters = z.infer<typeof exceptionFilterSchema>;
 

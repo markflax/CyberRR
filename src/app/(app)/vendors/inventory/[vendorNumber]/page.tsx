@@ -16,6 +16,14 @@ import { canOnVendor, type RequestContext } from "@/server/authz/authorize";
 import { AppError } from "@/server/errors";
 import { getVendorByNumber, listRisksForVendor, type VendorDetail } from "@/server/domains/vendor/service";
 import { tierLabel } from "@/server/domains/vendor/tiering/engine";
+import { EvidenceAddForm } from "@/components/EvidenceForms";
+import { EvidenceDocumentCard } from "@/components/evidence/EvidenceDocumentCard";
+import { catalogOptions, classificationsFrom, roleOptions } from "@/components/evidence/options";
+import { getEvidenceFormOptions } from "@/server/domains/evidence/service";
+import { VENDOR_DUE_DILIGENCE_ROLES, VENDOR_EVIDENCE_FROZEN_MESSAGE } from "@/server/domains/vendor/due-diligence/evidence-rules";
+import { getVendorDueDiligenceWorkspace } from "@/server/domains/vendor/due-diligence/service";
+import { findVendorForEvidence } from "@/server/domains/vendor/service";
+import { getDb } from "@/server/db";
 import { listRecordTimeline } from "@/server/platform/comments/service";
 import { VENDOR_TABS } from "../../tabs";
 
@@ -93,6 +101,7 @@ export default async function VendorDetailPage({ params, searchParams }: Props) 
 
       {tab === "overview" && <OverviewTab vendor={vendor} />}
       {tab === "tier" && <TierTab vendor={vendor} canManage={canManage} canTier={canTier} retired={retired} />}
+      {tab === "due-diligence" && <DueDiligenceTab ctx={ctx} vendorNumber={vendor.vendorNumber} canManage={canManage && !retired} />}
       {tab === "relationships" && <RelationshipsTab vendor={vendor} ctx={ctx} />}
       {tab === "history" && <ActivityPanel record={{ type: "VENDOR", id: vendor.id }} timeline={await listRecordTimeline(ctx, { type: "VENDOR", id: vendor.id })} title="History" />}
     </>
@@ -219,6 +228,61 @@ function TierTab({ vendor, canManage, canTier, retired }: { vendor: VendorDetail
       )}
       {canTier && !retired && tier && <OverrideTierForm vendorId={vendor.id} rowVersion={vendor.rowVersion} currentRecommended={tierLabel(tier.recommendedTier)} />}
       {!canManage && !canTier && <Alert tone="info">Your role may view tiering but not change it.</Alert>}
+    </div>
+  );
+}
+
+async function DueDiligenceTab({ ctx, vendorNumber, canManage }: { ctx: RequestContext; vendorNumber: string; canManage: boolean }) {
+  const vendor = await findVendorForEvidence(getDb(), ctx, { vendorNumber });
+  const subject = { type: "VENDOR" as const, id: vendor.id };
+  const [workspace, options] = await Promise.all([getVendorDueDiligenceWorkspace(ctx, vendorNumber), canManage ? getEvidenceFormOptions(ctx) : Promise.resolve(null)]);
+  const kinds = roleOptions([...VENDOR_DUE_DILIGENCE_ROLES]);
+  const frozen = workspace.can.add === false && workspace.documents.length > 0;
+  const base = `/api/v1/vendors/${vendorNumber}/evidence`;
+  return (
+    <div className="space-y-4">
+      <Panel title="Due-diligence evidence" actions="Record attestation details on the evidence document after upload. Expiry reminders use the evidence schedule.">
+        {workspace.hiddenCount > 0 && (
+          <div className="p-3">
+            <Alert tone="info">{workspace.hiddenCount} linked document(s) not visible to you.</Alert>
+          </div>
+        )}
+        {frozen && (
+          <div className="p-3">
+            <Alert tone="info">{VENDOR_EVIDENCE_FROZEN_MESSAGE}</Alert>
+          </div>
+        )}
+        {workspace.documents.length === 0 ? (
+          <Alert tone="info">No due-diligence documents are linked yet.</Alert>
+        ) : (
+          workspace.documents.map((doc) => (
+            <EvidenceDocumentCard
+              key={doc.id}
+              doc={doc}
+              subject={subject}
+              frozen={!workspace.can.add}
+              frozenMessage={VENDOR_EVIDENCE_FROZEN_MESSAGE}
+              can={workspace.can}
+              downloadUrl={(v) => `/api/v1/evidence/${doc.evidenceNumber}/versions/${v}`}
+              versionUploadUrl={`/api/v1/evidence/${doc.id}/versions`}
+            />
+          ))
+        )}
+      </Panel>
+      {workspace.can.add && options && (
+        <Panel title="Add due-diligence evidence">
+          <EvidenceAddForm
+            subject={subject}
+            uploadUrl={base}
+            recordNoun="vendor"
+            kinds={kinds}
+            classifications={classificationsFrom(vendor.classification)}
+            defaultClassification={vendor.classification}
+            canManage={workspace.can.manage}
+            catalog={catalogOptions(options.people)}
+          />
+        </Panel>
+      )}
     </div>
   );
 }
