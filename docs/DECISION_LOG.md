@@ -2006,3 +2006,27 @@ changing identifier or tier-history rules.
 
 **Consequence.** G23 due diligence attaches evidence and assessments to vendors already in the inventory;
 G24 contract reviews advance lifecycle beyond onboarding.
+
+## ADR-044: Vendor due diligence and assessments (platform phase G23)
+
+**Status:** accepted. Implements G23 of the platform plan (Blade 2).
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261226000000_g23_enums` adds `EvidenceSubjectType.VENDOR`,
+   `FindingLinkTarget.VENDOR`, and `VendorDueDiligenceKind`; `20261226000100_vendor_due_diligence` adds
+   `EvidenceAttestationDetail`, `vendorId` on `EvidenceLink` and `FindingLink`, and
+   `requiresLicenceAttestation` on `AssessmentTemplate`.
+2. **Vendor evidence** uses the shared library with due-diligence roles on `EvidenceLink` and an evidence
+   adapter on the vendor record registry entry. Attestation metadata is optional per document; expiry on
+   `Evidence` is updated when attestation expiry is saved so G6 reminders reuse the evidence job.
+3. **Questionnaires:** six original starter templates seeded per organization; licensed templates require
+   `licenceAttestation` on submit (audited), matching the framework import pattern.
+4. **Vendor assessments** are `EngagementAssessment` rows with `vendorId` set (intake excluded from the
+   vendor assessments register). Staff record responses until G26.
+5. **Findings and exceptions:** vendor preset registers filter by source and scope; proposing a risk from a
+   vendor-linked finding creates `RiskVendor` in the same transaction.
+6. **No new permissions** (95 total). Tabs use existing `vendor.*`, `template.view`, `engagement.view`,
+   `finding.view` and `exception.view`.
+
+**Consequence.** G24 adds contract security reviews; G26 adds the vendor respondent portal behind a flag.

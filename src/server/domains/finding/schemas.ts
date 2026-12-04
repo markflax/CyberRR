@@ -76,6 +76,8 @@ export const findingFilterSchema = z.object({
   /** Not closed and past its target date. */
   overdue: flag,
   businessUnitId: optionalId,
+  /** Findings linked to at least one vendor. */
+  vendorLinked: flag,
 });
 export type FindingFilters = z.infer<typeof findingFilterSchema>;
 

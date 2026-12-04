@@ -17,6 +17,7 @@ export const engagementCreateSchema = z.object({
   description: optionalText(4000),
   templateId: z.string().min(1).max(64),
   assessmentType: optionalEnum(AssessmentType),
+  vendorId: optionalId,
 });
 export type EngagementCreateInput = z.infer<typeof engagementCreateSchema>;
 
@@ -112,6 +113,9 @@ export const engagementFilterSchema = z.object({
   coveredRegion: flag,
   businessUnitDenominator: flag,
   regionDenominator: flag,
+  vendorId: optionalId,
+  /** Vendor-linked assessments excluding intake questionnaires. */
+  vendorAssessments: flag,
 });
 export type EngagementFilters = z.infer<typeof engagementFilterSchema>;
 

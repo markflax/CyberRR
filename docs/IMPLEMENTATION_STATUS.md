@@ -31,7 +31,8 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G20: integration framework | delivered: connector registry, `IntegrationConnection`, `IntegrationSyncRun`, `ExternalRecordRef`, CISA KEV → `ThreatIndicatorRef`, `integration_sync` job, HMAC webhooks with replay protection, `INTEGRATION_*_ENABLED` flags off by default, Admin → Integrations catalog (criterion 16); one `integration.view` permission (90 total); see [INTEGRATIONS.md](INTEGRATIONS.md) and ADR-041 |
 | G21: vendor inventory and tiering | delivered: vendor register with tiering model `g21-tier-v1`, services and contacts schema, risk links, Third-Party Risk Management blade (inventory tab only), five `vendor.*` permissions (95 total); see [VENDOR_INVENTORY.md](VENDOR_INVENTORY.md) and ADR-042 |
 | G22: vendor intake and lifecycle | delivered: twelve-question intake template, routing for security/privacy/legal reviews, onboarding lifecycle `vendor-lifecycle-v1`, generalized `RiskAcceptanceRecord` for vendor approval with open linked risks, Vendor Intake tab; no new permissions; see [VENDOR_INTAKE.md](VENDOR_INTAKE.md) and ADR-043 |
-| G23 to G41 | G23 due diligence next; remainder not started; see section 8 of the plan |
+| G23: due diligence and vendor assessments | delivered: vendor evidence with due-diligence roles, `EvidenceAttestationDetail`, six original questionnaire starters plus licensed-template attestation on publish; vendor-linked engagement assessments; finding and exception presets; Due Diligence through Vendor Exceptions tabs; no new permissions (95); see [VENDOR_DUE_DILIGENCE.md](VENDOR_DUE_DILIGENCE.md) and ADR-044 |
+| G24 to G41 | G24 contract reviews next; remainder not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.

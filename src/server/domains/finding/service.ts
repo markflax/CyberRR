@@ -10,7 +10,9 @@ import {
   canViewException,
   canViewFinding,
   canViewRisk,
+  canViewVendor,
   EXCEPTION_ACCESS_SELECT,
+  VENDOR_ACCESS_SELECT,
   FINDING_ACCESS_SELECT,
   findingVisibilityWhere,
   requireOnFinding,
@@ -26,6 +28,7 @@ import { findExceptionForEvidence } from "@/server/domains/exception/service";
 import { allocateIdentifier } from "@/server/domains/ids";
 import { findVisibleAssetByNumber } from "@/server/domains/inventory/service";
 import { findVisibleRiskByNumber } from "@/server/domains/risk/service";
+import { findVisibleVendorByNumber } from "@/server/domains/vendor/service";
 import { parse, todayUtc, toDate } from "@/server/validation";
 import { isControlDeficiency, retestPending } from "./deficiency";
 import { getEngagementFindingCitation } from "./triage";
@@ -104,6 +107,7 @@ export function findingFilterWhere(ctx: RequestContext, f: FindingFilters, today
   if (f.mine) and.push({ ownerId: ctx.userId });
   if (f.overdue) and.push({ status: { notIn: ["CLOSED", "DISMISSED"] }, targetDate: { lt: today } });
   if (f.businessUnitId) and.push({ businessUnitId: f.businessUnitId });
+  if (f.vendorLinked) and.push({ links: { some: { targetType: "VENDOR" } } });
   return { AND: and };
 }
 
@@ -323,7 +327,7 @@ export async function reopenFinding(ctx: RequestContext, findingId: string, raw:
 
 // ───────────────────────────── Links ─────────────────────────────
 
-type LinkTarget = { column: "riskId" | "controlId" | "exceptionId" | "assetId"; id: string; label: string };
+type LinkTarget = { column: "riskId" | "controlId" | "exceptionId" | "assetId" | "vendorId"; id: string; label: string };
 
 /** The record to link, if the caller can see it; otherwise not found, naming the kind of record. */
 async function findLinkTarget(db: Db | Tx, ctx: RequestContext, type: FindingLinkTarget, reference: string): Promise<LinkTarget> {
@@ -343,6 +347,10 @@ async function findLinkTarget(db: Db | Tx, ctx: RequestContext, type: FindingLin
     case "ASSET": {
       const asset = await findVisibleAssetByNumber(db, ctx, reference);
       return { column: "assetId", id: asset.id, label: asset.assetNumber };
+    }
+    case "VENDOR": {
+      const vendor = await findVisibleVendorByNumber(db, ctx, reference);
+      return { column: "vendorId", id: vendor.id, label: vendor.vendorNumber };
     }
   }
 }
@@ -412,6 +420,7 @@ const FINDING_DETAIL_INCLUDE = {
       control: { select: { id: true, controlCode: true, name: true, implementationStatus: true } },
       exception: { select: { ...EXCEPTION_ACCESS_SELECT, id: true, exceptionNumber: true, title: true, status: true } },
       asset: { select: { ...ASSET_ACCESS_SELECT, id: true, assetNumber: true, name: true, status: true } },
+      vendor: { select: { ...VENDOR_ACCESS_SELECT, id: true, vendorNumber: true, legalName: true, lifecycleStatus: true } },
       createdBy: { select: { name: true } },
     },
     orderBy: { createdAt: "asc" },
@@ -425,6 +434,7 @@ function linkVisible(ctx: RequestContext, l: DetailLink): boolean {
   if (l.control) return can(ctx, "control.view");
   if (l.exception) return canViewException(ctx, l.exception);
   if (l.asset) return canViewAsset(ctx, l.asset);
+  if (l.vendor) return canViewVendor(ctx, l.vendor);
   return false;
 }
 

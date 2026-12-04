@@ -10,3 +10,7 @@ export function linkTargetBlocker(kind: string, lifecycleStatus: VendorLifecycle
   if (retiredAt || lifecycleStatus === "ARCHIVED") return `This ${kind} is not active and cannot be linked.`;
   return null;
 }
+
+export function vendorEvidenceFrozen(retiredAt: Date | null, lifecycleStatus: VendorLifecycleStatus): boolean {
+  return !!retiredAt || lifecycleStatus === "ARCHIVED";
+}

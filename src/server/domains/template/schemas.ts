@@ -123,6 +123,8 @@ export const libraryItemSchema = z.object({
 export const templateSubmitSchema = z.object({
   rowVersion: z.number().int().positive(),
   contentSha256: z.string().length(64),
+  /** Required when the template is marked as customer-licensed content (SIG, CAIQ, and similar). */
+  licenceAttestation: z.string().trim().max(4000).optional(),
 });
 
 export const templateWithdrawSchema = z.object({

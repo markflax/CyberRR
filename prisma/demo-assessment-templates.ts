@@ -8,6 +8,7 @@ import type { RequestContext } from "@/server/authz/authorize";
 import type { Db } from "@/server/db";
 import { createQuestionRule, createTemplate, createTemplateQuestion, createTemplateSection, decideTemplateStep, getTemplateDetail, submitTemplate } from "@/server/domains/template/service";
 import { seedStarterTemplates } from "@/server/domains/template/starter-templates";
+import { seedVendorQuestionnaireTemplates } from "@/server/domains/vendor/questionnaire-starters";
 
 const DECIDE = "Reviewed the questionnaire structure and wording (demo).";
 
@@ -16,6 +17,7 @@ export async function seedDemoAssessmentTemplates(db: Db, as: (key: string) => R
   const ciso = as("dana");
   await db.$transaction(async (tx) => {
     await seedStarterTemplates(tx, prep);
+    await seedVendorQuestionnaireTemplates(tx, prep);
   });
 
   const custom = await createTemplate(prep, {

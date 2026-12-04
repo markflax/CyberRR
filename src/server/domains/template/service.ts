@@ -87,6 +87,7 @@ const CORE = {
   assessmentType: true,
   status: true,
   isStarter: true,
+  requiresLicenceAttestation: true,
   clonedFromTemplateId: true,
   clonedFromPublicationVersion: true,
   createdById: true,
@@ -759,6 +760,21 @@ export async function submitTemplate(ctx: RequestContext, templateId: string, ra
       const last = await latestPublication(tx, t.id);
       const issues = templateSubmissionIssues(definition.definition, submissionSource(t, bundle, last && contentMatchesPublication(sha, last.contentSha256) ? last.version : null));
       if (issues.length) throw validation("This template is not ready to submit.", issues);
+      if (t.requiresLicenceAttestation) {
+        const attestation = input.licenceAttestation?.trim() ?? "";
+        if (attestation.length < 20) {
+          throw validation("Licensed questionnaire content needs your attestation.", [
+            { path: "licenceAttestation", message: "State that the organization holds a licence for this content and how (at least 20 characters)." },
+          ]);
+        }
+        await recordAudit(tx, ctx, {
+          action: "template.licence_attestation",
+          recordType: AUDIT_TYPE,
+          recordId: t.id,
+          recordLabel: labelOf(t),
+          rationale: attestation,
+        });
+      }
       const facts = { isStarter: t.isStarter };
       const authors = await templateAuthors(tx, ctx, t.id, last?.publishedAt ?? null);
       const parties = { SUBMITTER: ctx.userId, AUTHOR: last ? authors : [...authors, t.createdById] };

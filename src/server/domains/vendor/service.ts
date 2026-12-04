@@ -410,6 +410,35 @@ export async function getVendorDetail(ctx: RequestContext, vendorId: string): Pr
   return { ...vendor, tierAssessment };
 }
 
+const VENDOR_EVIDENCE_SELECT = {
+  ...VENDOR_ACCESS_SELECT,
+  id: true,
+  vendorNumber: true,
+  legalName: true,
+  lifecycleStatus: true,
+  retiredAt: true,
+} as const;
+
+export type VendorEvidenceRecord = Prisma.VendorGetPayload<{ select: typeof VENDOR_EVIDENCE_SELECT }>;
+
+export async function findVisibleVendorByNumber(db: Db | Tx, ctx: RequestContext, vendorNumber: string) {
+  return findVendorForEvidence(db, ctx, { vendorNumber });
+}
+
+export async function findVendorForEvidence(db: Db | Tx, ctx: RequestContext, where: { id: string } | { vendorNumber: string }) {
+  const vendor = await db.vendor.findFirst({
+    where: { organizationId: ctx.organizationId, ...where },
+    select: VENDOR_EVIDENCE_SELECT,
+  });
+  if (!vendor || !canViewVendor(ctx, vendor)) throw notFound("Vendor");
+  return vendor;
+}
+
+export async function lockVendorForEvidence(tx: Tx, ctx: RequestContext, vendorId: string) {
+  await tx.$queryRaw`SELECT "id" FROM "Vendor" WHERE "id" = ${vendorId} AND "organizationId" = ${ctx.organizationId} FOR UPDATE`;
+  return findVendorForEvidence(tx, ctx, { id: vendorId });
+}
+
 export async function findVisibleVendor(db: Db | Tx, ctx: RequestContext, vendorId: string) {
   const vendor = await db.vendor.findFirst({
     where: { id: vendorId, organizationId: ctx.organizationId },

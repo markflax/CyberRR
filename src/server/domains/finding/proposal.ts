@@ -8,6 +8,9 @@ import { insertNewRisk, prepareNewRisk } from "@/server/domains/risk/service";
 import { todayUtc } from "@/server/validation";
 import { riskPrefillFromException, riskPrefillFromFinding } from "./rules";
 import { findingNumberSchema } from "./schemas";
+import { findVisibleVendor } from "@/server/domains/vendor/service";
+import { loadRiskAccess } from "@/server/domains/risk/service";
+import { requireOnRisk } from "@/server/authz/authorize";
 import { findVisibleFinding, lockVisibleFinding } from "./service";
 
 /**
@@ -63,7 +66,26 @@ export async function proposeRiskFromFinding(ctx: RequestContext, findingId: str
     if (!canOnFinding(ctx, "finding.manage", finding)) throw forbidden();
     if (finding.status === "CLOSED" || finding.status === "DISMISSED") throw workflow("Reopen the finding before proposing a risk from it.");
   if (finding.status === "PROPOSED") throw workflow("Accept the proposed finding before proposing a risk from it.");
+    const vendorLink = await tx.findingLink.findFirst({
+      where: { findingId: finding.id, targetType: "VENDOR" },
+      select: { vendorId: true },
+    });
     const risk = await insertNewRisk(tx, ctx, input);
+    if (vendorLink?.vendorId) {
+      const riskAccess = await loadRiskAccess(tx, ctx, risk.id);
+      requireOnRisk(ctx, "risk.edit", riskAccess);
+      const vendor = await findVisibleVendor(tx, ctx, vendorLink.vendorId);
+      await tx.riskVendor.create({
+        data: { organizationId: ctx.organizationId, riskId: risk.id, vendorId: vendor.id, createdById: ctx.userId },
+      });
+      await recordAudit(tx, ctx, {
+        action: "risk.vendor_linked",
+        recordType: "Risk",
+        recordId: risk.id,
+        recordLabel: risk.riskNumber,
+        newValues: { vendorId: vendor.id, vendorNumber: vendor.vendorNumber, fromFindingId: finding.id },
+      });
+    }
     await tx.findingLink.create({
       data: { organizationId: ctx.organizationId, findingId: finding.id, targetType: "RISK", relation: "PROPOSED_RISK", riskId: risk.id, createdById: ctx.userId },
     });
