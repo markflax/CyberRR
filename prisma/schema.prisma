@@ -321,7 +321,16 @@ enum CounterKind {
 
 enum VendorLifecycleStatus {
   DRAFT
+  REQUESTED
+  INTAKE_REVIEW
+  DUE_DILIGENCE
+  SECURITY_ASSESSMENT
+  CONTRACT_REVIEW
+  PENDING_APPROVAL
   ACTIVE
+  CONTINUOUS_MONITORING
+  REASSESSMENT
+  RENEWAL
   SUSPENDED
   OFFBOARDING
   ARCHIVED
@@ -588,6 +597,7 @@ model Organization {
   threatIndicatorRefs       ThreatIndicatorRef[]
   integrationWebhookNonces  IntegrationWebhookNonce[]
   vendors                   Vendor[]
+  vendorIntakes             VendorIntake[]
   vendorServices            VendorService[]
   vendorContacts            VendorContact[]
   vendorBusinessUnits       VendorBusinessUnit[]
@@ -859,6 +869,7 @@ model User {
   vendorTierAssessmentsConfirmed VendorTierAssessment[]        @relation("VendorTierConfirmedBy")
   vendorTierAssessmentsOverridden VendorTierAssessment[]       @relation("VendorTierOverriddenBy")
   riskVendorsLinked              RiskVendor[]                  @relation("RiskVendorLinkedBy")
+  vendorIntakesRequested         VendorIntake[]                @relation("VendorIntakeRequestedBy")
 
   @@index([organizationId, isActive])
 }
@@ -1340,6 +1351,7 @@ model Risk {
   vendorLinks    RiskVendor[]
   soaEntries     SoaEntryRisk[]
   quantAnalyses  QuantAnalysis[]
+  riskAcceptances RiskAcceptanceRecord[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -2782,20 +2794,26 @@ model ExceptionApprovalDecision {
 
 /// The formal risk acceptance created when an exception is approved. Append-only for the runtime role.
 model RiskAcceptanceRecord {
-  id                    String                 @id @default(cuid())
+  id                    String                  @id @default(cuid())
   organizationId        String
-  organization          Organization           @relation(fields: [organizationId], references: [id])
-  exceptionId           String
-  exception             Exception              @relation(fields: [exceptionId], references: [id])
-  exceptionVersionId    String
-  exceptionVersion      ExceptionVersion       @relation(fields: [exceptionVersionId], references: [id])
-  policyVersionId       String
-  policyVersion         ExceptionPolicyVersion @relation(fields: [policyVersionId], references: [id])
+  organization          Organization            @relation(fields: [organizationId], references: [id])
+  exceptionId           String?
+  exception             Exception?              @relation(fields: [exceptionId], references: [id])
+  exceptionVersionId    String?
+  exceptionVersion      ExceptionVersion?       @relation(fields: [exceptionVersionId], references: [id])
+  policyVersionId       String?
+  policyVersion         ExceptionPolicyVersion? @relation(fields: [policyVersionId], references: [id])
+  vendorId              String?
+  vendor                Vendor?                 @relation(fields: [vendorId], references: [id])
+  riskId                String?
+  risk                  Risk?                   @relation(fields: [riskId], references: [id])
+  recordVersionId       String?
+  recordVersion         RecordVersion?          @relation(fields: [recordVersionId], references: [id], onDelete: Restrict)
   scoringModelVersionId String
-  scoringModelVersion   ScoringModelVersion    @relation(fields: [scoringModelVersionId], references: [id])
+  scoringModelVersion   ScoringModelVersion     @relation(fields: [scoringModelVersionId], references: [id])
   /// The person who accepted the risk on behalf of the business.
   acceptedById          String
-  acceptedBy            User                   @relation(fields: [acceptedById], references: [id])
+  acceptedBy            User                    @relation(fields: [acceptedById], references: [id])
   /// Steps and roles that authorized the acceptance, e.g. "Security concurrence: CYBER_RISK_MANAGER; Risk acceptance: BUSINESS_RISK_OWNER".
   decisionAuthority     String
   acceptedScore         Int
@@ -2804,12 +2822,14 @@ model RiskAcceptanceRecord {
   rationale             String
   conditions            String?
   terms                 String?
-  acceptedAt            DateTime               @db.Timestamptz(6)
-  validFrom             DateTime               @db.Date
-  validTo               DateTime               @db.Date
+  acceptedAt            DateTime                @db.Timestamptz(6)
+  validFrom             DateTime                @db.Date
+  validTo               DateTime                @db.Date
 
   @@index([organizationId, acceptedAt])
   @@index([exceptionId])
+  @@index([vendorId])
+  @@index([riskId])
 }
 
 /// A period during which an exception is an authorized deviation. "Valid on date D" is answered
@@ -2953,6 +2973,7 @@ enum WorkflowRecordType {
   STATEMENT_OF_APPLICABILITY
   ASSESSMENT_TEMPLATE
   ENGAGEMENT_ASSESSMENT
+  VENDOR
 }
 
 enum WorkflowInstanceStatus {
@@ -3025,6 +3046,8 @@ model RecordVersion {
   assessmentTemplate   AssessmentTemplate?       @relation("TemplateRecordVersions", fields: [assessmentTemplateId], references: [id], onDelete: Restrict)
   engagementAssessmentId String?
   engagementAssessment EngagementAssessment?     @relation("EngagementAssessmentRecordVersions", fields: [engagementAssessmentId], references: [id], onDelete: Restrict)
+  vendorId               String?
+  vendor                 Vendor?                   @relation("VendorRecordVersions", fields: [vendorId], references: [id], onDelete: Restrict)
   version              Int
   /// SUBMISSION or RESUBMISSION.
   reason          String
@@ -3041,15 +3064,18 @@ model RecordVersion {
   submittedForEngagement      EngagementAssessment? @relation("EngagementAssessmentSubmittedVersion")
   approvedForEngagement       EngagementAssessment? @relation("EngagementAssessmentApprovedVersion")
   engagementFindingEvaluations EngagementAssessmentFinding[]
+  riskAcceptances              RiskAcceptanceRecord[]
   instances                   WorkflowInstance[]
   steps                  ApprovalStep[]
   decisions              ApprovalDecision[]
+  approvedForVendorIntake VendorIntake?          @relation("VendorIntakeApprovedVersion")
 
   @@unique([policyVersionId, version])
   @@unique([mappingId, version])
   @@unique([soaId, version])
   @@unique([assessmentTemplateId, version])
   @@unique([engagementAssessmentId, version])
+  @@unique([vendorId, version])
   @@index([organizationId])
 }
 
@@ -3069,6 +3095,8 @@ model WorkflowInstance {
   assessmentTemplate   AssessmentTemplate?       @relation(fields: [assessmentTemplateId], references: [id], onDelete: Restrict)
   engagementAssessmentId String?
   engagementAssessment EngagementAssessment?     @relation(fields: [engagementAssessmentId], references: [id], onDelete: Restrict)
+  vendorId               String?
+  vendor                 Vendor?                   @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   definitionVersionId  String
   definitionVersion   WorkflowDefinitionVersion  @relation(fields: [definitionVersionId], references: [id])
   recordVersionId     String
@@ -3093,6 +3121,7 @@ model WorkflowInstance {
   @@index([mappingId])
   @@index([soaId])
   @@index([engagementAssessmentId])
+  @@index([vendorId])
 }
 
 /// One approval required by one run. Steps of the same stage run in parallel; a stage starts when the previous one is approved.
@@ -4367,6 +4396,7 @@ enum AssessmentType {
   INFRASTRUCTURE
   DATA_PRIVACY
   AI_ML
+  VENDOR_INTAKE
   THIRD_PARTY
   BCDR
   RANSOMWARE_READINESS
@@ -4685,6 +4715,8 @@ model EngagementAssessment {
   scheduleId               String?
   schedule                 AssessmentSchedule?        @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
   scheduleRunOn            DateTime?                  @db.Date
+  vendorId                 String?
+  vendor                   Vendor?                    @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   submittedRecordVersionId String?                    @unique
   submittedRecordVersion   RecordVersion?             @relation("EngagementAssessmentSubmittedVersion", fields: [submittedRecordVersionId], references: [id], onDelete: SetNull)
   approvedRecordVersionId  String?                    @unique
@@ -4710,9 +4742,11 @@ model EngagementAssessment {
   instances      WorkflowInstance[]
   campaignIssuance  AssessmentCampaignIssuance?
   scheduleIssuance  AssessmentScheduleIssuance?
+  vendorIntake      VendorIntake?
 
   @@unique([organizationId, assessmentNumber])
   @@index([organizationId, status])
+  @@index([vendorId])
   @@index([templateId])
   @@index([templatePublicationId])
   @@index([scoringModelVersionId])
@@ -5280,8 +5314,13 @@ model Vendor {
   contacts        VendorContact[]
   businessUnits   VendorBusinessUnit[]
   tierAssessments VendorTierAssessment[]
-  riskLinks       RiskVendor[]
-  comments        Comment[]
+  riskLinks             RiskVendor[]
+  comments              Comment[]
+  engagementAssessments EngagementAssessment[]
+  intake                VendorIntake?
+  riskAcceptances RiskAcceptanceRecord[]
+  recordVersions      RecordVersion[]            @relation("VendorRecordVersions")
+  workflowInstances   WorkflowInstance[]
 
   searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"vendorNumber\", ''::text) || ' '::text) || COALESCE(\"legalName\", ''::text)), ((((COALESCE(\"tradingName\", ''::text) || ' '::text) || COALESCE(\"contractSummary\", ''::text)) || ' '::text) || COALESCE(headquarters, ''::text)))"))
 
@@ -5393,4 +5432,30 @@ model RiskVendor {
 
   @@unique([riskId, vendorId])
   @@index([organizationId, vendorId])
+}
+
+/// Vendor onboarding intake (G22): one per vendor, backed by a vendor-intake engagement assessment.
+model VendorIntake {
+  id                           String               @id @default(cuid())
+  organizationId               String
+  organization                 Organization         @relation(fields: [organizationId], references: [id])
+  vendorId                     String               @unique
+  vendor                       Vendor               @relation(fields: [vendorId], references: [id])
+  intakeAssessmentId           String               @unique
+  intakeAssessment             EngagementAssessment @relation(fields: [intakeAssessmentId], references: [id])
+  requestedById                String
+  requestedBy                  User                 @relation("VendorIntakeRequestedBy", fields: [requestedById], references: [id])
+  requestedAt                  DateTime             @db.Timestamptz(6)
+  routingModelVersion          String               @default("g22-routing-v1")
+  requiresSecurityAssessment   Boolean              @default(true)
+  requiresPrivacyImpactAssessment Boolean           @default(false)
+  requiresLegalReview          Boolean              @default(false)
+  intakeCompletedAt            DateTime?            @db.Timestamptz(6)
+  approvedRecordVersionId      String?              @unique
+  approvedRecordVersion        RecordVersion?       @relation("VendorIntakeApprovedVersion", fields: [approvedRecordVersionId], references: [id], onDelete: SetNull)
+  rowVersion                   Int                  @default(1)
+  createdAt                    DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt                    DateTime             @updatedAt @db.Timestamptz(6)
+
+  @@index([organizationId, requestedAt])
 }

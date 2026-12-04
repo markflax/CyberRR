@@ -74,6 +74,7 @@ export function VendorForm({
   mode,
   cancelHref,
   scopeHint,
+  submitLabel,
 }: {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   initial: VendorFormValues;
@@ -83,12 +84,13 @@ export function VendorForm({
   mode: "create" | "edit";
   cancelHref: string;
   scopeHint?: string;
+  submitLabel?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   const f = useFields(initial, state);
   const parents: NamedOption[] = options.parentVendors.map((p) => ({ id: p.id, name: `${p.vendorNumber} · ${p.legalName}` }));
   return (
-    <FormFrame state={state} rowVersion={rowVersion} pending={pending} submitLabel={mode === "create" ? "Create vendor" : "Save changes"} cancelHref={cancelHref} formAction={formAction}>
+    <FormFrame state={state} rowVersion={rowVersion} pending={pending} submitLabel={submitLabel ?? (mode === "create" ? "Create vendor" : "Save changes")} cancelHref={cancelHref} formAction={formAction}>
       <Section title="Vendor">
         <div className="md:col-span-2">{f.text("legalName", "Legal name", { required: true })}</div>
         {f.text("tradingName", "Trading name")}

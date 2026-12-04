@@ -31,7 +31,9 @@ export default async function RiskAcceptanceRecordsPage() {
                 <tr>{["Accepted", "Exception", "Accepted by", "Authority", "Residual accepted", "Appetite at acceptance", "Valid", "In force", "Versions"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {records.map((r) => (
+                {records.map((r) => {
+                  if (!r.exception || !r.exceptionVersion || !r.policyVersion) return null;
+                  return (
                   <tr key={r.id} className="align-top hover:bg-surface-2">
                     <td className="td whitespace-nowrap">{fmtDate(r.acceptedAt)}</td>
                     <td className="td min-w-56">
@@ -50,7 +52,8 @@ export default async function RiskAcceptanceRecordsPage() {
                       <div>Policy v{r.policyVersion.version}</div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

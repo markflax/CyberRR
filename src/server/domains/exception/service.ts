@@ -2365,7 +2365,7 @@ export async function listRiskAcceptanceRecords(ctx: RequestContext, take = 200)
   requirePermission(ctx, "exception.view");
   const db = getDb();
   return db.riskAcceptanceRecord.findMany({
-    where: { organizationId: ctx.organizationId, exception: exceptionVisibilityWhere(ctx) },
+    where: { organizationId: ctx.organizationId, exceptionId: { not: null }, exception: exceptionVisibilityWhere(ctx) },
     include: {
       exception: { select: { id: true, exceptionNumber: true, title: true, status: true, statusBeforeClosure: true, approvedEffectiveDate: true, currentExpirationDate: true } },
       acceptedBy: PERSON,

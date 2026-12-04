@@ -17,7 +17,16 @@ export const VENDOR_CATEGORY_OPTIONS: NamedOption[] = [
 
 export const VENDOR_LIFECYCLE_OPTIONS: NamedOption[] = [
   { id: "DRAFT", name: "Draft" },
+  { id: "REQUESTED", name: "Requested" },
+  { id: "INTAKE_REVIEW", name: "Intake review" },
+  { id: "DUE_DILIGENCE", name: "Due diligence" },
+  { id: "SECURITY_ASSESSMENT", name: "Security assessment" },
+  { id: "CONTRACT_REVIEW", name: "Contract review" },
+  { id: "PENDING_APPROVAL", name: "Pending approval" },
   { id: "ACTIVE", name: "Active" },
+  { id: "CONTINUOUS_MONITORING", name: "Continuous monitoring" },
+  { id: "REASSESSMENT", name: "Reassessment" },
+  { id: "RENEWAL", name: "Renewal" },
   { id: "SUSPENDED", name: "Suspended" },
   { id: "OFFBOARDING", name: "Offboarding" },
   { id: "ARCHIVED", name: "Archived" },

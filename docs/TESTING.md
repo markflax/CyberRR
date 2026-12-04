@@ -264,6 +264,10 @@ The record-kit and saved-view tests used `ASSET` and `assets` as examples of an 
 type and register. G3 registers both, so those tests now use `VENDOR` and `vendors` (vendors arrive
 in G21); what they check is unchanged.
 
+**Vendor intake (G22).** `vendor-intake-routing.test.ts` (unit): routing rules and lifecycle skips for optional security assessment.
+`g22-vendor-intake.test.ts` (integration): approval refused without risk acceptance; requester cannot accept; exception acceptance register unchanged.
+`vendors-intake.spec.ts` (e2e): intake questionnaire through approval.
+
 ## Policy Library and workflow engine (platform phase G5)
 
 - `tests/unit/workflow-definition.test.ts`: the default policy definition parses and matches the
