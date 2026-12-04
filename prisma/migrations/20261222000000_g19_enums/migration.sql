@@ -1,0 +1,11 @@
+-- G19: quantitative analysis enums (ADR-040). Enum values only.
+
+CREATE TYPE "QuantDistributionKind" AS ENUM ('PERT', 'LOGNORMAL', 'TRIANGULAR');
+
+CREATE TYPE "QuantInputKind" AS ENUM ('THREAT_EVENT_FREQUENCY', 'VULNERABILITY', 'PRIMARY_LOSS', 'SECONDARY_LOSS');
+
+CREATE TYPE "QuantValueBasis" AS ENUM ('ESTIMATED', 'MEASURED');
+
+CREATE TYPE "QuantAnalysisStatus" AS ENUM ('DRAFT', 'SUBMITTED', 'APPROVED', 'RETURNED');
+
+ALTER TYPE "CounterKind" ADD VALUE 'QUANT_ANALYSIS';

@@ -11,7 +11,7 @@ Stated plainly so that nobody relies on something that is not there.
 
 ## Methodology
 
-- Qualitative 3×3, 4×4 and 5×5 scoring models are supported, but one model is active per organization (M11); registers are not mixed. No quantitative estimation of probability or loss (G19).
+- Qualitative 3×3, 4×4 and 5×5 scoring models are supported, but one model is active per organization (M11); registers are not mixed. Quantitative analyses (G19) are separate Monte Carlo scenarios and do not change qualitative risk ratings or auto-sum exposure across correlated risks (G34).
 - Scales, bands and appetite thresholds are project defaults, not framework requirements, and
   cannot be edited in the UI.
 - Control effectiveness is the assessor's recorded judgment. There is no control testing.

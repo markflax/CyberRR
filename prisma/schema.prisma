@@ -315,6 +315,32 @@ enum CounterKind {
   ENGAGEMENT_ASSESSMENT
   ASSESSMENT_CAMPAIGN
   ASSESSMENT_SCHEDULE
+  QUANT_ANALYSIS
+}
+
+enum QuantDistributionKind {
+  PERT
+  LOGNORMAL
+  TRIANGULAR
+}
+
+enum QuantInputKind {
+  THREAT_EVENT_FREQUENCY
+  VULNERABILITY
+  PRIMARY_LOSS
+  SECONDARY_LOSS
+}
+
+enum QuantValueBasis {
+  ESTIMATED
+  MEASURED
+}
+
+enum QuantAnalysisStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  RETURNED
 }
 
 /// What kind of thing an inventory asset is. Applications are assets of kind APPLICATION.
@@ -481,6 +507,10 @@ model Organization {
   assessmentSchedules       AssessmentSchedule[]
   assessmentScheduleTargets AssessmentScheduleTarget[]
   assessmentScheduleIssuances AssessmentScheduleIssuance[]
+  quantAnalyses             QuantAnalysis[]
+  quantScenarios            QuantMitigationScenario[]
+  quantInputs               QuantAnalysisInput[]
+  quantResults              QuantSimulationResult[]
 }
 
 model LegalEntity {
@@ -731,6 +761,10 @@ model User {
   assessmentCampaignsLaunched    AssessmentCampaign[]          @relation("AssessmentCampaignLaunchedBy")
   assessmentCampaignsClosed      AssessmentCampaign[]          @relation("AssessmentCampaignClosedBy")
   assessmentSchedulesCreated     AssessmentSchedule[]          @relation("AssessmentScheduleCreatedBy")
+  quantAnalysesCreated           QuantAnalysis[]               @relation("QuantAnalysisCreatedBy")
+  quantAnalysesSubmitted         QuantAnalysis[]               @relation("QuantAnalysisSubmittedBy")
+  quantAnalysesApproved          QuantAnalysis[]               @relation("QuantAnalysisApprovedBy")
+  quantAnalysesReturned          QuantAnalysis[]               @relation("QuantAnalysisReturnedBy")
 
   @@index([organizationId, isActive])
 }
@@ -1210,6 +1244,7 @@ model Risk {
   assetLinks     RiskAsset[]
   processLinks   RiskProcess[]
   soaEntries     SoaEntryRisk[]
+  quantAnalyses  QuantAnalysis[]
 
   /// Generated full-text search vector (G7), GENERATED ALWAYS in the database and never written by the
   /// application. The default repeats the generation expression only so that schema diffs match.
@@ -4840,4 +4875,117 @@ model EngagementAssessmentFinding {
 
   @@unique([engagementAssessmentId, ruleName])
   @@index([organizationId, findingId])
+}
+
+// ───────────────────────────── Quantitative analysis (G19, ADR-040) ─────────────────────────────
+
+/// FAIR-aligned Monte Carlo loss analysis. Optional link to a risk; qualitative ratings are never changed.
+model QuantAnalysis {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  analysisNumber String
+  title          String
+  description    String?
+  riskId         String?
+  risk           Risk?               @relation(fields: [riskId], references: [id], onDelete: SetNull)
+  classification Classification        @default(INTERNAL)
+  status         QuantAnalysisStatus @default(DRAFT)
+  simulationSeed Int?
+  iterationCount Int                 @default(10000)
+  engineVersion  String              @default("1")
+  createdById    String
+  createdBy      User                @relation("QuantAnalysisCreatedBy", fields: [createdById], references: [id])
+  submittedById  String?
+  submittedBy    User?               @relation("QuantAnalysisSubmittedBy", fields: [submittedById], references: [id])
+  submittedAt    DateTime?           @db.Timestamptz(6)
+  approvedById   String?
+  approvedBy     User?               @relation("QuantAnalysisApprovedBy", fields: [approvedById], references: [id])
+  approvedAt     DateTime?           @db.Timestamptz(6)
+  returnedById   String?
+  returnedBy     User?               @relation("QuantAnalysisReturnedBy", fields: [returnedById], references: [id])
+  returnedAt     DateTime?           @db.Timestamptz(6)
+  returnReason   String?
+  rowVersion     Int                 @default(1)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @db.Timestamptz(6)
+
+  scenarios QuantMitigationScenario[]
+  inputs    QuantAnalysisInput[]
+  results   QuantSimulationResult[]
+
+  @@unique([organizationId, analysisNumber])
+  @@index([organizationId, status])
+  @@index([organizationId, riskId])
+}
+
+/// Current state (baseline) or a proposed mitigation scenario with optional annual control cost.
+model QuantMitigationScenario {
+  id              String        @id @default(cuid())
+  organizationId  String
+  organization    Organization  @relation(fields: [organizationId], references: [id])
+  analysisId      String
+  analysis        QuantAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  label           String
+  description     String?
+  isBaseline      Boolean       @default(false)
+  mitigationCost  Decimal?      @db.Decimal(18, 2)
+  sortOrder       Int           @default(0)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(6)
+
+  inputs  QuantAnalysisInput[]
+  results QuantSimulationResult[]
+
+  @@index([organizationId, analysisId])
+}
+
+/// Min / most likely / max estimate for one FAIR factor within a scenario.
+model QuantAnalysisInput {
+  id             String                 @id @default(cuid())
+  organizationId String
+  organization   Organization           @relation(fields: [organizationId], references: [id])
+  analysisId     String
+  analysis       QuantAnalysis          @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  scenarioId     String
+  scenario       QuantMitigationScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  inputKind      QuantInputKind
+  minimum        Decimal                @db.Decimal(18, 6)
+  mostLikely     Decimal                @db.Decimal(18, 6)
+  maximum        Decimal                @db.Decimal(18, 6)
+  distribution   QuantDistributionKind  @default(PERT)
+  valueBasis     QuantValueBasis        @default(ESTIMATED)
+  sourceNote     String?
+
+  @@unique([scenarioId, inputKind])
+  @@index([organizationId, analysisId])
+}
+
+/// Stored Monte Carlo output for reproducibility (seed, iterations and engine version recorded).
+model QuantSimulationResult {
+  id                  String                   @id @default(cuid())
+  organizationId      String
+  organization        Organization             @relation(fields: [organizationId], references: [id])
+  analysisId          String
+  analysis            QuantAnalysis            @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  scenarioId          String
+  scenario            QuantMitigationScenario  @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  simulationSeed      Int
+  iterationCount      Int
+  engineVersion       String
+  meanAnnualLoss      Decimal                  @db.Decimal(18, 2)
+  medianAnnualLoss    Decimal                  @db.Decimal(18, 2)
+  sle                 Decimal                  @db.Decimal(18, 2)
+  aro                 Decimal                  @db.Decimal(18, 6)
+  ale                 Decimal                  @db.Decimal(18, 2)
+  p90AnnualLoss       Decimal                  @db.Decimal(18, 2)
+  p95AnnualLoss       Decimal                  @db.Decimal(18, 2)
+  ciLower             Decimal                  @db.Decimal(18, 2)
+  ciUpper             Decimal                  @db.Decimal(18, 2)
+  rosiPercent         Decimal?                 @db.Decimal(18, 2)
+  lossExceedanceCurve Json
+  sensitivityTornado  Json
+  computedAt          DateTime                 @db.Timestamptz(6)
+
+  @@unique([scenarioId])
+  @@index([organizationId, analysisId])
 }

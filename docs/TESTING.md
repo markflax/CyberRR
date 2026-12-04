@@ -646,6 +646,18 @@ in G21); what they check is unchanged.
   Control Assessments tabs among the blade's working tabs; `tests/integration/policy-library.test.ts` expects five workflow record types after G15;
   `tests/integration/migrations.ts` keeps the G13 enum migration on rollback.
 
+### Quantitative analysis (G19)
+
+- `tests/unit/quant.test.ts`: seeded reproducibility, triangular mean, percentiles, loss exceedance
+  curve, rounding, ROSI arithmetic and vulnerability clamping.
+- `tests/unit/quant-authz.test.ts`: four `quant.*` permissions (89 total) and role holders.
+- `tests/integration/g19-quant.test.ts`: iteration cap, read-only after approval, stored seed on results.
+- `tests/e2e/quantitative.spec.ts`: create an analysis, add a mitigation scenario, run simulation and
+  open the comparison table.
+- Changed tests: permission totals raised to 89 in `findings-remediation`, `control-testing`,
+  `framework-library`, `global-search` and `my-work` unit tests; `docs-consistency` reads
+  `permissions.ts`.
+
 ### Engagement assessments (G15)
 
 - `tests/unit/engagement.test.ts`: lifecycle transitions, submission rules (including reviewer ≠
