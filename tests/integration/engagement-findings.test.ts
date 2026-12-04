@@ -84,11 +84,12 @@ describe("engagement finding rules runtime", () => {
     const accepted = await getDb().finding.findUniqueOrThrow({ where: { id: finding.id } });
     expect(accepted.status).toBe("OPEN");
 
-    await getFindingRiskProposal(manager, accepted.findingNumber);
-    const proposed = await proposeRiskFromFinding(manager, accepted.id, riskInput(categoryId));
+    const proposal = await getFindingRiskProposal(manager, accepted.findingNumber);
+    const proposed = await proposeRiskFromFinding(manager, accepted.id, { ...proposal.prefill, ...riskInput(categoryId) });
     const risk = await getDb().risk.findFirstOrThrow({ where: { riskNumber: proposed.riskNumber } });
     expect(risk.lifecycleStatus).toBe("DRAFT");
-    expect(risk.residualScore).toBeNull();
+    expect(risk.assessmentState).toBe("UNASSESSED");
+    expect([risk.inherentScore, risk.residualScore, risk.targetScore, risk.currentAssessmentId]).toEqual([null, null, null, null]);
   });
 
   it("dismisses proposed findings when rules no longer match after re-evaluation", async () => {
