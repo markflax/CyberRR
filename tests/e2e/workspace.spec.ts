@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { ensurePrimaryNavExpanded } from "./helpers/navigation";
 
 /**
  * Saved views and My Work (called My Workspace before G6), through the browser. A person saves the register's filters under
@@ -69,8 +70,8 @@ test("a person saves the register's filters as a view, applies it later, and is 
 
 test("a risk owner's workspace lists their own risks and leads to them", async ({ page }) => {
   await signInAs(page, "Carla Mendes");
-  await expect(page.getByRole("link", { name: "My Work", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "My Work", exact: true }).click();
+  await page.goto("/workspace");
+  await ensurePrimaryNavExpanded(page);
   await expect(page.getByRole("heading", { level: 1, name: "My Work" })).toBeVisible();
 
   for (const heading of ["My risks", "My assessments", "My approvals", "My treatments"]) {

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openThirdPartyVendors, vendorsTabs } from "./helpers/navigation";
 
 async function signInAs(page: Page, name: string) {
   await page.goto("/login");
@@ -11,13 +12,13 @@ async function signInAs(page: Page, name: string) {
 
 test("continuous monitoring and fourth-party navigation", async ({ page }) => {
   await signInAs(page, "Marcus Oyelaran");
-  const nav = page.getByRole("navigation", { name: "Primary" });
-  await nav.getByRole("button", { name: "Third-Party Risk Management" }).click();
-  await nav.getByRole("link", { name: "Overview" }).click();
+  await openThirdPartyVendors(page);
+  await page.goto("/vendors");
   await expect(page.getByRole("heading", { name: "Third-Party Risk Overview" })).toBeVisible();
-  await nav.getByRole("link", { name: "Continuous Monitoring" }).click();
+  const tabs = vendorsTabs(page);
+  await tabs.getByRole("link", { name: "Monitoring", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Continuous Monitoring" })).toBeVisible();
   await expect(page.getByText("unverified until a person confirms")).toBeVisible();
-  await nav.getByRole("link", { name: "Fourth-Party Risk" }).click();
+  await tabs.getByRole("link", { name: "Fourth-party", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Fourth-Party Risk" })).toBeVisible();
 });

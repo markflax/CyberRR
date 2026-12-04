@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { dashboardMetric, openSettingsLink } from "./helpers/navigation";
 
 /**
  * Business unit, legal entity and region scope, through the browser. An administrator limits a
@@ -20,7 +21,7 @@ async function signOut(page: Page) {
   await page.waitForURL("**/login**");
 }
 
-const metric = async (page: Page, key: string) => Number(await page.locator(`[data-metric="${key}"] [data-metric-value]`).innerText());
+const metric = dashboardMetric;
 
 async function exportedRiskNumbers(page: Page): Promise<string[]> {
   const response = await page.request.get("/api/v1/risks/export");
@@ -39,7 +40,7 @@ test("a regional user sees only their region's risks, and an administrator sets 
   await signOut(page);
 
   await signInAs(page, "Alex Novak");
-  await page.getByRole("link", { name: "Users and Permissions" }).click();
+  await openSettingsLink(page, "Users & Permissions");
   await page.getByLabel("Full name").fill(name);
   await page.getByLabel("Email address").fill(`e2e.regional.${stamp}@meridian-events.example`);
   await page.getByRole("checkbox", { name: /^Risk Assessor/ }).check();
@@ -58,7 +59,7 @@ test("a regional user sees only their region's risks, and an administrator sets 
   await signOut(page);
 
   await signInAs(page, name);
-  await expect(page.getByText(/excluded from every figure on this page/)).toBeVisible();
+  await expect(page.getByText(/excluded from (every figure on this page|these figures)/)).toBeVisible();
   expect(await metric(page, "activeRisks")).toBeLessThan(wideActive);
 
   const scopedNumbers = await exportedRiskNumbers(page);

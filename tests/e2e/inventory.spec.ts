@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openNavSection, openSettingsLink, primaryNav } from "./helpers/navigation";
 
 /**
  * Organization context and inventory through the browser: recording an asset, linking it to a
@@ -24,7 +25,9 @@ test("a risk manager records an asset, links it to a risk, and the risk appears 
   const name = `E2E ticket scanner fleet ${Date.now()}`;
   await signInAs(page, "Marcus Oyelaran");
 
-  await page.getByRole("link", { name: "Asset Inventory" }).click();
+  await openNavSection(page, "Risk");
+  await primaryNav(page).getByRole("link", { name: "Assets & Processes", exact: true }).click();
+  await page.getByRole("navigation", { name: "Assets & Processes sections" }).getByRole("link", { name: "Assets", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Asset Inventory" })).toBeVisible();
   await page.getByRole("link", { name: "New asset" }).click();
 
@@ -101,7 +104,7 @@ test("the risk manager retires an asset with a reason and the register filters c
 test("an administrator adds a region; other roles do not see organization structure", async ({ page }) => {
   const region = `E2E Region ${Date.now()}`;
   await signInAs(page, "Alex Novak");
-  await page.getByRole("link", { name: "Organization Structure" }).click();
+  await openSettingsLink(page, "Organization Structure");
   await expect(page.getByRole("heading", { name: "Organization Structure" })).toBeVisible();
   const form = page.getByRole("form", { name: "Add a region" });
   await form.getByLabel("Name").fill(region);

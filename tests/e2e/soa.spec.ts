@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { ensurePrimaryNavExpanded, openNavSection, primaryNav } from "./helpers/navigation";
 
 /**
  * Statement of Applicability (G13) through the browser, on the demo statement built from the
@@ -37,8 +38,9 @@ test.describe("Statement of Applicability", () => {
 
   test("the compliance manager prepares a change and submits it, and is not offered the approval", async ({ page }) => {
     await signInAs(page, "Andre Dubois");
-    const nav = page.getByRole("navigation", { name: "Primary" });
-    await nav.getByRole("button", { name: "Compliance" }).click();
+    await ensurePrimaryNavExpanded(page);
+    await openNavSection(page, "Compliance");
+    const nav = primaryNav(page);
     await nav.getByRole("link", { name: "Statement of Applicability" }).click();
     await page.waitForURL("**/soa");
     await nav.getByRole("link", { name: "Controls", exact: true }).click();

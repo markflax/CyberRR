@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { dashboardMetric, openSettingsLink } from "./helpers/navigation";
 
 /**
  * First vertical slice, through the browser:
@@ -21,7 +22,7 @@ async function signOut(page: Page) {
   await page.waitForURL("**/login**");
 }
 
-const metric = async (page: Page, key: string) => Number(await page.locator(`[data-metric="${key}"] [data-metric-value]`).innerText());
+const metric = dashboardMetric;
 
 const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 
@@ -305,7 +306,7 @@ test("an administrator adds a user, changes their roles and deactivates them; ot
   const stamp = Date.now();
   const name = `E2E Person ${stamp}`;
   await signInAs(page, "Alex Novak");
-  await page.getByRole("link", { name: "Users and Permissions" }).click();
+  await openSettingsLink(page, "Users & Permissions");
   await page.waitForURL("**/admin/users");
 
   await page.getByLabel("Full name").fill(name);
@@ -342,7 +343,7 @@ test("an administrator adds a user, changes their roles and deactivates them; ot
   await signOut(page);
   await expect(page.getByLabel("Sign in as demonstration persona").locator("option", { hasText: name })).toHaveCount(0);
   await signInAs(page, "Marcus Oyelaran");
-  await expect(page.getByRole("link", { name: "Users and Permissions" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Users & Permissions" })).toHaveCount(0);
   await page.goto("/admin/users");
   await expect(page.getByText("You are not authorized to manage users.")).toBeVisible();
 });

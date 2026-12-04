@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openThirdPartyVendors, vendorsTabs } from "./helpers/navigation";
 
 async function signInAs(page: Page, name: string) {
   await page.goto("/login");
@@ -13,9 +14,8 @@ test("a risk manager adds a vendor, sees a recommended tier and confirms it", as
   const vendorName = `E2E Cloud Vendor ${Date.now()}`;
   await signInAs(page, "Marcus Oyelaran");
 
-  const nav = page.getByRole("navigation", { name: "Primary" });
-  await nav.getByRole("button", { name: "Third-Party Risk Management" }).click();
-  await nav.getByRole("link", { name: "Vendor Inventory" }).click();
+  await openThirdPartyVendors(page);
+  await vendorsTabs(page).getByRole("link", { name: "Inventory", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Vendor Inventory" })).toBeVisible();
   await page.getByRole("link", { name: "New vendor" }).click();
 
