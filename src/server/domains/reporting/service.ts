@@ -249,6 +249,9 @@ export async function compareReportSnapshots(ctx: RequestContext, raw: unknown) 
   }
 
   const comparableVersions = fromSnap.metricsVersion === toSnap.metricsVersion;
+  const metricsNote = comparableVersions
+    ? null
+    : "These snapshots were computed with different metric definitions, so values are shown side by side but not subtracted.";
   const sections: SectionComparison[] = [];
   for (const fromSection of fromSnap.sections) {
     const toSection = toSnap.sections.find((s) => s.domainKey === fromSection.domainKey);
@@ -257,16 +260,20 @@ export async function compareReportSnapshots(ctx: RequestContext, raw: unknown) 
     const defs = fromSection.definitions as { metrics?: { key: string; label: string }[] };
     for (const m of defs.metrics ?? []) labels[m.key] = m.label;
     const compared = compareSections(fromSection, toSection, labels);
-    sections.push({ domainKey: fromSection.domainKey, ...compared });
+    const sectionComparable = comparableVersions && compared.metricsComparable;
+    sections.push({
+      domainKey: fromSection.domainKey,
+      metricsComparable: sectionComparable,
+      metricsNote: sectionComparable ? compared.metricsNote : metricsNote,
+      metrics: sectionComparable ? compared.metrics : compared.metrics.map((m) => ({ ...m, delta: null })),
+    });
   }
 
   return {
     from: { id: fromSnap.id, label: fromSnap.label, capturedAt: fromSnap.capturedAt, period: fromSnap.period, metricsVersion: fromSnap.metricsVersion },
     to: { id: toSnap.id, label: toSnap.label, capturedAt: toSnap.capturedAt, period: toSnap.period, metricsVersion: toSnap.metricsVersion },
     metricsComparable: comparableVersions,
-    metricsNote: comparableVersions
-      ? null
-      : "These snapshots were computed with different metric definitions, so values are shown side by side but not subtracted.",
+    metricsNote,
     sections,
   };
 }
