@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { Shell } from "@/components/shell/ShellClient";
 import { label } from "@/lib/format";
@@ -12,6 +13,7 @@ import {
 } from "@/lib/navigation";
 import { getContext } from "@/server/auth/session";
 import { can, type RequestContext } from "@/server/authz/authorize";
+import { EXTERNAL_ROLES } from "@/server/authz/permissions";
 import { getDb } from "@/server/db";
 import { countMyExceptionApprovals } from "@/server/domains/exception/service";
 import { countMyUnreadNotifications } from "@/server/domains/notification/service";
@@ -58,6 +60,9 @@ function filterSection(ctx: RequestContext, section: NavSection, counts: NavCoun
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const ctx = await getContext();
+  if (ctx.roles.length > 0 && ctx.roles.every((r) => EXTERNAL_ROLES.includes(r))) {
+    redirect("/vendor-portal");
+  }
   const [organization, cookieStore, workApprovals, exceptionApprovals, unread] = await Promise.all([
     getDb().organization.findUniqueOrThrow({ where: { id: ctx.organizationId }, select: { name: true, isDemo: true } }),
     cookies(),

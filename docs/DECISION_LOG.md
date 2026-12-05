@@ -2097,3 +2097,25 @@ full analyst dashboard with fifteen tiles and three heat maps on one page.
 5. **`RISK_METRICS` and `METRICS_VERSION` unchanged** for position snapshot compatibility.
 
 **Consequence.** G26 proceeds on `main` without navigation rework.
+
+## ADR-048: Vendor respondent portal (platform phase G26)
+
+**Status:** accepted. Implements G26 of the platform plan (decision M8).
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261229000000_g26_enums` and `20261229000100_vendor_portal` add
+   `EngagementResponseSource`, `VendorPortalInvitation`, `VendorPortalFollowUp`, integrity triggers and
+   revoked DELETE for the application role.
+2. **Feature flag.** `VENDOR_PORTAL_ENABLED` defaults to false; staff workflows are unchanged when off.
+   Invitation email delivery stays behind `NOTIFY_EMAIL_ENABLED` (M10).
+3. **Separate realm.** `VENDOR_RESPONDENT` receives only `vendorPortal.view`, `vendorPortal.respond` and
+   `vendorPortal.upload`. The application layout and generic API handler refuse external-only sessions on
+   internal routes. Portal routes live under `/vendor-portal` with a minimal shell (no product navigation).
+4. **Scope.** One invitation binds one email to one vendor-linked `EngagementAssessment`. Token is stored
+   as SHA-256; accept provisions or reuses a respondent user without internal roles.
+5. **Provenance.** Portal saves set `responseSource` to `VENDOR_PORTAL` and the UI labels them
+   **provided by vendor, not verified**. Staff saves remain `INTERNAL`.
+6. **Rate limits.** In-process per-user limits on portal mutations (documented limitation; no shared store).
+
+**Consequence.** G27 adds reporting snapshots and period comparison.

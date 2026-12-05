@@ -34,5 +34,5 @@ export const ROLE_SUMMARIES: { key: string; summary: string }[] = [
   { key: "PROCUREMENT", summary: "Maintains vendors they are named on and exports the inventory. Cannot confirm or override tiering. View access up to Internal elsewhere." },
   { key: "PRIVACY_OFFICER", summary: "View access, including Confidential records. Privacy review arrives in a later phase." },
   { key: "EXTERNAL_AUDITOR", summary: "No access to internal records. Time-boxed auditor access arrives in a later phase." },
-  { key: "VENDOR_RESPONDENT", summary: "No access to internal records. The vendor portal arrives in a later phase." },
+  { key: "VENDOR_RESPONDENT", summary: "Vendor respondent portal only (G26): one invited questionnaire at a time when the portal is enabled." },
 ];

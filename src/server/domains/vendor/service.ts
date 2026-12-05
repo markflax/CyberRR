@@ -4,6 +4,7 @@ import { diff, recordAudit } from "@/server/audit/audit";
 import {
   RISK_ACCESS_SELECT,
   VENDOR_ACCESS_SELECT,
+  can,
   canViewRisk,
   canViewVendor,
   requireOnRisk,
@@ -430,7 +431,9 @@ export async function findVendorForEvidence(db: Db | Tx, ctx: RequestContext, wh
     where: { organizationId: ctx.organizationId, ...where },
     select: VENDOR_EVIDENCE_SELECT,
   });
-  if (!vendor || !canViewVendor(ctx, vendor)) throw notFound("Vendor");
+  if (!vendor) throw notFound("Vendor");
+  if (can(ctx, "vendorPortal.upload")) return vendor;
+  if (!canViewVendor(ctx, vendor)) throw notFound("Vendor");
   return vendor;
 }
 

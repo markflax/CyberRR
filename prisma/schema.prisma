@@ -614,6 +614,8 @@ model Organization {
   vendorDependencies        VendorDependency[]
   vendorProductMappings     VendorProductMapping[]
   monitoringReviewLinks     MonitoringReviewLink[]
+  vendorPortalInvitations   VendorPortalInvitation[]
+  vendorPortalFollowUps     VendorPortalFollowUp[]
 }
 
 model LegalEntity {
@@ -893,6 +895,10 @@ model User {
   monitoringSignalsVerified        MonitoringSignal[]            @relation("MonitoringSignalVerifiedBy")
   vendorDependenciesCreated        VendorDependency[]            @relation("VendorDependencyCreatedBy")
   vendorProductMappingsCreated     VendorProductMapping[]        @relation("VendorProductMappingCreatedBy")
+  vendorPortalInvitationsCreated   VendorPortalInvitation[]      @relation("VendorPortalInvitationCreatedBy")
+  vendorPortalInvitationsRevoked   VendorPortalInvitation[]      @relation("VendorPortalInvitationRevokedBy")
+  vendorPortalRespondentInvites    VendorPortalInvitation[]      @relation("VendorPortalRespondent")
+  vendorPortalFollowUpsCreated     VendorPortalFollowUp[]        @relation("VendorPortalFollowUpCreatedBy")
 
   @@index([organizationId, isActive])
 }
@@ -4829,6 +4835,7 @@ model EngagementAssessment {
   campaignIssuance  AssessmentCampaignIssuance?
   scheduleIssuance  AssessmentScheduleIssuance?
   vendorIntake      VendorIntake?
+  portalInvitations VendorPortalInvitation[]
 
   @@unique([organizationId, assessmentNumber])
   @@index([organizationId, status])
@@ -5005,6 +5012,24 @@ model EngagementAssessmentAssignment {
   @@index([organizationId])
 }
 
+enum EngagementResponseSource {
+  INTERNAL
+  VENDOR_PORTAL
+}
+
+enum VendorPortalInvitationStatus {
+  PENDING
+  ACTIVE
+  SUBMITTED
+  EXPIRED
+  REVOKED
+}
+
+enum VendorPortalFollowUpStatus {
+  OPEN
+  ANSWERED
+}
+
 /// One autosaved answer to a template question within an assessment.
 model EngagementAssessmentResponse {
   id             String               @id @default(cuid())
@@ -5014,6 +5039,8 @@ model EngagementAssessmentResponse {
   assessment     EngagementAssessment @relation(fields: [assessmentId], references: [id])
   questionKey    String
   value          Json                 @default("{}")
+  /// INTERNAL for staff-recorded answers; VENDOR_PORTAL when the vendor respondent saved it (not verified by the organization).
+  responseSource EngagementResponseSource @default(INTERNAL)
   updatedById    String
   updatedBy      User                 @relation(fields: [updatedById], references: [id])
   updatedAt      DateTime             @updatedAt @db.Timestamptz(6)
@@ -5021,6 +5048,59 @@ model EngagementAssessmentResponse {
 
   @@unique([assessmentId, questionKey])
   @@index([organizationId])
+}
+
+/// Time-boxed invitation for an external vendor respondent to complete one engagement assessment (G26).
+model VendorPortalInvitation {
+  id                     String                       @id @default(cuid())
+  organizationId         String
+  organization           Organization                 @relation(fields: [organizationId], references: [id])
+  vendorId               String
+  vendor                 Vendor                       @relation(fields: [vendorId], references: [id])
+  engagementAssessmentId String
+  engagementAssessment   EngagementAssessment         @relation(fields: [engagementAssessmentId], references: [id])
+  inviteeEmail           String
+  inviteeName            String?
+  respondentUserId       String?
+  respondentUser         User?                        @relation("VendorPortalRespondent", fields: [respondentUserId], references: [id], onDelete: SetNull)
+  tokenHash              String
+  status                 VendorPortalInvitationStatus @default(PENDING)
+  expiresAt              DateTime                     @db.Timestamptz(6)
+  acceptedAt             DateTime?                    @db.Timestamptz(6)
+  submittedAt            DateTime?                    @db.Timestamptz(6)
+  revokedAt              DateTime?                    @db.Timestamptz(6)
+  revokedById            String?
+  revokedBy              User?                        @relation("VendorPortalInvitationRevokedBy", fields: [revokedById], references: [id], onDelete: SetNull)
+  createdById            String
+  createdBy              User                         @relation("VendorPortalInvitationCreatedBy", fields: [createdById], references: [id])
+  createdAt              DateTime                     @default(now()) @db.Timestamptz(6)
+  rowVersion             Int                          @default(1)
+
+  followUps VendorPortalFollowUp[]
+
+  @@unique([organizationId, tokenHash])
+  @@index([organizationId, vendorId])
+  @@index([organizationId, engagementAssessmentId])
+  @@index([respondentUserId])
+}
+
+/// Staff follow-up question or document request to a vendor respondent on an open portal invitation.
+model VendorPortalFollowUp {
+  id             String                     @id @default(cuid())
+  organizationId String
+  organization   Organization               @relation(fields: [organizationId], references: [id])
+  invitationId   String
+  invitation     VendorPortalInvitation     @relation(fields: [invitationId], references: [id])
+  message        String
+  status         VendorPortalFollowUpStatus @default(OPEN)
+  responseNote   String?
+  respondedAt    DateTime?                  @db.Timestamptz(6)
+  createdById    String
+  createdBy      User                       @relation("VendorPortalFollowUpCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime                   @default(now()) @db.Timestamptz(6)
+  rowVersion     Int                        @default(1)
+
+  @@index([organizationId, invitationId])
 }
 
 /// People named as reviewers for an assessment. The assessor is never among them.
@@ -5457,6 +5537,7 @@ model Vendor {
   dependencies        VendorDependency[]        @relation("VendorDependencies")
   dependedOnBy        VendorDependency[]        @relation("VendorDependencyProvider")
   productMappings     VendorProductMapping[]
+  portalInvitations   VendorPortalInvitation[]
 
   searchVector Unsupported("tsvector")? @default(dbgenerated("search_document(((COALESCE(\"vendorNumber\", ''::text) || ' '::text) || COALESCE(\"legalName\", ''::text)), ((((COALESCE(\"tradingName\", ''::text) || ' '::text) || COALESCE(\"contractSummary\", ''::text)) || ' '::text) || COALESCE(headquarters, ''::text)))"))
 

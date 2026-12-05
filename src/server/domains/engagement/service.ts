@@ -439,7 +439,12 @@ export async function saveEngagementResponse(ctx: RequestContext, assessmentNumb
     if (existing) {
       await tx.engagementAssessmentResponse.update({
         where: { id: existing.id },
-        data: { value: input.value as Prisma.InputJsonValue, updatedById: ctx.userId, rowVersion: { increment: 1 } },
+        data: {
+          value: input.value as Prisma.InputJsonValue,
+          updatedById: ctx.userId,
+          responseSource: "INTERNAL",
+          rowVersion: { increment: 1 },
+        },
       });
     } else {
       await tx.engagementAssessmentResponse.create({
@@ -449,6 +454,7 @@ export async function saveEngagementResponse(ctx: RequestContext, assessmentNumb
           questionKey: input.questionKey,
           value: input.value as Prisma.InputJsonValue,
           updatedById: ctx.userId,
+          responseSource: "INTERNAL",
         },
       });
     }
@@ -718,7 +724,7 @@ export async function getEngagementDetail(ctx: RequestContext, assessmentNumber:
       createdBy: PERSON,
       template: { select: { id: true, templateNumber: true, name: true } },
       assignments: { include: { assignee: PERSON, assignedBy: PERSON } },
-      responses: { select: { questionKey: true, value: true, rowVersion: true, updatedAt: true, updatedBy: PERSON } },
+      responses: { select: { questionKey: true, value: true, rowVersion: true, updatedAt: true, responseSource: true, updatedBy: PERSON } },
       reviewers: { include: { user: PERSON } },
       instances: {
         orderBy: { submittedAt: "desc" },

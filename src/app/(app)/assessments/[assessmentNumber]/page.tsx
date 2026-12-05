@@ -14,7 +14,10 @@ import { Alert, PageHeader, Panel, StatusBadge } from "@/components/ui";
 import { assessmentTypeLabel, ENGAGEMENT_STATUS_LABEL } from "@/lib/engagement";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { getContext } from "@/server/auth/session";
+import { VendorPortalStaffPanel } from "@/components/VendorPortalStaffPanel";
 import { getEngagementDetail } from "@/server/domains/engagement/service";
+import { vendorPortalEnabled } from "@/server/domains/vendor/portal/config";
+import { listPortalInvitationsForAssessment } from "@/server/domains/vendor/portal/service";
 import { getDb } from "@/server/db";
 
 export async function generateMetadata({ params }: { params: Promise<{ assessmentNumber: string }> }): Promise<Metadata> {
@@ -34,6 +37,13 @@ export default async function EngagementDetailPage({ params, searchParams }: { p
     select: { id: true, name: true },
     take: 200,
   });
+  const vendorLink = await getDb().engagementAssessment.findFirst({
+    where: { organizationId: ctx.organizationId, assessmentNumber },
+    select: { vendorId: true },
+  });
+  const portalInvitations =
+    vendorLink?.vendorId && can.manage ? await listPortalInvitationsForAssessment(ctx, assessmentNumber).catch(() => []) : [];
+  const portalEnabled = vendorPortalEnabled();
   const pendingStep = assessment.instances[0]?.steps.find((s) => s.status === "PENDING");
 
   return (
@@ -80,6 +90,9 @@ export default async function EngagementDetailPage({ params, searchParams }: { p
               <div><dt className="text-muted text-xs">Due</dt><dd>{assessment.dueOn ? fmtDate(assessment.dueOn) : "Not set"}</dd></div>
             </dl>
           </Panel>
+          {vendorLink?.vendorId && can.manage && (
+            <VendorPortalStaffPanel assessmentNumber={assessment.assessmentNumber} invitations={portalInvitations} portalEnabled={portalEnabled} />
+          )}
           {can.manage && assessment.status !== "UNDER_REVIEW" && (
             <Panel title="Assignments">
               <EngagementAssignForm assessmentNumber={assessment.assessmentNumber} rowVersion={assessment.rowVersion} people={people} />
@@ -102,14 +115,18 @@ export default async function EngagementDetailPage({ params, searchParams }: { p
                   {sec.questions.map((q) => {
                     const existing = assessment.responses.find((r) => r.questionKey === q.questionKey);
                     return (
-                      <EngagementQuestionForm
-                        key={q.questionKey}
-                        assessmentNumber={assessment.assessmentNumber}
-                        questionKey={q.questionKey}
-                        prompt={q.prompt}
-                        questionType={q.questionType}
-                        initialValue={existing?.value}
-                      />
+                      <div key={q.questionKey}>
+                        {existing?.responseSource === "VENDOR_PORTAL" && (
+                          <p className="text-muted mb-1 text-xs">Provided by vendor, not verified</p>
+                        )}
+                        <EngagementQuestionForm
+                          assessmentNumber={assessment.assessmentNumber}
+                          questionKey={q.questionKey}
+                          prompt={q.prompt}
+                          questionType={q.questionType}
+                          initialValue={existing?.value}
+                        />
+                      </div>
                     );
                   })}
                 </div>

@@ -38,7 +38,7 @@ function risk(overrides: Partial<RiskAccessFields> = {}): RiskAccessFields {
 describe("role matrix", () => {
   it("defines grants for all twenty-two roles using only known permissions", () => {
     expect(ALL_ROLES).toHaveLength(22);
-    expect(PERMISSIONS).toHaveLength(95);
+    expect(PERMISSIONS).toHaveLength(98);
     for (const role of ALL_ROLES) {
       for (const permission of Object.keys(ROLE_GRANTS[role])) expect(PERMISSIONS).toContain(permission);
     }
@@ -51,13 +51,16 @@ describe("role matrix", () => {
     }
   });
 
-  it("gives the external auditor and the vendor respondent no permission at all", () => {
+  it("gives the external auditor no permission and the vendor respondent portal-only grants", () => {
     expect([...EXTERNAL_ROLES].sort()).toEqual(["EXTERNAL_AUDITOR", "VENDOR_RESPONDENT"]);
-    for (const role of EXTERNAL_ROLES) {
-      expect(ROLE_GRANTS[role], role).toEqual({});
-      for (const p of PERMISSIONS) expect(can(ctx([role]), p), `${role} ${p}`).toBe(false);
-      expect(canViewRisk(ctx([role], "x"), risk({ classification: "PUBLIC", ownerId: "x" })), role).toBe(false);
+    expect(ROLE_GRANTS.EXTERNAL_AUDITOR).toEqual({});
+    for (const p of PERMISSIONS) expect(can(ctx(["EXTERNAL_AUDITOR"]), p), `EXTERNAL_AUDITOR ${p}`).toBe(false);
+    expect(Object.keys(ROLE_GRANTS.VENDOR_RESPONDENT).sort()).toEqual(["vendorPortal.respond", "vendorPortal.upload", "vendorPortal.view"].sort());
+    for (const p of PERMISSIONS) {
+      const expected = p.startsWith("vendorPortal.");
+      expect(can(ctx(["VENDOR_RESPONDENT"]), p), `VENDOR_RESPONDENT ${p}`).toBe(expected);
     }
+    expect(canViewRisk(ctx(["VENDOR_RESPONDENT"], "x"), risk({ classification: "PUBLIC", ownerId: "x" }))).toBe(false);
   });
 
   it("gives the four new internal roles view access only, at a clearance below Restricted, except that a control tester maintains and reviews evidence and performs control tests", () => {
@@ -121,6 +124,7 @@ describe("role matrix", () => {
     expect(grantScope(["CYBER_RISK_MANAGER"], "evidence.manage")).toBe("any");
     expect(can(ctx(["EXTERNAL_AUDITOR"]), "evidence.view")).toBe(false);
     expect(can(ctx(["VENDOR_RESPONDENT"]), "evidence.view")).toBe(false);
+    expect(can(ctx(["VENDOR_RESPONDENT"]), "vendorPortal.upload")).toBe(true);
   });
 
   it("restricts audit history to oversight roles", () => {

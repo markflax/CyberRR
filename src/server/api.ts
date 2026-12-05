@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getOptionalContext } from "@/server/auth/session";
 import type { RequestContext } from "@/server/authz/authorize";
+import { EXTERNAL_ROLES } from "@/server/authz/permissions";
 import { AppError, HTTP_STATUS, forbidden, validation } from "@/server/errors";
 import { crossSiteProblem, ownOrigins } from "@/server/request-origin";
 
@@ -21,6 +22,11 @@ export async function apiHandler(request: Request, fn: (ctx: RequestContext) => 
     if (refusal) throw forbidden(refusal);
     const ctx = await getOptionalContext();
     if (!ctx) return problem(401, "UNAUTHENTICATED", "Sign in to use this endpoint.");
+    const path = new URL(request.url).pathname;
+    const portalApi = path.startsWith("/api/v1/vendor-portal");
+    if (!portalApi && ctx.roles.length > 0 && ctx.roles.every((r) => EXTERNAL_ROLES.includes(r))) {
+      return problem(403, "FORBIDDEN", "You do not have access to this endpoint.");
+    }
     return await fn(ctx);
   } catch (error) {
     if (error instanceof AppError) return problem(HTTP_STATUS[error.code], error.code, error.message, error.issues);
