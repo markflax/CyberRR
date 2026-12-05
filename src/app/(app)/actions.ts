@@ -1702,3 +1702,19 @@ export async function returnQuantAnalysisAction(analysisNumber: string, input: R
   return result;
 }
 
+export async function createVendorPortalInvitationAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => import("@/server/domains/vendor/portal/service").then((m) => m.createVendorPortalInvitation(ctx, input)));
+  if (result.ok) revalidatePath(`/assessments/${(input.assessmentNumber as string) ?? ""}`);
+  return result;
+}
+
+export async function revokeVendorPortalInvitationAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => import("@/server/domains/vendor/portal/service").then((m) => m.revokeVendorPortalInvitation(ctx, input)));
+  if (result.ok) revalidatePath("/assessments");
+  return result;
+}
+
+export async function createVendorPortalFollowUpAction(input: Record<string, unknown>) {
+  return run((ctx) => import("@/server/domains/vendor/portal/service").then((m) => m.createVendorPortalFollowUp(ctx, input)));
+}
+

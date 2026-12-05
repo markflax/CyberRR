@@ -34,8 +34,9 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G23: due diligence and vendor assessments | delivered: vendor evidence with due-diligence roles, `EvidenceAttestationDetail`, six original questionnaire starters plus licensed-template attestation on publish; vendor-linked engagement assessments; finding and exception presets; Due Diligence through Vendor Exceptions tabs; no new permissions (95); see [VENDOR_DUE_DILIGENCE.md](VENDOR_DUE_DILIGENCE.md) and ADR-044 |
 | G24: contract security reviews and offboarding | delivered: `VendorContract` (CTR-) with the spec's 21-requirement checklist, legal sign-off by `LEGAL_REVIEWER`, expiry derived when read and contract reminders for named vendor owners; offboarding checklist with evidence, independent validation and archive on completion; Contract Reviews and Offboarding tabs; no new permissions (95); see [VENDOR_CONTRACTS.md](VENDOR_CONTRACTS.md) and ADR-045 |
 | G25: continuous monitoring and fourth-party risk | delivered: monitoring signals (`SIG-`), vendor dependencies, KEV product mappings, concentration analysis, idempotent monitoring review findings, Third-Party Overview/Monitoring/Fourth-Party tabs; no new permissions (95); see [VENDOR_MONITORING.md](VENDOR_MONITORING.md) and ADR-046 |
-| UX1: navigation and executive dashboard simplification | delivered: six sidebar sections, in-page tabs, Settings pinned, role-based landing, slim Executive Overview and `/dashboard/metrics`, approvals nav badges, updated unavailable-metric copy (ADR-047); G26 next |
-| G26 to G41 | G26 vendor portal next; remainder not started; see section 8 of the plan |
+| UX1: navigation and executive dashboard simplification | delivered: six sidebar sections, in-page tabs, Settings pinned, role-based landing, slim Executive Overview and `/dashboard/metrics`, approvals nav badges, updated unavailable-metric copy (ADR-047) |
+| G26: vendor respondent portal | delivered: `VENDOR_PORTAL_ENABLED` off by default; time-boxed `VendorPortalInvitation`, follow-up requests, separate `/vendor-portal` realm, `EngagementAssessmentResponse.responseSource`, E3 uploads; three `vendorPortal.*` permissions (98 total); see [VENDOR_PORTAL.md](VENDOR_PORTAL.md) and ADR-048 |
+| G27 to G41 | G27 reporting snapshots next; remainder not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -48,7 +49,7 @@ folded into the platform plan.
 | Global search | across risks, exceptions, policies, controls, evidence documents, assets, business processes and vendors by identifier, title and description, with PostgreSQL full-text search; each type only with its view permission and visibility; at most five results per type; see [GLOBAL_SEARCH.md](GLOBAL_SEARCH.md) |
 | Authentication | next-auth sessions; development sign-in outside production |
 | Integrations | `/admin/integrations` (`integration.view`): catalog status for every spec-named connector; CISA KEV sync when `INTEGRATION_CISA_KEV_ENABLED` is true; threat indicators with source and verification status; `npm run jobs:run -- --job integration_sync`; inbound webhooks at `/api/v1/integrations/webhooks/{org}/{connector}` |
-| Authorization | 22 roles, 95 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets, business processes and vendors |
+| Authorization | 22 roles, 98 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets, business processes and vendors |
 | Organization hierarchy | legal entities, regions, business units as risk, exception and inventory attributes and filters; administered at `/admin/organization` (create, rename, place a business unit in a legal entity and region; reason required; names unique ignoring case; audited; no deletion) |
 | Asset inventory | `/inventory/assets`: register with filters (kind, data classification, status, owner, business unit, region, crown jewels only), saved views, column chooser and CSV export; create, edit with concurrency check, retire and reactivate with reason (no deletion); detail page with related risks, business processes and exceptions (hidden ones counted), comments and history; CSV import with check, all-or-nothing import and provenance |
 | Business processes | `/inventory/processes`: register, saved views, export; create, edit, retire and reactivate; stated criticality and recovery time and point objectives; link and unlink the assets a process depends on |
@@ -58,6 +59,7 @@ folded into the platform plan.
 | Contract reviews | `/vendors/contracts` (`vendor.*`): CTR- records, 21-item security checklist (not legal approval), legal sign-off by Legal Reviewer, end and renewal reminders; see [VENDOR_CONTRACTS.md](VENDOR_CONTRACTS.md) |
 | Vendor offboarding | `/vendors/offboarding` (`vendor.*`): ten-step checklist with optional evidence, owner completion and independent validation; see [VENDOR_CONTRACTS.md](VENDOR_CONTRACTS.md) |
 | Vendor monitoring | `/vendors`, `/vendors/monitoring`, `/vendors/fourth-party` (`vendor.*`): monitoring signals, KEV exposure via product mappings, concentration analysis and proposed monitoring findings; see [VENDOR_MONITORING.md](VENDOR_MONITORING.md) |
+| Vendor respondent portal | `/vendor-portal` (`vendorPortal.*`, `VENDOR_PORTAL_ENABLED`): invitation accept link, questionnaire, follow-ups and E3 uploads labelled not verified; staff invitations on vendor-linked assessments; see [VENDOR_PORTAL.md](VENDOR_PORTAL.md) |
 | Inventory links | Assets and Processes tab on a risk: link and unlink assets, processes and vendors (needs risk edit on the risk and view access to the target record; audited on the risk); an exception scope item may point at an asset the requester can see |
 | Risk register | create, edit (with concurrency check), standardized statement, identifiers, search, filters, sort, paging |
 | Ownership | explicit owner assignment; owner required to leave Draft (service and database) |
@@ -291,6 +293,12 @@ add monitoring signals, vendor dependencies, product mappings and monitoring rev
 `MONITORING_SIGNAL` counter kind; no existing row changes. Apply them with `npm run db:deploy` and
 `npm run db:generate`; the protections check refuses requests until the new triggers, checks and revoked
 DELETE privileges are present.
+
+The G26 migrations (`20261229000000_g26_enums`, `20261229000100_vendor_portal`) are additive: they add
+`EngagementResponseSource` on responses (default `INTERNAL`), vendor portal invitation and follow-up tables,
+integrity triggers and revoked DELETE for the application role; no existing row changes meaning. Apply them
+with `npm run db:deploy` and `npm run db:generate`. The portal UI and APIs stay off until
+`VENDOR_PORTAL_ENABLED` is `true`.
 
 ## Repository
 

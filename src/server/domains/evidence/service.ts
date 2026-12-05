@@ -91,6 +91,8 @@ export interface EvidenceDeps extends UploadDeps {
   subjectLabel?: string;
   /** When set, the document must be linked to this record (untrusted: validated here). */
   scope?: unknown;
+  /** G26: vendor portal upload — caller already scoped the respondent to the vendor. */
+  portalAttach?: boolean;
 }
 
 const PERSON = { select: { id: true, name: true, title: true } } as const;
@@ -337,7 +339,11 @@ export async function createEvidence(ctx: RequestContext, ref: EvidenceSubjectRe
   const input = parse(evidenceCreateSchema, raw);
   const db = getDb();
   const subject = await findSubject(db, ctx, ref.type, { id: ref.id });
-  subject.require(ctx, "attach");
+  if (deps.portalAttach) {
+    if (!can(ctx, "vendorPortal.upload")) throw forbidden();
+  } else {
+    subject.require(ctx, "attach");
+  }
   assertWritable(subject);
   if (!isValidRole(subject.type, input.role)) throw invalidRole(subject);
   if (input.required || input.retainUntil) subject.require(ctx, "manage");
@@ -360,7 +366,11 @@ export async function createEvidence(ctx: RequestContext, ref: EvidenceSubjectRe
 
   return db.$transaction(async (tx) => {
     const locked = await lockSubject(tx, ctx, subject);
-    locked.require(ctx, "attach");
+    if (deps.portalAttach) {
+      if (!can(ctx, "vendorPortal.upload")) throw forbidden();
+    } else {
+      locked.require(ctx, "attach");
+    }
     assertWritable(locked);
     if ((await tx.evidenceLink.count({ where: linkWhere(subject) })) >= locked.maxDocuments) {
       throw workflow(`This record can hold at most ${locked.maxDocuments} documents.`);

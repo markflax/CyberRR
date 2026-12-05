@@ -66,4 +66,11 @@ describe("UX1 navigation visibility", () => {
     const labels = NAV_SECTIONS.flatMap((s) => s.items.map((i) => i.label));
     expect(labels).not.toContain("Notifications");
   });
+
+  it("shows no privileged navigation for vendor respondents", () => {
+    const links = countNavLinks(ctx(["VENDOR_RESPONDENT"]));
+    expect(links).toBeLessThan(5);
+    expect(SETTINGS_SECTION.items.filter((i) => visible(ctx(["VENDOR_RESPONDENT"]), i))).toHaveLength(0);
+    expect(visible(ctx(["VENDOR_RESPONDENT"]), { label: "Risk Register", href: "/risks", enabled: true, permission: "risk.view" })).toBe(false);
+  });
 });
