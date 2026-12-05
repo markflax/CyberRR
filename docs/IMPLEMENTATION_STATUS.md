@@ -59,6 +59,7 @@ folded into the platform plan.
 | Contract reviews | `/vendors/contracts` (`vendor.*`): CTR- records, 21-item security checklist (not legal approval), legal sign-off by Legal Reviewer, end and renewal reminders; see [VENDOR_CONTRACTS.md](VENDOR_CONTRACTS.md) |
 | Vendor offboarding | `/vendors/offboarding` (`vendor.*`): ten-step checklist with optional evidence, owner completion and independent validation; see [VENDOR_CONTRACTS.md](VENDOR_CONTRACTS.md) |
 | Vendor monitoring | `/vendors`, `/vendors/monitoring`, `/vendors/fourth-party` (`vendor.*`): monitoring signals, KEV exposure via product mappings, concentration analysis and proposed monitoring findings; see [VENDOR_MONITORING.md](VENDOR_MONITORING.md) |
+| Vendor respondent portal | `/vendor-portal` (`vendorPortal.*`, `VENDOR_PORTAL_ENABLED`): invitation accept link, questionnaire, follow-ups and E3 uploads labelled not verified; staff invitations on vendor-linked assessments; see [VENDOR_PORTAL.md](VENDOR_PORTAL.md) |
 | Inventory links | Assets and Processes tab on a risk: link and unlink assets, processes and vendors (needs risk edit on the risk and view access to the target record; audited on the risk); an exception scope item may point at an asset the requester can see |
 | Risk register | create, edit (with concurrency check), standardized statement, identifiers, search, filters, sort, paging |
 | Ownership | explicit owner assignment; owner required to leave Draft (service and database) |
