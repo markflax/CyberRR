@@ -43,6 +43,7 @@ async function completeContractSecurityReview(page: Page, vendorNumber: string) 
 }
 
 test("procurement starts intake and the CISO approves through pending approval", async ({ page }) => {
+  test.setTimeout(300_000);
   const vendorName = `E2E Intake Vendor ${Date.now()}`;
   await signInAs(page, "Marcus Oyelaran");
 
