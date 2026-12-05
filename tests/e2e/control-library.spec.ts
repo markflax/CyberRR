@@ -43,6 +43,7 @@ test("the Compliance section shows in-page tabs for policies, controls and frame
   await nav.getByRole("link", { name: "Statement of Applicability", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Statement of Applicability", exact: true })).toBeVisible();
 
+  await nav.getByRole("link", { name: "Controls", exact: true }).click();
   await controlsTabs.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Control Library" })).toBeVisible();
   await expect(controlsTabs.getByRole("link", { name: "Library", exact: true })).toHaveAttribute("aria-current", "page");
@@ -51,6 +52,7 @@ test("the Compliance section shows in-page tabs for policies, controls and frame
   const policyTabs = page.getByRole("navigation", { name: "Policies sections" });
   await policyTabs.getByRole("link", { name: "Policy exceptions", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Policy Exceptions" })).toBeVisible();
+  await nav.getByRole("link", { name: "Controls", exact: true }).click();
   await controlsTabs.getByRole("link", { name: "History", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Change history" })).toBeVisible();
 });

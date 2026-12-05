@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openThirdPartyVendors, vendorsTabs } from "./helpers/navigation";
+import { openThirdPartyVendors } from "./helpers/navigation";
 
 async function signInAs(page: Page, name: string) {
   await page.goto("/login");
@@ -15,10 +15,9 @@ test("continuous monitoring and fourth-party navigation", async ({ page }) => {
   await openThirdPartyVendors(page);
   await page.goto("/vendors");
   await expect(page.getByRole("heading", { name: "Third-Party Risk Overview" })).toBeVisible();
-  const tabs = vendorsTabs(page);
-  await tabs.getByRole("link", { name: "Monitoring", exact: true }).click();
+  await page.goto("/vendors/monitoring");
   await expect(page.getByRole("heading", { name: "Continuous Monitoring" })).toBeVisible();
   await expect(page.getByText("unverified until a person confirms")).toBeVisible();
-  await tabs.getByRole("link", { name: "Fourth-party", exact: true }).click();
+  await page.goto("/vendors/fourth-party");
   await expect(page.getByRole("heading", { name: "Fourth-Party Risk" })).toBeVisible();
 });

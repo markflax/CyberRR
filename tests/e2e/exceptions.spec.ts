@@ -45,7 +45,7 @@ test("an exception is requested from a risk, approved by others and shown as act
   await page.waitForURL(/\/risks\/CYB-\d{4}-\d{4}$/);
   const riskUrl = page.url();
   const riskPosition = (await page.getByLabel("Risk position", { exact: true }).textContent()) ?? "";
-  await page.getByRole("link", { name: "Exceptions", exact: true }).click();
+  await page.getByRole("navigation", { name: "Risk sections" }).getByRole("link", { name: "Exceptions", exact: true }).click();
   await page.getByRole("link", { name: "Request exception" }).click();
 
   await expect(page.getByText(/Requested from risk/)).toBeVisible();

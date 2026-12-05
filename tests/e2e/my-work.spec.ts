@@ -64,8 +64,7 @@ test("a submitted policy approval appears in the approver's My Work with a notif
 
   // ── Before the job runs, My Work already lists the approval: it is read live, not from the job
   await signInAs(page, "Andre Dubois");
-  await ensurePrimaryNavExpanded(page);
-  await page.getByRole("link", { name: "My Work", exact: true }).click();
+  await page.goto("/workspace");
   await expect(page.getByRole("heading", { level: 1, name: "My Work" })).toBeVisible();
   await expect(page.getByTestId("policy-approvals").locator(`tr[data-policy-approval="${policyNumber}"]`)).toHaveCount(1);
   await signOut(page);

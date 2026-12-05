@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openNavSection, primaryNav } from "./helpers/navigation";
 
 /**
  * Findings and remediation actions (G11) through the browser: the cyber risk manager records a
@@ -33,7 +34,8 @@ test.describe("findings and remediation", () => {
 
   test("a finding is recorded and a Draft, unassessed risk is proposed from it", async ({ page }) => {
     await signInAs(page, "Marcus Oyelaran");
-    await page.locator("nav").getByRole("link", { name: "Findings", exact: true }).first().click();
+    await openNavSection(page, "Risk");
+    await primaryNav(page).getByRole("link", { name: "Findings", exact: true }).click();
     await expect(page).toHaveURL(/\/findings$/);
     await page.getByRole("link", { name: "New finding" }).click();
 
