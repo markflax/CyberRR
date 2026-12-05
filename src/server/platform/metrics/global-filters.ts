@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RiskRating } from "@/generated/prisma/enums";
+import { RiskRating, VendorTier } from "@/generated/prisma/enums";
 import { isoDate, isoDay, optionalId } from "@/server/validation";
 import type { DateRangeKeys, FilterValue } from "./types";
 
@@ -22,8 +22,19 @@ export const PERIOD_LABELS: Record<GlobalPeriod, string> = {
 
 export const SEVERITY_FILTERS = [...Object.values(RiskRating), "UNASSESSED"] as const;
 
-/** Every dimension of the filter bar. Vendor tier, framework, control domain, assessment type and remediation status join when their modules exist. */
-export const GLOBAL_DIMENSIONS = ["dateRange", "businessUnitId", "legalEntityId", "regionId", "riskCategoryId", "severity", "ownerId"] as const;
+const vendorTierValues = [...Object.values(VendorTier)] as [VendorTier, ...VendorTier[]];
+
+/** Every dimension of the filter bar. Framework, control domain, assessment type and remediation status join when their modules exist. */
+export const GLOBAL_DIMENSIONS = [
+  "dateRange",
+  "businessUnitId",
+  "legalEntityId",
+  "regionId",
+  "riskCategoryId",
+  "severity",
+  "ownerId",
+  "vendorTier",
+] as const;
 export type GlobalDimension = (typeof GLOBAL_DIMENSIONS)[number];
 export type RecordDimension = Exclude<GlobalDimension, "dateRange">;
 
@@ -35,6 +46,7 @@ export const DIMENSION_LABELS: Record<GlobalDimension, string> = {
   riskCategoryId: "Risk category",
   severity: "Severity",
   ownerId: "Owner",
+  vendorTier: "Vendor tier",
 };
 
 const blank = (v: unknown) => (v === "" || v == null ? undefined : v);
@@ -50,11 +62,23 @@ export const globalFilterSchema = z
     riskCategoryId: optionalId,
     severity: z.preprocess(blank, z.enum(SEVERITY_FILTERS).optional()),
     ownerId: optionalId,
+    vendorTier: z.preprocess(blank, z.enum(vendorTierValues).optional()),
   })
   .refine((g) => !g.from || !g.to || g.from <= g.to, { path: ["to"], message: "The end date must not be before the start date." });
 export type GlobalFilters = z.infer<typeof globalFilterSchema>;
 
-export const GLOBAL_FILTER_KEYS = ["period", "from", "to", "businessUnitId", "legalEntityId", "regionId", "riskCategoryId", "severity", "ownerId"] as const satisfies readonly (keyof GlobalFilters)[];
+export const GLOBAL_FILTER_KEYS = [
+  "period",
+  "from",
+  "to",
+  "businessUnitId",
+  "legalEntityId",
+  "regionId",
+  "riskCategoryId",
+  "severity",
+  "ownerId",
+  "vendorTier",
+] as const satisfies readonly (keyof GlobalFilters)[];
 
 /** Inclusive calendar days in UTC. `from` is null for a range with no start. */
 export interface DateRange {

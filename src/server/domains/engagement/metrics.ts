@@ -183,6 +183,7 @@ export const ENGAGEMENT_DIMENSIONS: DimensionMap<EngagementFilters> = {
   riskCategoryId: { notApplicable: "Engagement assessments are not filtered by risk category." },
   severity: { notApplicable: "Severity applies to findings, not to the engagement register." },
   ownerId: "ownerId",
+  vendorTier: { notApplicable: "Engagement assessments are not filtered by vendor tier." },
 };
 
 async function countEngagements(db: MetricReader, ctx: RequestContext, filters: EngagementFilters, _now: Date) {

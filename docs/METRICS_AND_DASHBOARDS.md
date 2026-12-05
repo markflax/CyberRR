@@ -112,9 +112,21 @@ dashboard has no date controls, because all its figures are positions today. Fil
 parameters, so a filtered dashboard is a link, and invalid values show a message and fall back to
 no filters.
 
-Not yet available, because their modules do not exist: control domain (G9), framework (G10),
-remediation status (G11), assessment type (G14 and G15) and vendor tier (G21). Each joins the schema when
-its module does, and every domain must then say how it maps it.
+**Vendor tier** (`vendorTier`) maps to the vendor register. **Remediation status**, control domain,
+framework and assessment type filters are not global dimensions yet; obligations and deficiencies use
+their own registers through the new metric domains below.
+
+### Additional domains (G28)
+
+| Domain | Register | Permission |
+|---|---|---|
+| `remediation` | `/remediation` | `finding.view` |
+| `finding` | `/findings` | `finding.view` |
+| `vendor` | `/vendors/inventory` | `vendor.view` |
+| `controltest` | `/controls/tests` | `control.view` |
+| `deficiency` | `/controls/deficiencies` | `control.view` |
+| `obligation` | `/obligations` | `framework.view` |
+| `quant` | `/assessments/quantitative` | `quant.view` |
 
 ## Chart kit
 
@@ -145,16 +157,18 @@ age of active exceptions; risk concentration by residual likelihood and impact; 
 by geography and by category; and the unavailable metrics. Chart values without a register filter
 (no business unit, no region) are shown without a link.
 
-Every figure counts only the exceptions the reader may see. Unlike the executive dashboard, the
-overview does not say how many exceptions are hidden; see
-[KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+Every figure counts only the exceptions the reader may see. When active authorizations exist that
+your clearance or scope hides, the page warns how many are omitted (G28).
 
-## Executive dashboard
+## Risk posture and executive reporting
 
-`/dashboard` now has the filter bar (business unit, legal entity, geography, risk category,
-severity, owner). The tiles, heat maps and category breakdown all apply the filters and carry them
-into their links. The hidden-by-access warning is still counted across the whole register, so
-narrowing the figures never makes hidden risks look like zero.
+**Risk Posture** (`/dashboard`) keeps the slim headline risk view: filter bar, six metrics, one heat
+map, needs-attention list. The hidden-by-access warning is counted across the whole register.
+
+**Executive Overview** (`/reporting`, G28) composes every metric domain the reader may see, shows
+period-over-period deltas from the two latest reporting snapshots when definitions match, and lists
+figures that remain unavailable (audit readiness, summed quant exposure, and others). Third-party and
+remediation dashboards live at `/reporting/vendors` and `/reporting/remediation`.
 
 ## Adding a metric
 

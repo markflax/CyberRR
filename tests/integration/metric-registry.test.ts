@@ -7,8 +7,14 @@ import { getExceptionOverview, type ChartPoint } from "@/server/domains/exceptio
 import { listExceptions } from "@/server/domains/exception/service";
 import { engagementMetricDomain } from "@/server/domains/engagement/metrics";
 import { listEngagementAssessments } from "@/server/domains/engagement/service";
+import { listDeficiencies } from "@/server/domains/finding/deficiency";
 import { listFindings } from "@/server/domains/finding/service";
+import { listObligations } from "@/server/domains/framework/service";
+import { listControlTests } from "@/server/domains/controltest/service";
 import { listRisks } from "@/server/domains/risk/service";
+import { listRemediation } from "@/server/domains/remediation/service";
+import { listVendors } from "@/server/domains/vendor/service";
+import { quantMetricDomain } from "@/server/domains/quant/metrics";
 import type { EvaluatedMetric } from "@/server/platform/metrics/domain";
 import { globalFilterSchema, type GlobalFilters } from "@/server/platform/metrics/global-filters";
 import { METRIC_DOMAINS, type MetricDomainKey } from "@/server/platform/metrics/registry";
@@ -25,9 +31,28 @@ const REGISTERS = {
   risk: (ctx: RequestContext, query: Record<string, string>) => listRisks(ctx, query),
   exception: (ctx: RequestContext, query: Record<string, string>, now: Date) => listExceptions(ctx, query, now),
   engagement: (ctx: RequestContext, query: Record<string, string>, _now: Date) => listEngagementAssessments(ctx, query),
+  remediation: (ctx: RequestContext, query: Record<string, string>) => listRemediation(ctx, query),
+  finding: (ctx: RequestContext, query: Record<string, string>) => listFindings(ctx, query),
+  vendor: (ctx: RequestContext, query: Record<string, string>) => listVendors(ctx, query),
+  controltest: (ctx: RequestContext, query: Record<string, string>) => listControlTests(ctx, query),
+  deficiency: (ctx: RequestContext, query: Record<string, string>) => listDeficiencies(ctx, query),
+  obligation: async (ctx: RequestContext, query: Record<string, string>, now: Date) => ({ total: (await listObligations(ctx, query, now)).rows.length }),
+  quant: (ctx: RequestContext, query: Record<string, string>, now: Date) =>
+    quantMetricDomain.countWhere(ctx, query, now, getDb()).then((total) => ({ total })),
 } satisfies Record<MetricDomainKey, (ctx: RequestContext, query: Record<string, string>, now: Date) => Promise<{ total: number }>>;
 
-const PATHS: Record<MetricDomainKey, string> = { risk: "/risks", exception: "/exceptions/register", engagement: "/assessments/all" };
+const PATHS: Record<MetricDomainKey, string> = {
+  risk: "/risks",
+  exception: "/exceptions/register",
+  engagement: "/assessments/all",
+  remediation: "/remediation",
+  finding: "/findings",
+  vendor: "/vendors/inventory",
+  controltest: "/controls/tests",
+  deficiency: "/controls/deficiencies",
+  obligation: "/obligations",
+  quant: "/assessments/quantitative",
+};
 
 
 let demo: Awaited<ReturnType<typeof seedDemoOrganization>>;
@@ -55,6 +80,12 @@ async function registerTotal(domain: MetricDomainKey, ctx: RequestContext, href:
   }
   if (domain === "engagement" && (query.businessUnitDenominator || query.regionDenominator || query.coveredBusinessUnit || query.coveredRegion)) {
     return engagementMetricDomain.countWhere(ctx, query, now, getDb());
+  }
+  if (domain === "obligation" && query.due) {
+    return (await listObligations(ctx, query, now)).rows.length;
+  }
+  if (domain === "quant") {
+    return quantMetricDomain.countWhere(ctx, query, now, getDb());
   }
   expect(url.pathname).toBe(PATHS[domain]);
   return (await REGISTERS[domain](ctx, query, now)).total;

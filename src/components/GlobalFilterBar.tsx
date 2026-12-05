@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FilterSelect } from "@/components/FilterSelect";
 import { label } from "@/lib/format";
+import { VendorTier } from "@/generated/prisma/enums";
 import {
   DIMENSION_LABELS,
   GLOBAL_PERIODS,
@@ -56,6 +57,7 @@ export function GlobalFilterBar({
     riskCategoryId: () => name(options.riskCategories, global.riskCategoryId),
     severity: () => label(global.severity),
     ownerId: () => name(options.owners, global.ownerId),
+    vendorTier: () => label(global.vendorTier),
   };
   const active = activeDimensions(global);
   const selected = active.map((d) => `${DIMENSION_LABELS[d]}: ${d === "dateRange" ? (range?.label ?? "") : valueText[d]()}`);
@@ -88,6 +90,9 @@ export function GlobalFilterBar({
         )}
         {shows("severity") && <FilterSelect name="severity" labelText="Severity (residual)" value={global.severity} options={SEVERITY_FILTERS.map((s) => [s, label(s)])} />}
         {shows("ownerId") && <FilterSelect name="ownerId" labelText="Owner" value={global.ownerId} options={options.owners.map((b) => [b.id, b.name])} />}
+        {shows("vendorTier") && (
+          <FilterSelect name="vendorTier" labelText="Vendor tier" value={global.vendorTier} options={Object.values(VendorTier).map((t) => [t, label(t)])} />
+        )}
         <button type="submit" className="btn btn-primary">
           Apply filters
         </button>

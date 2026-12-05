@@ -34,6 +34,7 @@ export function CollapsibleGlobalFilters({
     global.riskCategoryId != null ||
     global.severity != null ||
     global.ownerId != null ||
+    global.vendorTier != null ||
     global.period != null ||
     global.from != null ||
     global.to != null;

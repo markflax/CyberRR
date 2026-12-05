@@ -6,6 +6,7 @@ import { defineMetricDomain, type MetricReader } from "@/server/platform/metrics
 import { globalFilterSchema, POINT_IN_TIME_REASON, resolveDateRange, type DimensionMap } from "@/server/platform/metrics/global-filters";
 import type { FilterValue, MetricDefinition, UnavailableMetric } from "@/server/platform/metrics/types";
 import { parse, todayUtc } from "@/server/validation";
+import { exceptionFilterWhere } from "./filters";
 import { daysBetween } from "./lifecycle";
 import { exceptionFilterSchema, type ExceptionFilters } from "./schemas";
 import { exceptionScopeWhere } from "./service";
@@ -256,7 +257,7 @@ export const EXCEPTION_METRIC_GROUPS: readonly { title: string; keys: readonly s
 
 export const EXCEPTION_UNAVAILABLE_METRICS: UnavailableMetric[] = [
   { key: "compensatingControlFailures", label: "Compensating control failures", reason: "Control testing arrives in platform phase G12; until then no compensating control can be recorded as failed." },
-  { key: "remediationCompletion", label: "Remediation completion rate", reason: "Remediation actions arrive in platform phase G11." },
+  { key: "remediationCompletion", label: "Remediation completion rate", reason: "Remediation completion figures are on the Remediation dashboard under Governance and Reporting." },
   { key: "byPolicy", label: "Exceptions by policy", reason: "Most exceptions name the policy they deviate from as text; a breakdown needs each exception linked to a Policy Library document." },
 ];
 
@@ -268,6 +269,7 @@ export const EXCEPTION_DIMENSIONS: DimensionMap<ExceptionFilters> = {
   riskCategoryId: { notApplicable: "Exceptions use their own categories, not risk categories." },
   severity: "residualRating",
   ownerId: "ownerId",
+  vendorTier: { notApplicable: "Exceptions are not filtered by vendor tier." },
 };
 
 const DAY = 86_400_000;
@@ -382,6 +384,9 @@ export async function getExceptionOverview(ctx: RequestContext, rawGlobal: unkno
     db.region.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.exceptionCategory.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
+  const orgActive = await db.exception.count({
+    where: { organizationId: ctx.organizationId, AND: [exceptionFilterWhere(parse(exceptionFilterSchema, VALID), today)] },
+  });
 
   // A link that would replace a global filter's value would show other records than those counted, so it is left out.
   const link = (filters: Record<string, FilterValue>) =>
@@ -450,6 +455,7 @@ export async function getExceptionOverview(ctx: RequestContext, rawGlobal: unkno
       matrixUnassessed: unassessed,
       activeTotal: validRows.length,
     },
+    hiddenByAccess: Math.max(0, orgActive - (metrics.find((m) => m.key === "activeExceptions" && m.measure === "count")?.value ?? validRows.length)),
   };
 }
 

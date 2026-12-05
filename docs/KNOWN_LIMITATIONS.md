@@ -62,16 +62,14 @@ Stated plainly so that nobody relies on something that is not there.
 
 ## Metrics, global filters and charts (G8)
 
-- Global filters take one value per dimension (one business unit, one owner). Control domain,
-  framework, vendor tier, assessment type and remediation status are not in the filter bar
-  because their modules do not exist yet.
+- Global filters take one value per dimension (one business unit, one owner). Vendor tier is in the
+  filter bar for vendor dashboards (G28). Control domain, framework, assessment type and
+  remediation status are not global dimensions yet.
 - The executive dashboard's figures are all positions today, so it offers no date range; a date
   range in its address is reported as not applied. On the exception overview a date range applies
   only to the closure rate, the approval turnaround and the request trend.
-- The exception overview counts only the exceptions the reader may see and, unlike the executive
-  dashboard, does not say how many are hidden. Today every internal role sees every exception
-  within its clearance and scope; restricted exceptions and business-unit scoping can make the
-  figures smaller than the organization's.
+- The exception overview counts only the exceptions the reader may see and warns when active
+  authorizations are hidden by clearance or scope (G28), matching the risk dashboard disclosure.
 - Figures on the exception overview are still worked out from today's data unless you use
   reporting snapshots or the as-of exception API. The request trend counts requests by the
   date they were created, which does not change later.

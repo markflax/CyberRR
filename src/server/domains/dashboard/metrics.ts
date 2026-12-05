@@ -39,7 +39,21 @@ export interface HeatMap {
 }
 
 /** The part of a database client the dashboard reads through. A pooled client and a transaction client both satisfy it. */
-export type DashboardReader = Pick<Tx, "risk" | "riskCategory" | "exception" | "engagementAssessment" | "finding" | "businessUnit" | "region">;
+export type DashboardReader = Pick<
+  Tx,
+  | "risk"
+  | "riskCategory"
+  | "exception"
+  | "engagementAssessment"
+  | "finding"
+  | "businessUnit"
+  | "region"
+  | "remediationAction"
+  | "vendor"
+  | "controlTest"
+  | "obligationDetail"
+  | "quantAnalysis"
+>;
 
 export type DashboardMetric = Extract<EvaluatedMetric, { measure: "count" }>;
 

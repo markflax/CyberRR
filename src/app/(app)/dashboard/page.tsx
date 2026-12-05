@@ -20,7 +20,7 @@ import { AppError } from "@/server/errors";
 import { globalParams, notAppliedAnywhere, resolveDateRange } from "@/server/platform/metrics/global-filters";
 import { todayUtc } from "@/server/validation";
 
-export const metadata: Metadata = { title: "Executive Overview" };
+export const metadata: Metadata = { title: "Risk Posture" };
 
 const RATING_COLUMNS: (RatingKey | "UNASSESSED")[] = ["CRITICAL", "HIGH", "MODERATE", "LOW", "UNASSESSED"];
 
@@ -81,8 +81,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageHeader
-        title="Executive Overview"
-        description={`As of ${updated}.`}
+        title="Risk Posture"
+        description={`Headline residual risk as of ${updated}. For exceptions, remediation, controls and vendors see Executive Overview under Reporting.`}
         actions={
           <Link className="btn" href="/dashboard/metrics">
             All metrics

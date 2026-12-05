@@ -202,9 +202,9 @@ export const RISK_UNAVAILABLE_METRICS: UnavailableMetric[] = [
   {
     key: "lossExposure",
     label: "Estimated annual loss exposure and projected reduction",
-    reason: "No roll-up of quantitative analyses on this page yet. FAIR-aligned analyses are in Quantitative Analysis.",
+    reason: "Approved analyses are listed individually on Executive Reporting. Financial exposure is not summed across risks until correlation groups arrive in G34.",
   },
-  { key: "periodComparison", label: "Period-over-period comparison", reason: "This overview shows today's position only. Compare two captured position snapshots on the Position Snapshots page." },
+  { key: "periodComparison", label: "Period-over-period comparison", reason: "Use Executive Reporting or Reporting Snapshots to compare month, quarter or year figures when definitions match." },
 ];
 
 /** Global filter dimensions as risk register filters. */
@@ -215,6 +215,7 @@ export const RISK_DIMENSIONS: DimensionMap<RiskFilters> = {
   riskCategoryId: "categoryId",
   severity: "residualRating",
   ownerId: "ownerId",
+  vendorTier: { notApplicable: "Risks are not filtered by vendor tier." },
 };
 
 export const riskMetricDomain = defineMetricDomain<RiskFilters>({

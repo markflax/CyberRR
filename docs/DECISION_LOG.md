@@ -2141,3 +2141,25 @@ full analyst dashboard with fifteen tiles and three heat maps on one page.
    `REPORT_SNAPSHOT_SCHEDULE_ENABLED` is `true`, impersonating the first CISO or cyber risk manager in the org.
 
 **Consequence.** G28 builds executive and compliance dashboards from snapshots and the metric registry.
+
+## ADR-050: Executive and compliance dashboards (platform phase G28)
+
+**Status:** accepted.
+
+**Decisions.**
+
+1. **Blade 4 navigation** under Governance and Reporting: in-page tabs for Executive Overview (`/reporting`),
+   Risk Posture (`/dashboard`, unchanged URL), Third-Party Risk (`/reporting/vendors`), Remediation
+   (`/reporting/remediation`), Exceptions Overview (existing `/exceptions/overview`), and Reporting Snapshots.
+   Home and CISO landing move to `/reporting`; the vendor blade Reporting tab redirects to `/reporting/vendors`.
+2. **Metric domains** registered for remediation, findings, vendors, control tests, control deficiencies,
+   regulatory obligations and quantitative analyses. Risk domain definitions and `METRICS_VERSION` are unchanged
+   for position snapshots.
+3. **Global vendor-tier filter** joins the filter bar and maps only on the vendor register.
+4. **Executive Overview** composes permitted domains through the registry, shows reporting-snapshot period deltas
+   when two monthly or quarterly snapshots share the combined `metricsVersion`, and lists audit readiness and
+   summed financial exposure as unavailable (G30 and G34).
+5. **Hidden-by-access disclosure** on the exception overview matches the risk dashboard pattern.
+6. **No schema or permission changes.**
+
+**Consequence.** G29 adds framework compliance, control effectiveness and regulatory obligation dashboards.
