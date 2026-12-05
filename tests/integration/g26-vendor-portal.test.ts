@@ -56,7 +56,7 @@ async function publishedVendorTemplate(staff: RequestContext, ciso: RequestConte
   await createTemplateQuestion(staff, created.id, section.id, {
     questionKey: "encryption",
     prompt: "Describe encryption at rest.",
-    questionType: "TEXT",
+    questionType: "FREE_TEXT",
     sortOrder: 1,
     isMandatory: true,
     rowVersion: 1,
