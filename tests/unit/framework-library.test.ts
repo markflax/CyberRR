@@ -84,7 +84,7 @@ describe("framework permissions", () => {
       "framework.approveMapping",
       "framework.export",
     ]);
-    expect(PERMISSIONS).toHaveLength(98);
+    expect(PERMISSIONS).toHaveLength(100);
   });
 
   it("lets exactly the roles that can read controls read the library, and no external role", () => {

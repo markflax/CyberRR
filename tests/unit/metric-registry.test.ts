@@ -77,7 +77,7 @@ describe("registered metric definitions", () => {
     const kinds = EXCEPTION_METRICS.map((m) => m.measure?.type ?? "count");
     expect(kinds.filter((k) => k === "ratio")).toHaveLength(3);
     expect(kinds.filter((k) => k === "average")).toHaveLength(2);
-    expect(METRIC_DOMAINS.exception.unavailable.map((u) => u.key)).toEqual(["compensatingControlFailures", "remediationCompletion", "asOfDate", "byPolicy"]);
+    expect(METRIC_DOMAINS.exception.unavailable.map((u) => u.key)).toEqual(["compensatingControlFailures", "remediationCompletion", "byPolicy"]);
     expect(METRIC_DOMAINS.exception.metricKeys).toEqual(expect.arrayContaining(["activeExceptions", "pendingRequests", "expiredUnresolved", "onTimeClosureRate", "approvalTurnaround", "crownJewel", "soxRelevant"]));
   });
 

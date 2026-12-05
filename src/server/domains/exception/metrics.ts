@@ -257,7 +257,6 @@ export const EXCEPTION_METRIC_GROUPS: readonly { title: string; keys: readonly s
 export const EXCEPTION_UNAVAILABLE_METRICS: UnavailableMetric[] = [
   { key: "compensatingControlFailures", label: "Compensating control failures", reason: "Control testing arrives in platform phase G12; until then no compensating control can be recorded as failed." },
   { key: "remediationCompletion", label: "Remediation completion rate", reason: "Remediation actions arrive in platform phase G11." },
-  { key: "asOfDate", label: "Exceptions valid on a past date, and trends of status over time", reason: "Reporting snapshots arrive in platform phase G27. The request trend below counts requests by the date they were made." },
   { key: "byPolicy", label: "Exceptions by policy", reason: "Most exceptions name the policy they deviate from as text; a breakdown needs each exception linked to a Policy Library document." },
 ];
 

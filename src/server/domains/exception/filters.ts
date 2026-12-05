@@ -12,6 +12,23 @@ import type { ExceptionFilters } from "./schemas";
  * the service adds exceptionVisibilityWhere.
  */
 
+/**
+ * Authorized on calendar day `asOf` from append-only authorization periods (G27). Suspension and
+ * other status history are not reconstructed; period coverage is the source of truth for
+ * "valid on date D".
+ */
+export function validOnPeriodWhere(asOf: Date): Prisma.ExceptionWhereInput {
+  return {
+    periods: {
+      some: {
+        effectiveFrom: { lte: asOf },
+        expiresOn: { gte: asOf },
+        OR: [{ termination: null }, { termination: { terminatedOn: { gt: asOf } } }],
+      },
+    },
+  };
+}
+
 /** Authorized and inside the dated period on `today`. */
 export function validOnWhere(today: Date): Prisma.ExceptionWhereInput {
   return {

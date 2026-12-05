@@ -135,6 +135,7 @@ import {
 import { commitImport, dryRunImport } from "@/server/domains/risk/import";
 import { viewPath } from "@/server/domains/savedview/rules";
 import { createSavedView, deleteSavedView } from "@/server/domains/savedview/service";
+import { captureReportSnapshot } from "@/server/domains/reporting/service";
 import { captureSnapshot } from "@/server/domains/snapshot/service";
 import { assignOwner, closeRisk, createRisk, identifyRisk, reopenRisk, updateRisk } from "@/server/domains/risk/service";
 import { progressTreatment } from "@/server/domains/treatment/service";
@@ -465,6 +466,12 @@ export async function decideMethodologyChangeAction(kind: "scoring" | "appetite"
 export async function captureSnapshotAction(input: { label: string }) {
   const result = await run((ctx) => captureSnapshot(ctx, input));
   if (result.ok) revalidatePath("/snapshots");
+  return result;
+}
+
+export async function captureReportSnapshotAction(input: { label: string; period: string }) {
+  const result = await run((ctx) => captureReportSnapshot(ctx, input));
+  if (result.ok) revalidatePath("/reporting/snapshots");
   return result;
 }
 

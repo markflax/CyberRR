@@ -172,7 +172,7 @@ export const ENGAGEMENT_UNAVAILABLE: UnavailableMetric[] = [
   {
     key: "assessmentTrends",
     label: "Assessment trends over time",
-    reason: "Position snapshots and trend charts across periods arrive in platform phase G27. Until then, month-by-month request counts are not shown here.",
+    reason: "Compare reporting snapshots by month or quarter under Governance and Reporting to see assessment trends across periods.",
   },
 ];
 
