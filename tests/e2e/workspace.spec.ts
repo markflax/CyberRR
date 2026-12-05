@@ -83,8 +83,8 @@ test("a risk owner's workspace lists their own risks and leads to them", async (
   const first = rows.first();
   const riskNumber = await first.getAttribute("data-risk");
   await expect(first).toContainText("Accountable owner");
-  await first.getByRole("link").first().click();
-  await expect(page).toHaveURL(new RegExp(`/risks/${riskNumber}$`));
+  await page.getByTestId("my-risks").getByRole("link", { name: new RegExp(riskNumber!) }).click();
+  await expect(page).toHaveURL(new RegExp(`/risks/${riskNumber}(\\?|$)`));
   await expect(page.getByText(riskNumber!, { exact: true }).first()).toBeVisible();
 });
 
