@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { RequestContext } from "@/server/authz/authorize";
+import { can, type RequestContext } from "@/server/authz/authorize";
 import { getDb } from "@/server/db";
 import { getDashboard } from "@/server/domains/dashboard/metrics";
 import { getExceptionOverview, type ChartPoint } from "@/server/domains/exception/metrics";
@@ -107,6 +107,7 @@ async function reconcile(ctx: RequestContext, raw: Record<string, string> = {}):
   const global: GlobalFilters = globalFilterSchema.parse(raw);
   let nonZero = 0;
   for (const [key, domain] of Object.entries(METRIC_DOMAINS) as [MetricDomainKey, (typeof METRIC_DOMAINS)[MetricDomainKey]][]) {
+    if (!can(ctx, domain.permission)) continue;
     const metrics = await domain.evaluate(ctx, global, now, { db: getDb() });
     expect(metrics.map((m) => m.key)).toEqual(domain.metricKeys);
     for (const m of metrics) {

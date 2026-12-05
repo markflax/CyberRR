@@ -297,6 +297,10 @@ add monitoring signals, vendor dependencies, product mappings and monitoring rev
 `npm run db:generate`; the protections check refuses requests until the new triggers, checks and revoked
 DELETE privileges are present.
 
+The G28 migration (`20261231000000_g28_report_snapshot_domains`) is additive: it widens the
+`ReportSnapshotSection_domain_key_known` check to every metric domain registered in G28. Apply
+with `npm run db:deploy`.
+
 The G26 migrations (`20261229000000_g26_enums`, `20261229000100_vendor_portal`) are additive: they add
 `EngagementResponseSource` on responses (default `INTERNAL`), vendor portal invitation and follow-up tables,
 integrity triggers and revoked DELETE for the application role; no existing row changes meaning. Apply them
