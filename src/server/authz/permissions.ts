@@ -91,6 +91,8 @@ export const PERMISSIONS = [
   "methodology.approve",
   "snapshot.capture",
   "snapshot.view",
+  "reporting.snapshot.capture",
+  "reporting.snapshot.view",
   "config.manage",
   "integration.manage",
   "integration.view",

@@ -38,7 +38,7 @@ function risk(overrides: Partial<RiskAccessFields> = {}): RiskAccessFields {
 describe("role matrix", () => {
   it("defines grants for all twenty-two roles using only known permissions", () => {
     expect(ALL_ROLES).toHaveLength(22);
-    expect(PERMISSIONS).toHaveLength(98);
+    expect(PERMISSIONS).toHaveLength(100);
     for (const role of ALL_ROLES) {
       for (const permission of Object.keys(ROLE_GRANTS[role])) expect(PERMISSIONS).toContain(permission);
     }
@@ -100,7 +100,7 @@ describe("role matrix", () => {
   });
 
   it("gives read-only roles no change permissions, apart from internal audit's control testing (G12)", () => {
-    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "vendor.view", "vendor.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export", "quant.view", "quant.export"];
+    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "vendor.view", "vendor.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export", "quant.view", "quant.export", "reporting.snapshot.view"];
     const changes = PERMISSIONS.filter((p) => !reads.includes(p));
     const AUDIT_TESTING = ["control.planTests", "control.test", "control.reviewTest", "control.classifyDeficiency"];
     for (const role of ["READ_ONLY_USER", "BOARD_VIEWER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {
@@ -108,7 +108,7 @@ describe("role matrix", () => {
       // performs and reviews control tests and finalizes deficiency classifications (ADR-033).
       const allowed = (p: string) =>
         (role === "EXECUTIVE" && p === "policy.approve")
-        || (role === "INTERNAL_AUDITOR" && (AUDIT_TESTING.includes(p) || p === "integration.view"));
+        || (role === "INTERNAL_AUDITOR" && (AUDIT_TESTING.includes(p) || p === "integration.view" || p === "reporting.snapshot.view"));
       for (const p of changes) expect(can(ctx([role]), p), `${role} ${p}`).toBe(allowed(p));
     }
   });

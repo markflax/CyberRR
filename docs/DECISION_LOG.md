@@ -2119,3 +2119,25 @@ full analyst dashboard with fifteen tiles and three heat maps on one page.
 6. **Rate limits.** In-process per-user limits on portal mutations (documented limitation; no shared store).
 
 **Consequence.** G27 adds reporting snapshots and period comparison.
+
+## ADR-049: Reporting snapshots and period comparison (platform phase G27)
+
+**Status:** accepted.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20261230000000_g27_enums` and `20261230000100_report_snapshots` add
+   `ReportSnapshot`, sections and classification-aware risk and exception rows; append-only privileges for
+   `crip_app`; partial unique index for scheduled period captures.
+2. **Position snapshots stay separate.** Risk-only snapshots (`PositionSnapshot`) are unchanged. Multi-domain
+   reporting uses `ReportSnapshot` with one section per metric domain and a combined `metricsVersion`.
+3. **Permissions.** `reporting.snapshot.capture` (CISO and cyber risk manager) and `reporting.snapshot.view`
+   (executive, board, compliance, internal audit, read-only, security analyst, risk approver, plus capture roles).
+   Rows below the reader's clearance are counted but not named on the detail page.
+4. **As-of validity.** Exceptions valid on calendar day D use `ExceptionAuthorizationPeriod` and
+   `periodCovers`; API routes under `/api/v1/reporting/as-of/*`. Approved `RecordVersion` rows on or before D
+   are listed read-only for auditors.
+5. **Scheduled capture.** `report_snapshots` job installs enabled; actual captures run only when
+   `REPORT_SNAPSHOT_SCHEDULE_ENABLED` is `true`, impersonating the first CISO or cyber risk manager in the org.
+
+**Consequence.** G28 builds executive and compliance dashboards from snapshots and the metric registry.

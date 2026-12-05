@@ -499,6 +499,10 @@ model Organization {
   importBatches            ImportBatch[]
   positionSnapshots        PositionSnapshot[]
   positionSnapshotRisks    PositionSnapshotRisk[]
+  reportSnapshots          ReportSnapshot[]
+  reportSnapshotSections   ReportSnapshotSection[]
+  reportSnapshotRiskRows   ReportSnapshotRiskRow[]
+  reportSnapshotExceptionRows ReportSnapshotExceptionRow[]
   savedViews               SavedView[]
   exceptionCategories      ExceptionCategory[]
   exceptionPolicyVersions  ExceptionPolicyVersion[]
@@ -720,6 +724,7 @@ model User {
   treatmentDueDateChanges     TreatmentDueDateChange[]
   importBatches               ImportBatch[]
   positionSnapshotsCaptured   PositionSnapshot[]              @relation("SnapshotCapturedBy")
+  reportSnapshotsCaptured     ReportSnapshot[]                @relation("ReportSnapshotCapturedBy")
   savedViews                  SavedView[]
   exceptionsRequested         Exception[]                     @relation("ExceptionRequester")
   exceptionsOwned             Exception[]                     @relation("ExceptionOwner")
@@ -1900,6 +1905,102 @@ model PositionSnapshotRisk {
 
   @@unique([snapshotId, riskNumber])
   @@index([organizationId])
+}
+
+enum ReportSnapshotCaptureKind {
+  ON_DEMAND
+  SCHEDULED
+}
+
+enum ReportSnapshotPeriod {
+  AD_HOC
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+/// Multi-domain reporting snapshot for period comparison and historical reporting (G27).
+/// Append-only for the runtime role; never recalculated from current data.
+model ReportSnapshot {
+  id             String                    @id @default(cuid())
+  organizationId String
+  organization   Organization              @relation(fields: [organizationId], references: [id])
+  label          String
+  capturedAt     DateTime                  @db.Timestamptz(6)
+  capturedById   String?
+  capturedBy     User?                     @relation("ReportSnapshotCapturedBy", fields: [capturedById], references: [id])
+  captureKind    ReportSnapshotCaptureKind
+  period         ReportSnapshotPeriod
+  /// Last calendar day included in this reporting period (UTC).
+  periodEnd      DateTime                  @db.Date
+  /// Combined fingerprint of every section's metric definitions.
+  metricsVersion String
+  riskCount        Int
+  exceptionCount   Int
+  sections         ReportSnapshotSection[]
+  riskRows         ReportSnapshotRiskRow[]
+  exceptionRows    ReportSnapshotExceptionRow[]
+
+  @@unique([organizationId, label])
+  @@index([organizationId, capturedAt])
+  @@index([organizationId, period, periodEnd])
+}
+
+/// One domain's figures captured in a reporting snapshot.
+model ReportSnapshotSection {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  snapshotId     String
+  snapshot       ReportSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  domainKey      String
+  metricsVersion String
+  definitions    Json
+  metrics        Json
+  unavailable    Json
+
+  @@unique([snapshotId, domainKey])
+  @@index([organizationId])
+}
+
+/// One non-archived risk as it stood at capture, including classification for filtered viewing.
+model ReportSnapshotRiskRow {
+  id                String             @id @default(cuid())
+  organizationId    String
+  organization      Organization       @relation(fields: [organizationId], references: [id])
+  snapshotId        String
+  snapshot          ReportSnapshot     @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  riskNumber        String
+  title             String
+  classification    Classification
+  categoryName      String
+  lifecycleStatus   LifecycleStatus
+  residualScore     Int?
+  residualRating    RiskRating?
+  appetiteStatus    AppetiteStatus
+  treatmentStrategy TreatmentStrategy?
+
+  @@unique([snapshotId, riskNumber])
+  @@index([organizationId])
+  @@index([snapshotId, classification])
+}
+
+/// One exception row captured for trends and classification-filtered viewing.
+model ReportSnapshotExceptionRow {
+  id                       String             @id @default(cuid())
+  organizationId           String
+  organization             Organization       @relation(fields: [organizationId], references: [id])
+  snapshotId               String
+  snapshot                 ReportSnapshot     @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  exceptionNumber          String
+  title                    String
+  classification           Classification
+  effectiveStatusAtCapture ExceptionStatus
+  authorizedAtCapture      Boolean
+
+  @@unique([snapshotId, exceptionNumber])
+  @@index([organizationId])
+  @@index([snapshotId, classification])
 }
 
 model ApprovalRequest {

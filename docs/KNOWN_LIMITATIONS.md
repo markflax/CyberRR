@@ -72,9 +72,9 @@ Stated plainly so that nobody relies on something that is not there.
   dashboard, does not say how many are hidden. Today every internal role sees every exception
   within its clearance and scope; restricted exceptions and business-unit scoping can make the
   figures smaller than the organization's.
-- Figures are worked out from today's data. "Valid on a past date" and status trends need
-  reporting snapshots (G27); the request trend counts requests by the date they were created,
-  which does not change later.
+- Figures on the exception overview are still worked out from today's data unless you use
+  reporting snapshots or the as-of exception API. The request trend counts requests by the
+  date they were created, which does not change later.
 - The approval turnaround uses each exception's latest approval (a renewal replaces the first)
   and counts calendar time, not working days. The average age counts from the first
   authorization start, across renewals.

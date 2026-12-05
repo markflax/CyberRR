@@ -14,7 +14,7 @@ const holders = (p: (typeof PERMISSIONS)[number]) => ALL_ROLES.filter((r) => can
 describe("quant permissions (G19)", () => {
   it("registers four quant permissions", () => {
     expect(PERMISSIONS.filter((p) => p.startsWith("quant."))).toHaveLength(4);
-    expect(PERMISSIONS).toHaveLength(98);
+    expect(PERMISSIONS).toHaveLength(100);
   });
 
   it("gives manage and approve to risk roles appropriately", () => {

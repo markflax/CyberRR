@@ -22,6 +22,8 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
     "methodology.approve": "any",
     "snapshot.capture": "any",
     "snapshot.view": "any",
+    "reporting.snapshot.capture": "any",
+    "reporting.snapshot.view": "any",
     "job.view": "any",
     "integration.view": "any",
   },
@@ -31,11 +33,14 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
     "methodology.edit": "any",
     "snapshot.capture": "any",
     "snapshot.view": "any",
+    "reporting.snapshot.capture": "any",
+    "reporting.snapshot.view": "any",
     "job.view": "any",
     "integration.view": "any",
   },
   SECURITY_ANALYST: {
     "dashboard.view": "any",
+    "reporting.snapshot.view": "any",
   },
   BUSINESS_RISK_OWNER: {
     "dashboard.view": "any",
@@ -52,15 +57,18 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
   RISK_APPROVER: {
     "dashboard.view": "any",
     "audit.view": "any",
+    "reporting.snapshot.view": "any",
   },
   INTERNAL_AUDITOR: {
     "dashboard.view": "any",
     "audit.view": "any",
     "integration.view": "any",
+    "reporting.snapshot.view": "any",
   },
   COMPLIANCE_MANAGER: {
     "dashboard.view": "any",
     "audit.view": "any",
+    "reporting.snapshot.view": "any",
   },
   LEGAL_REVIEWER: {
     "dashboard.view": "any",
@@ -70,12 +78,15 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
   },
   EXECUTIVE: {
     "dashboard.view": "any",
+    "reporting.snapshot.view": "any",
   },
   BOARD_VIEWER: {
     "dashboard.view": "any",
+    "reporting.snapshot.view": "any",
   },
   READ_ONLY_USER: {
     "dashboard.view": "any",
+    "reporting.snapshot.view": "any",
   },
   CONTROL_TESTER: { "dashboard.view": "any" },
   VENDOR_MANAGER: { "dashboard.view": "any" },
