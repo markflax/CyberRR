@@ -46,7 +46,13 @@ describe("G27 reporting snapshots", () => {
     const b = await captureReportSnapshot(manager, { label: "G27 compare B", period: "AD_HOC" });
     const compared = await compareReportSnapshots(manager, { from: a.id, to: b.id });
     expect(compared.metricsComparable).toBe(true);
-    await getDb().$executeRawUnsafe(`UPDATE "ReportSnapshot" SET "metricsVersion" = 'retired-definitions' WHERE "id" = $1`, a.id);
+    const client = new Client({ connectionString: process.env.TEST_MIGRATION_DATABASE_URL });
+    await client.connect();
+    try {
+      await client.query(`UPDATE "ReportSnapshot" SET "metricsVersion" = 'retired-definitions' WHERE "id" = $1`, [a.id]);
+    } finally {
+      await client.end();
+    }
     const blocked = await compareReportSnapshots(manager, { from: a.id, to: b.id });
     expect(blocked.metricsComparable).toBe(false);
     expect(blocked.sections[0]?.metrics[0]?.delta).toBeNull();
