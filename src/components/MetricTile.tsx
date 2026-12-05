@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { Info } from "lucide-react";
 import Link from "next/link";
 import type { EvaluatedMetric } from "@/server/platform/metrics/domain";
 import { DIMENSION_LABELS } from "@/server/platform/metrics/global-filters";
@@ -26,16 +27,71 @@ function headline(m: EvaluatedMetric): { text: string; emphasis: boolean } {
  * and denominator for a ratio, the population of an average, every global filter it could not
  * apply, and its definition, calculation, source, period and version.
  */
-export function MetricTile({ metric: m, noun, updated, version }: { metric: EvaluatedMetric; noun: string; updated: string; version: string }) {
+function MetricDetails({ m, noun, updated, version }: { m: EvaluatedMetric; noun: string; updated: string; version: string }) {
+  return (
+    <dl className="space-y-1 pb-1 text-[11px] text-muted">
+      <div>
+        <dt className="inline font-semibold">Definition: </dt>
+        <dd className="inline">{m.definition}</dd>
+      </div>
+      <div>
+        <dt className="inline font-semibold">Calculation: </dt>
+        <dd className="inline">{m.calculation}</dd>
+      </div>
+      <div>
+        <dt className="inline font-semibold">Source: </dt>
+        <dd className="inline">{m.source}</dd>
+      </div>
+      <div>
+        <dt className="inline font-semibold">Period: </dt>
+        <dd className="inline">{m.period}</dd>
+      </div>
+      {m.applied.length > 0 && (
+        <div>
+          <dt className="inline font-semibold">Filters applied: </dt>
+          <dd className="inline">{m.applied.map((d) => DIMENSION_LABELS[d]).join(", ")}</dd>
+        </div>
+      )}
+      <div>
+        <dt className="inline font-semibold">Type: </dt>
+        <dd className="inline">
+          {KIND[m.kind]} · {noun} · updated {updated} · definitions {version}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+export function MetricTile({
+  metric: m,
+  noun,
+  updated,
+  version,
+  compact = false,
+}: {
+  metric: EvaluatedMetric;
+  noun: string;
+  updated: string;
+  version: string;
+  /** Smaller headline tiles; calculation help opens in a popover. */
+  compact?: boolean;
+}) {
   const head = headline(m);
   const main = m.measure === "ratio" ? m.numerator.href : m.href;
   return (
     <div className="panel flex flex-col" data-metric-tile={m.key}>
       <Link href={main} className="block flex-1 px-3 pt-2 hover:bg-surface-2" data-metric={m.key}>
-        <div className={clsx("text-2xl font-semibold tabular-nums leading-tight", head.emphasis ? TONE[m.tone] : "text-fg")} data-metric-value>
+        <div
+          className={clsx(
+            "font-semibold tabular-nums leading-tight",
+            compact ? "text-xl" : "text-2xl",
+            head.emphasis ? TONE[m.tone] : "text-fg",
+          )}
+          data-metric-value
+        >
           {head.text}
         </div>
-        <div className="pb-1 text-xs text-muted">{m.label}</div>
+        <div className={clsx("pb-1 text-muted", compact ? "text-[11px]" : "text-xs")}>{m.label}</div>
       </Link>
       {m.measure === "ratio" && (
         <p className="px-3 pb-1 text-[11px] text-muted">
@@ -67,39 +123,24 @@ export function MetricTile({ metric: m, noun, updated, version }: { metric: Eval
           ))}
         </ul>
       )}
-      <details className="border-t border-line px-3 py-1 text-[11px] text-muted">
-        <summary className="cursor-pointer select-none">How this is calculated</summary>
-        <dl className="mt-1 space-y-1 pb-1">
-          <div>
-            <dt className="inline font-semibold">Definition: </dt>
-            <dd className="inline">{m.definition}</dd>
-          </div>
-          <div>
-            <dt className="inline font-semibold">Calculation: </dt>
-            <dd className="inline">{m.calculation}</dd>
-          </div>
-          <div>
-            <dt className="inline font-semibold">Source: </dt>
-            <dd className="inline">{m.source}</dd>
-          </div>
-          <div>
-            <dt className="inline font-semibold">Period: </dt>
-            <dd className="inline">{m.period}</dd>
-          </div>
-          {m.applied.length > 0 && (
-            <div>
-              <dt className="inline font-semibold">Filters applied: </dt>
-              <dd className="inline">{m.applied.map((d) => DIMENSION_LABELS[d]).join(", ")}</dd>
+      {compact ? (
+        <div className="relative border-t border-line px-2 py-1">
+          <details className="group text-[11px] text-muted">
+            <summary className="flex cursor-pointer list-none items-center gap-1 select-none [&::-webkit-details-marker]:hidden">
+              <Info size={12} aria-hidden />
+              <span className="sr-only">How {m.label} is calculated</span>
+            </summary>
+            <div className="absolute bottom-full left-0 z-20 mb-1 hidden max-w-xs rounded border border-line bg-surface p-2 shadow-md group-open:block">
+              <MetricDetails m={m} noun={noun} updated={updated} version={version} />
             </div>
-          )}
-          <div>
-            <dt className="inline font-semibold">Type: </dt>
-            <dd className="inline">
-              {KIND[m.kind]} · {noun} · updated {updated} · definitions {version}
-            </dd>
-          </div>
-        </dl>
-      </details>
+          </details>
+        </div>
+      ) : (
+        <details className="border-t border-line px-3 py-1 text-[11px] text-muted">
+          <summary className="cursor-pointer select-none">How this is calculated</summary>
+          <MetricDetails m={m} noun={noun} updated={updated} version={version} />
+        </details>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openNavSection, openThirdPartyVendors, primaryNav, vendorAssessmentsTabs, vendorsTabs } from "./helpers/navigation";
 
 async function signInAs(page: Page, name: string) {
   await page.goto("/login");
@@ -11,12 +12,14 @@ async function signInAs(page: Page, name: string) {
 
 test("vendor due diligence navigation and questionnaire list", async ({ page }) => {
   await signInAs(page, "Marcus Oyelaran");
-  const nav = page.getByRole("navigation", { name: "Primary" });
-  await nav.getByRole("button", { name: "Third-Party Risk Management" }).click();
-  await nav.getByRole("link", { name: "Due Diligence" }).click();
+  await openThirdPartyVendors(page);
+  await vendorsTabs(page).getByRole("link", { name: "Due diligence", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Due Diligence" })).toBeVisible();
-  await nav.getByRole("link", { name: "Questionnaires" }).click();
+  await openNavSection(page, "Third Parties");
+  await primaryNav(page).getByRole("link", { name: "Vendor Assessments", exact: true }).click();
+  const assessTabs = vendorAssessmentsTabs(page);
+  await assessTabs.getByRole("link", { name: "Questionnaires", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Vendor Questionnaires" })).toBeVisible();
-  await nav.getByRole("link", { name: "Vendor Assessments" }).click();
+  await assessTabs.getByRole("link", { name: "Assessments", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Vendor Assessments" })).toBeVisible();
 });

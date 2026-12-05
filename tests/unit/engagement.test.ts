@@ -85,11 +85,11 @@ describe("workflow definition", () => {
 
 describe("navigation", () => {
   it("enables assessment registers", () => {
-    const blade = NAVIGATION.find((g) => g.label === "Automated Risk Assessments");
-    const children = blade?.items[0]?.children ?? [];
+    const assessments = NAVIGATION.find((g) => g.label === "Assessments");
+    const children = assessments?.items.find((i) => i.label === "Assessments")?.children ?? [];
     expect(children.find((c) => c.href === "/assessments/all")?.enabled).toBe(true);
     expect(children.find((c) => c.href === "/assessments/history")?.enabled).toBe(true);
-    const pcm = NAVIGATION.find((g) => g.label === "Policy and Control Mapping");
-    expect(pcm?.items[0]?.children?.find((c) => c.href === "/controls/assessments")?.enabled).toBe(true);
+    const compliance = NAVIGATION.find((g) => g.label === "Compliance");
+    expect(compliance?.items.find((i) => i.label === "Controls")?.children?.find((c) => c.href === "/controls/assessments")?.enabled).toBe(true);
   });
 });

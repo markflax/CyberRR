@@ -314,12 +314,12 @@ describe("CSV export", () => {
 });
 
 describe("Statement of Applicability navigation", () => {
-  const blade = NAVIGATION.find((g) => g.label === "Policy and Control Mapping")?.items[0] as NavItem & { children: NavItem[] };
-  const child = (href: string) => blade.children.find((c) => c.href === href);
+  const compliance = NAVIGATION.find((g) => g.label === "Compliance")?.items;
+  const soa = compliance?.find((i) => i.href === "/soa");
+  const controls = compliance?.find((i) => i.label === "Controls") as NavItem & { children: NavItem[] };
 
   it("enables the Statement of Applicability and Control Assessments tabs", () => {
-    expect(child("/soa")).toMatchObject({ enabled: true, permission: "soa.view" });
-    expect(child("/controls/assessments")?.enabled).toBe(true);
-    expect([blade.permission].flat()).toContain("soa.view");
+    expect(soa).toMatchObject({ enabled: true, permission: "soa.view" });
+    expect(controls.children.find((c) => c.href === "/controls/assessments")?.enabled).toBe(true);
   });
 });

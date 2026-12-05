@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { ensurePrimaryNavExpanded, openNavSection, primaryNav } from "./helpers/navigation";
 
 /**
  * Framework library, mapping and obligations (G10) through the browser: the public catalogs added
@@ -125,9 +126,12 @@ test("a read-only user reads the library, mappings and obligations but cannot ch
   test.setTimeout(120_000);
   await ensureActive(page, "nist-csf", "NIST Cybersecurity Framework", "2.0");
   await switchTo(page, "Jamie Park");
-  const nav = page.getByRole("navigation", { name: "Primary" });
-  await nav.getByRole("button", { name: "Policy and Control Mapping" }).click();
-  await nav.getByRole("link", { name: "Framework Library", exact: true }).click();
+  await ensurePrimaryNavExpanded(page);
+  await openNavSection(page, "Compliance");
+  const nav = primaryNav(page);
+  await nav.getByRole("link", { name: "Frameworks", exact: true }).click();
+  const frameworkTabs = page.getByRole("navigation", { name: "Frameworks sections" });
+  await frameworkTabs.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Framework Library" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Import a framework" })).toHaveCount(0);
   await expect(page.getByTestId("builtin-catalogs")).toHaveCount(0);
@@ -135,7 +139,7 @@ test("a read-only user reads the library, mappings and obligations but cannot ch
   await page.goto("/frameworks/import");
   await expect(page.getByRole("heading", { name: "Import a framework" })).toHaveCount(0);
 
-  await nav.getByRole("link", { name: "Framework Mapping", exact: true }).click();
+  await frameworkTabs.getByRole("link", { name: "Mapping", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Framework Mapping" })).toBeVisible();
   await expect(page.getByTestId("mapping-disclaimer")).toHaveText("Mapping is not evidence of compliance.");
   await expect(page.getByRole("link", { name: "Export CSV" })).toHaveCount(0);
@@ -151,6 +155,6 @@ test("a read-only user reads the library, mappings and obligations but cannot ch
   await expect(page.getByTestId("mapping-disclaimer")).toBeVisible();
   await expect(page.getByRole("form", { name: "Map a control" })).toHaveCount(0);
 
-  await nav.getByRole("link", { name: "Compliance Obligations", exact: true }).click();
+  await frameworkTabs.getByRole("link", { name: "Obligations", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Compliance Obligations" })).toBeVisible();
 });

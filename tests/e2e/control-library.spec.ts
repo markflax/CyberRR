@@ -29,33 +29,31 @@ async function newControl(page: Page, name: string) {
   return page.url().split("/").pop()!;
 }
 
-test("the Policy and Control Mapping blade shows only the tabs that work", async ({ page }) => {
+test("the Compliance section shows in-page tabs for policies, controls and frameworks", async ({ page }) => {
   await signInAs(page, "Marcus Oyelaran");
   const nav = page.getByRole("navigation", { name: "Primary" });
   const expandNav = nav.getByRole("button", { name: "Expand navigation" });
   if (await expandNav.isVisible()) await expandNav.click();
-  await nav.getByRole("button", { name: "Policy and Control Mapping" }).click();
-  await expect(nav.getByRole("button", { name: "Policy and Control Mapping" })).toHaveAttribute("aria-expanded", "true");
-  await expect(nav.getByRole("link", { name: "Policy Library", exact: true })).toBeVisible();
-  for (const tab of ["Policy Library", "Control Library", "Framework Library", "Framework Mapping", "Statement of Applicability", "Control Assessments", "Control Testing", "Evidence Library", "Control Deficiencies", "Policy Exceptions", "Compliance Obligations", "Change History"]) {
-    const link = nav.getByRole("link", { name: tab, exact: true });
-    await link.scrollIntoViewIfNeeded();
-    await expect(link).toBeVisible();
+  await nav.getByRole("button", { name: "Compliance" }).click();
+  await nav.getByRole("link", { name: "Controls", exact: true }).click();
+  const controlsTabs = page.getByRole("navigation", { name: "Controls sections" });
+  for (const tab of ["Overview", "Library", "Testing", "Assessments", "Deficiencies", "History"]) {
+    await expect(controlsTabs.getByRole("link", { name: tab, exact: true })).toBeVisible();
   }
-  await expect(nav.getByText("Control Assurance")).toHaveCount(0);
-
   await nav.getByRole("link", { name: "Statement of Applicability", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Statement of Applicability", exact: true })).toBeVisible();
 
-  await nav.getByRole("link", { name: "Control Library", exact: true }).click();
+  await nav.getByRole("link", { name: "Controls", exact: true }).click();
+  await controlsTabs.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Control Library" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Control Library", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(controlsTabs.getByRole("link", { name: "Library", exact: true })).toHaveAttribute("aria-current", "page");
 
-  // The blade stays open on its tabs in other sections.
-  await nav.getByRole("link", { name: "Policy Exceptions" }).click();
+  await nav.getByRole("link", { name: "Policies", exact: true }).click();
+  const policyTabs = page.getByRole("navigation", { name: "Policies sections" });
+  await policyTabs.getByRole("link", { name: "Policy exceptions", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Policy Exceptions" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Policy Exceptions" })).toHaveAttribute("aria-current", "page");
-  await nav.getByRole("link", { name: "Change History" }).click();
+  await nav.getByRole("link", { name: "Controls", exact: true }).click();
+  await controlsTabs.getByRole("link", { name: "History", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Change history" })).toBeVisible();
 });
 
@@ -157,12 +155,13 @@ test("read-only users see the library without changing it, and control owners ca
   await page.goto("/controls/new");
   await expect(page.getByRole("alert").filter({ hasText: "does not allow recording controls" })).toBeVisible();
   expect((await page.request.get("/api/v1/controls/export")).status()).toBe(403);
-  // Outside the blade's sections, open it to see its tabs: no audit.view, no Change History.
+  // Read-only users see the library tab but not change history.
   await page.goto("/dashboard");
   const nav = page.getByRole("navigation", { name: "Primary" });
-  await nav.getByRole("button", { name: "Policy and Control Mapping" }).click();
-  await expect(nav.getByRole("link", { name: "Control Library", exact: true })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Change History" })).toHaveCount(0);
+  await nav.getByRole("button", { name: "Compliance" }).click();
+  await nav.getByRole("link", { name: "Controls", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Controls sections" }).getByRole("link", { name: "Library", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Controls sections" }).getByRole("link", { name: "History" })).toHaveCount(0);
 
   await switchTo(page, "Sam Okafor");
   await page.goto(`/controls/${code}`);

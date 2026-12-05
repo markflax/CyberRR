@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openThirdPartyVendors, vendorsTabs } from "./helpers/navigation";
 
 async function signInAs(page: Page, name: string) {
   await page.goto("/login");
@@ -11,11 +12,11 @@ async function signInAs(page: Page, name: string) {
 
 test("contract reviews and offboarding navigation", async ({ page }) => {
   await signInAs(page, "Marcus Oyelaran");
-  const nav = page.getByRole("navigation", { name: "Primary" });
-  await nav.getByRole("button", { name: "Third-Party Risk Management" }).click();
-  await nav.getByRole("link", { name: "Contract Reviews" }).click();
+  await openThirdPartyVendors(page);
+  const tabs = vendorsTabs(page);
+  await tabs.getByRole("link", { name: "Contracts", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Contract Reviews" })).toBeVisible();
   await expect(page.getByText("not legal approval")).toBeVisible();
-  await nav.getByRole("link", { name: "Offboarding" }).click();
+  await tabs.getByRole("link", { name: "Offboarding", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Offboarding" })).toBeVisible();
 });

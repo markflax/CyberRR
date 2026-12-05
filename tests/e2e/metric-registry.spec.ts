@@ -36,7 +36,7 @@ async function drillDown(page: Page, path: string, key: string, noun: [string, s
 test("each exception overview figure opens the register with the same number of rows", async ({ page }) => {
   await signInAs(page, "Marcus Oyelaran");
   await page.goto("/exceptions/register");
-  await page.getByRole("link", { name: "Exception Overview" }).click();
+  await page.getByRole("navigation", { name: "Exceptions sections" }).getByRole("link", { name: "Overview", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Exception Overview" })).toBeVisible();
   await expect(page.getByText(/metric definitions [0-9a-f]{12}/)).toBeVisible();
 
@@ -95,6 +95,8 @@ test("global filters narrow the overview and the drill-down alike, and say where
 
 test("the executive dashboard applies global filters to its figures and drill-downs", async ({ page }) => {
   await signInAs(page, "Marcus Oyelaran");
+  await expect(page.getByRole("heading", { level: 1, name: "Executive Overview" })).toBeVisible();
+  await page.getByRole("button", { name: "Filters" }).click();
   const form = page.locator("[data-global-filters]");
   // Every dashboard figure is a position today, so no date controls are offered.
   await expect(form.getByLabel("Period")).toHaveCount(0);

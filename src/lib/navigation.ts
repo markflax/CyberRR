@@ -1,5 +1,10 @@
 import type { Permission } from "@/server/authz/permissions";
 
+/** Serializable section icon id (mapped to Lucide in the client shell). */
+export type NavSectionIcon = "home" | "shield" | "clipboard" | "building" | "scale" | "landmark" | "settings";
+
+export type NavCountKey = "workApprovals" | "navApprovals" | "exceptionApprovals";
+
 export interface NavItem {
   label: string;
   href: string;
@@ -7,53 +12,72 @@ export interface NavItem {
   enabled: boolean;
   /** Shown when the caller holds this permission, or any of them when a list is given. */
   permission?: Permission | Permission[];
-  /** One level of sub-items, shown under the parent. The parent's href is the default sub-item. */
+  /** In-page tabs for this item. The parent's href is the default tab when one matches. */
   children?: NavItem[];
+  /** When false, the URL stays in the command palette but is omitted from SectionTabs. */
+  showInTabs?: boolean;
   /** A server-computed count shown beside the label. */
-  countKey?: "exceptionApprovals";
+  countKey?: NavCountKey;
 }
 
-export interface NavGroup {
+export interface NavSection {
+  id: string;
   label: string;
+  icon: NavSectionIcon;
   items: NavItem[];
 }
 
-/**
- * The full product navigation. Only enabled items are rendered.
- * Enable an item when its module meets the definition of done, not before.
- */
-export const NAVIGATION: NavGroup[] = [
+/** Primary navigation sections (UX1). Settings is pinned separately. */
+export const NAV_SECTIONS: NavSection[] = [
   {
-    label: "Overview",
+    id: "home",
+    label: "Home",
+    icon: "home",
     items: [
-      { label: "Executive Dashboard", href: "/dashboard", enabled: true, permission: "dashboard.view" },
-      { label: "My Work", href: "/workspace", enabled: true },
-      { label: "Notifications", href: "/notifications", enabled: true },
-      { label: "Position Snapshots", href: "/snapshots", enabled: true, permission: "snapshot.view" },
+      { label: "My Work", href: "/workspace", enabled: true, countKey: "workApprovals" },
+      { label: "Executive Overview", href: "/dashboard", enabled: true, permission: "dashboard.view" },
+      { label: "Position Snapshots", href: "/snapshots", enabled: true, permission: "snapshot.view", showInTabs: false },
       { label: "Enterprise Risk Profile", href: "/risk-profile", enabled: false },
       { label: "Emerging Risks", href: "/emerging-risks", enabled: false },
     ],
   },
   {
-    label: "Risk Management",
+    id: "risk",
+    label: "Risk",
+    icon: "shield",
     items: [
-      { label: "Cyber Risk Register", href: "/risks", enabled: true, permission: "risk.view" },
-      { label: "Findings", href: "/findings", enabled: true, permission: "finding.view" },
-      { label: "Remediation Actions", href: "/remediation", enabled: true, permission: "finding.view" },
-      { label: "Risk Appetite and Tolerance", href: "/appetite", enabled: false },
-      { label: "Risk Treatment", href: "/treatments", enabled: false },
-      { label: "POA&M", href: "/poam", enabled: false },
-      { label: "Risk Acceptance", href: "/acceptances", enabled: false },
+      { label: "Risk Register", href: "/risks", enabled: true, permission: "risk.view" },
       {
-        label: "Exception Management",
-        href: "/exceptions/register",
+        label: "Findings",
+        href: "/findings",
+        enabled: true,
+        permission: "finding.view",
+        children: [
+          { label: "All", href: "/findings", enabled: true, permission: "finding.view" },
+          { label: "Control deficiencies", href: "/findings?kind=DEFICIENCY&notClosed=1", enabled: true, permission: "finding.view" },
+          { label: "Assessment", href: "/assessments/findings", enabled: true, permission: "finding.view" },
+          { label: "Vendor", href: "/vendors/findings", enabled: true, permission: "finding.view" },
+        ],
+      },
+      {
+        label: "Remediation",
+        href: "/remediation",
+        enabled: true,
+        permission: "finding.view",
+        children: [
+          { label: "Actions", href: "/remediation", enabled: true, permission: "finding.view" },
+          { label: "Exception plans", href: "/exceptions/remediation", enabled: true, permission: "finding.view" },
+        ],
+      },
+      {
+        label: "Exceptions",
+        href: "/exceptions/overview",
         enabled: true,
         permission: "exception.view",
         children: [
-          { label: "Exception Overview", href: "/exceptions/overview", enabled: true, permission: "exception.view" },
-          { label: "Exception Register", href: "/exceptions/register", enabled: true, permission: "exception.view" },
-          { label: "Create Exception", href: "/exceptions/new", enabled: true, permission: "exception.create" },
-          { label: "My Exceptions", href: "/exceptions/mine", enabled: true, permission: "exception.view" },
+          { label: "Overview", href: "/exceptions/overview", enabled: true, permission: "exception.view" },
+          { label: "Register", href: "/exceptions/register", enabled: true, permission: "exception.view" },
+          { label: "Mine", href: "/exceptions/mine", enabled: true, permission: "exception.view" },
           {
             label: "My Approvals",
             href: "/exceptions/approvals",
@@ -61,120 +85,261 @@ export const NAVIGATION: NavGroup[] = [
             permission: ["exception.securityReview", "exception.accept"],
             countKey: "exceptionApprovals",
           },
-          { label: "Expiring Exceptions", href: "/exceptions/expiring", enabled: true, permission: "exception.view" },
-          { label: "Overdue Exceptions", href: "/exceptions/overdue", enabled: true, permission: "exception.view" },
-          { label: "Compensating Controls", href: "/exceptions/controls", enabled: false },
-          { label: "Remediation Plans", href: "/exceptions/remediation", enabled: true, permission: "finding.view" },
-          { label: "Renewal Requests", href: "/exceptions/renewals", enabled: true, permission: "exception.view" },
-          { label: "Risk Acceptance Records", href: "/exceptions/acceptances", enabled: true, permission: "exception.view" },
-          { label: "Reports and Analytics", href: "/exceptions/reports", enabled: false },
-          { label: "Audit History", href: "/exceptions/audit", enabled: true, permission: "audit.view" },
-          { label: "Administration", href: "/exceptions/admin", enabled: false },
+          { label: "Expiring", href: "/exceptions/expiring", enabled: true, permission: "exception.view" },
+          { label: "Overdue", href: "/exceptions/overdue", enabled: true, permission: "exception.view" },
+          { label: "Renewals", href: "/exceptions/renewals", enabled: true, permission: "exception.view" },
+          { label: "Acceptance records", href: "/exceptions/acceptances", enabled: true, permission: "exception.view" },
+          { label: "History", href: "/exceptions/audit", enabled: true, permission: "audit.view" },
+          { label: "Create exception", href: "/exceptions/new", enabled: true, permission: "exception.create", showInTabs: false },
         ],
       },
-    ],
-  },
-  {
-    label: "Organization Context",
-    items: [
-      { label: "Asset Inventory", href: "/inventory/assets", enabled: true, permission: "inventory.view" },
-      { label: "Business Processes", href: "/inventory/processes", enabled: true, permission: "inventory.view" },
-    ],
-  },
-  {
-    // Blade 3 (G9). Tabs that later phases build stay disabled until then.
-    label: "Policy and Control Mapping",
-    items: [
       {
-        label: "Policy and Control Mapping",
-        href: "/controls",
+        label: "Assets & Processes",
+        href: "/inventory/assets",
         enabled: true,
-        permission: ["control.view", "policy.view", "evidence.view", "framework.view", "soa.view"],
+        permission: "inventory.view",
         children: [
-          { label: "Overview", href: "/controls/overview", enabled: true, permission: "control.view" },
-          { label: "Policy Library", href: "/policies", enabled: true, permission: "policy.view" },
-          { label: "Control Library", href: "/controls", enabled: true, permission: "control.view" },
-          { label: "Framework Library", href: "/frameworks", enabled: true, permission: "framework.view" },
-          { label: "Framework Mapping", href: "/frameworks/mapping", enabled: true, permission: "framework.view" },
-          { label: "Statement of Applicability", href: "/soa", enabled: true, permission: "soa.view" },
-          { label: "Control Assessments", href: "/controls/assessments", enabled: true, permission: "engagement.view" },
-          { label: "Control Testing", href: "/controls/tests", enabled: true, permission: "control.view" },
-          { label: "Evidence Library", href: "/evidence", enabled: true, permission: "evidence.view" },
-          { label: "Control Deficiencies", href: "/controls/deficiencies", enabled: true, permission: "finding.view" },
-          { label: "Policy Exceptions", href: "/policies/exceptions", enabled: true, permission: "exception.view" },
-          { label: "Compliance Obligations", href: "/obligations", enabled: true, permission: "framework.view" },
-          { label: "Change History", href: "/controls/history", enabled: true, permission: "audit.view" },
+          { label: "Assets", href: "/inventory/assets", enabled: true, permission: "inventory.view" },
+          { label: "Business processes", href: "/inventory/processes", enabled: true, permission: "inventory.view" },
         ],
       },
+      { label: "Risk Appetite and Tolerance", href: "/appetite", enabled: false },
+      { label: "Risk Treatment", href: "/treatments", enabled: false },
+      { label: "POA&M", href: "/poam", enabled: false },
+      { label: "Risk Acceptance", href: "/acceptances", enabled: false },
     ],
   },
   {
-    label: "Third-Party Risk Management",
+    id: "assessments",
+    label: "Assessments",
+    icon: "clipboard",
     items: [
       {
-        label: "Third-Party Risk Management",
-        href: "/vendors/inventory",
+        label: "Assessments",
+        href: "/assessments",
         enabled: true,
-        permission: "vendor.view",
+        permission: "engagement.view",
         children: [
-          { label: "Overview", href: "/vendors", enabled: true, permission: "vendor.view" },
-          { label: "Vendor Inventory", href: "/vendors/inventory", enabled: true, permission: "vendor.view" },
-          { label: "Vendor Intake", href: "/vendors/intake", enabled: true, permission: "vendor.view" },
-          { label: "Due Diligence", href: "/vendors/due-diligence", enabled: true, permission: "vendor.view" },
-          { label: "Questionnaires", href: "/vendors/questionnaires", enabled: true, permission: "template.view" },
-          { label: "Vendor Assessments", href: "/vendors/assessments", enabled: true, permission: "engagement.view" },
-          { label: "Contract Reviews", href: "/vendors/contracts", enabled: true, permission: "vendor.view" },
-          { label: "Continuous Monitoring", href: "/vendors/monitoring", enabled: true, permission: "vendor.view" },
-          { label: "Fourth-Party Risk", href: "/vendors/fourth-party", enabled: true, permission: "vendor.view" },
-          { label: "Findings and Remediation", href: "/vendors/findings", enabled: true, permission: "finding.view" },
-          { label: "Vendor Exceptions", href: "/vendors/exceptions", enabled: true, permission: "exception.view" },
-          { label: "Offboarding", href: "/vendors/offboarding", enabled: true, permission: "vendor.view" },
-          { label: "Reporting", href: "/vendors/reporting", enabled: false },
+          { label: "Overview", href: "/assessments", enabled: true, permission: "engagement.view" },
+          { label: "All", href: "/assessments/all", enabled: true, permission: "engagement.view" },
+          { label: "Campaigns", href: "/assessments/campaigns", enabled: true, permission: "engagement.view" },
+          { label: "Scheduled", href: "/assessments/scheduled", enabled: true, permission: "engagement.view" },
+          { label: "History", href: "/assessments/history", enabled: true, permission: "engagement.view" },
         ],
       },
-    ],
-  },
-  {
-    label: "Automated Risk Assessments",
-    items: [
+      { label: "Quantitative Analysis", href: "/assessments/quantitative", enabled: true, permission: "quant.view" },
       {
-        label: "Automated Risk Assessments",
+        label: "Templates",
         href: "/assessments/templates",
         enabled: true,
         permission: "template.view",
         children: [
-          { label: "Overview", href: "/assessments", enabled: true, permission: "engagement.view" },
-          { label: "All Assessments", href: "/assessments/all", enabled: true, permission: "engagement.view" },
           { label: "Templates", href: "/assessments/templates", enabled: true, permission: "template.view" },
-          { label: "Campaigns", href: "/assessments/campaigns", enabled: true, permission: "engagement.view" },
           { label: "Builder", href: "/assessments/builder", enabled: true, permission: "template.manage" },
-          { label: "Quantitative Analysis", href: "/assessments/quantitative", enabled: true, permission: "quant.view" },
-          { label: "Scheduled", href: "/assessments/scheduled", enabled: true, permission: "engagement.view" },
-          { label: "Findings", href: "/assessments/findings", enabled: true, permission: "finding.view" },
-          { label: "History", href: "/assessments/history", enabled: true, permission: "engagement.view" },
-          { label: "Configuration", href: "/assessments/configuration", enabled: true, permission: "risk.view" },
         ],
       },
     ],
   },
   {
-    label: "Governance",
+    id: "third-parties",
+    label: "Third Parties",
+    icon: "building",
     items: [
-      { label: "Approvals", href: "/approvals", enabled: true, permission: ["risk.view", "policy.approve", "framework.approveMapping", "soa.approve", "template.approve", "engagement.approve"] },
+      {
+        label: "Vendors",
+        href: "/vendors/inventory",
+        enabled: true,
+        permission: "vendor.view",
+        children: [
+          { label: "Inventory", href: "/vendors/inventory", enabled: true, permission: "vendor.view" },
+          { label: "Intake", href: "/vendors/intake", enabled: true, permission: "vendor.view" },
+          { label: "Due diligence", href: "/vendors/due-diligence", enabled: true, permission: "vendor.view" },
+          { label: "Contracts", href: "/vendors/contracts", enabled: true, permission: "vendor.view" },
+          { label: "Offboarding", href: "/vendors/offboarding", enabled: true, permission: "vendor.view" },
+          { label: "Monitoring", href: "/vendors/monitoring", enabled: true, permission: "vendor.view" },
+          { label: "Fourth-party", href: "/vendors/fourth-party", enabled: true, permission: "vendor.view" },
+          { label: "Overview", href: "/vendors", enabled: true, permission: "vendor.view", showInTabs: false },
+        ],
+      },
+      {
+        label: "Vendor Assessments",
+        href: "/vendors/assessments",
+        enabled: true,
+        permission: ["engagement.view", "template.view", "finding.view", "exception.view"],
+        children: [
+          { label: "Assessments", href: "/vendors/assessments", enabled: true, permission: "engagement.view" },
+          { label: "Questionnaires", href: "/vendors/questionnaires", enabled: true, permission: "template.view" },
+          { label: "Findings", href: "/vendors/findings", enabled: true, permission: "finding.view" },
+          { label: "Exceptions", href: "/vendors/exceptions", enabled: true, permission: "exception.view" },
+        ],
+      },
+      { label: "Reporting", href: "/vendors/reporting", enabled: false },
+    ],
+  },
+  {
+    id: "compliance",
+    label: "Compliance",
+    icon: "scale",
+    items: [
+      {
+        label: "Policies",
+        href: "/policies",
+        enabled: true,
+        permission: "policy.view",
+        children: [
+          { label: "Library", href: "/policies", enabled: true, permission: "policy.view" },
+          { label: "Policy exceptions", href: "/policies/exceptions", enabled: true, permission: "exception.view" },
+        ],
+      },
+      {
+        label: "Controls",
+        href: "/controls/overview",
+        enabled: true,
+        permission: "control.view",
+        children: [
+          { label: "Overview", href: "/controls/overview", enabled: true, permission: "control.view" },
+          { label: "Library", href: "/controls", enabled: true, permission: "control.view" },
+          { label: "Testing", href: "/controls/tests", enabled: true, permission: "control.view" },
+          { label: "Assessments", href: "/controls/assessments", enabled: true, permission: "engagement.view" },
+          { label: "Deficiencies", href: "/controls/deficiencies", enabled: true, permission: "finding.view" },
+          { label: "History", href: "/controls/history", enabled: true, permission: "audit.view" },
+        ],
+      },
+      {
+        label: "Frameworks",
+        href: "/frameworks",
+        enabled: true,
+        permission: "framework.view",
+        children: [
+          { label: "Library", href: "/frameworks", enabled: true, permission: "framework.view" },
+          { label: "Mapping", href: "/frameworks/mapping", enabled: true, permission: "framework.view" },
+          { label: "Obligations", href: "/obligations", enabled: true, permission: "framework.view" },
+        ],
+      },
+      { label: "Statement of Applicability", href: "/soa", enabled: true, permission: "soa.view" },
+      { label: "Evidence", href: "/evidence", enabled: true, permission: "evidence.view" },
+    ],
+  },
+  {
+    id: "governance",
+    label: "Governance & Reporting",
+    icon: "landmark",
+    items: [
+      {
+        label: "Approvals",
+        href: "/approvals",
+        enabled: true,
+        permission: ["risk.view", "policy.approve", "framework.approveMapping", "soa.approve", "template.approve", "engagement.approve"],
+        countKey: "navApprovals",
+      },
+      { label: "Position Snapshots", href: "/snapshots", enabled: true, permission: "snapshot.view" },
       { label: "Audit History", href: "/audit", enabled: true, permission: "audit.view" },
       { label: "Incident Materiality", href: "/materiality", enabled: false },
       { label: "Board Reporting", href: "/board", enabled: false },
     ],
   },
-  {
-    label: "Administration",
-    items: [
-      { label: "Risk Methodology", href: "/admin/methodology", enabled: true, permission: "risk.view" },
-      { label: "Users and Permissions", href: "/admin/users", enabled: true, permission: "user.manage" },
-      { label: "Organization Structure", href: "/admin/organization", enabled: true, permission: "config.manage" },
-      { label: "Workflow Definitions", href: "/admin/workflows", enabled: true, permission: ["workflow.manage", "workflow.approve"] },
-      { label: "Scheduled Jobs", href: "/admin/jobs", enabled: true, permission: "job.view" },
-      { label: "Integrations", href: "/admin/integrations", enabled: true, permission: "integration.view" },
-    ],
-  },
 ];
+
+/** Pinned at the bottom of the sidebar for admin-capable roles. */
+export const SETTINGS_SECTION: NavSection = {
+  id: "settings",
+  label: "Settings",
+  icon: "settings",
+  items: [
+    { label: "Users & Permissions", href: "/admin/users", enabled: true, permission: "user.manage" },
+    { label: "Organization Structure", href: "/admin/organization", enabled: true, permission: "config.manage" },
+    { label: "Workflow Definitions", href: "/admin/workflows", enabled: true, permission: ["workflow.manage", "workflow.approve"] },
+    { label: "Scheduled Jobs", href: "/admin/jobs", enabled: true, permission: "job.view" },
+    { label: "Integrations", href: "/admin/integrations", enabled: true, permission: "integration.view" },
+    {
+      label: "Risk Methodology",
+      href: "/admin/methodology",
+      enabled: true,
+      permission: ["methodology.edit", "methodology.approve"],
+    },
+    {
+      label: "Assessment Configuration",
+      href: "/assessments/configuration",
+      enabled: true,
+      permission: ["methodology.edit", "methodology.approve", "template.manage"],
+    },
+  ],
+};
+
+/** @deprecated Use NAV_SECTIONS. Kept so older tests can migrate gradually. */
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+/** Flattened groups for legacy callers (unit tests). */
+export const NAVIGATION: NavGroup[] = [...NAV_SECTIONS, SETTINGS_SECTION].map((s) => ({ label: s.label, items: s.items }));
+
+const PATH_ONLY = (href: string) => href.split("?")[0] ?? href;
+
+/** Whether `pathname` is this nav target or a record page under it. */
+export function navHrefActive(pathname: string, href: string): boolean {
+  const path = PATH_ONLY(href);
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+/** True when the current page belongs to this item's tab section (including record URLs). */
+export function navItemInSection(pathname: string, item: NavItem): boolean {
+  const roots = item.children?.length ? [item.href, ...item.children.map((c) => c.href)] : [item.href];
+  return roots.some((href) => navHrefActive(pathname, href));
+}
+
+export function tabItems(item: NavItem): NavItem[] {
+  return (item.children ?? []).filter((c) => c.enabled && c.showInTabs !== false);
+}
+
+export interface SectionTabLink {
+  label: string;
+  href: string;
+  count?: number;
+}
+
+/** The tab strip for the current path, if any. */
+export function sectionTabsForPath(pathname: string, sections: NavSection[]): { label: string; tabs: SectionTabLink[] } | null {
+  for (const section of sections) {
+    for (const item of section.items) {
+      if (!item.enabled || !item.children?.length) continue;
+      if (!navItemInSection(pathname, item)) continue;
+      return { label: item.label, tabs: tabItems(item).map((t) => ({ label: t.label, href: t.href })) };
+    }
+  }
+  return null;
+}
+
+export interface PalettePage {
+  label: string;
+  href: string;
+}
+
+/** Every enabled page URL for the command palette (parents and tabs). */
+export function commandPalettePages(sections: NavSection[]): PalettePage[] {
+  const out: PalettePage[] = [];
+  const seen = new Set<string>();
+  const add = (label: string, href: string) => {
+    if (seen.has(href)) return;
+    seen.add(href);
+    out.push({ label, href });
+  };
+  for (const section of sections) {
+    for (const item of section.items) {
+      if (!item.enabled) continue;
+      if (item.children?.length) {
+        for (const child of item.children) {
+          if (child.enabled) add(`${item.label} › ${child.label}`, child.href);
+        }
+      } else {
+        add(item.label, item.href);
+      }
+    }
+  }
+  return out;
+}
+
+export function adminCapable(visibleSettingsCount: number): boolean {
+  return visibleSettingsCount > 0;
+}

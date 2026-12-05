@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openThirdPartyVendors, vendorsTabs } from "./helpers/navigation";
 
 async function signInAs(page: Page, name: string) {
   await page.goto("/login");
@@ -45,9 +46,8 @@ test("procurement starts intake and the CISO approves through pending approval",
   const vendorName = `E2E Intake Vendor ${Date.now()}`;
   await signInAs(page, "Marcus Oyelaran");
 
-  const nav = page.getByRole("navigation", { name: "Primary" });
-  await nav.getByRole("button", { name: "Third-Party Risk Management" }).click();
-  await nav.getByRole("link", { name: "Vendor Intake" }).click();
+  await openThirdPartyVendors(page);
+  await vendorsTabs(page).getByRole("link", { name: "Intake", exact: true }).click();
   await page.getByRole("link", { name: "Start intake" }).click();
 
   await page.getByLabel("Legal name").fill(vendorName);

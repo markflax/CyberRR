@@ -1,12 +1,33 @@
 "use client";
 
 import clsx from "clsx";
-import { Bell, ChevronDown, ChevronRight, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import {
+  Bell,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  ClipboardCheck,
+  Home,
+  Landmark,
+  LogOut,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Scale,
+  Settings,
+  Shield,
+  Sun,
+} from "lucide-react";
+import type { NavSectionIcon } from "@/lib/navigation";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { navHrefActive, navItemInSection } from "@/lib/navigation";
 import { CommandPalette } from "./CommandPalette";
+import { SectionTabs, type TabGroup } from "./SectionTabs";
+import type { PalettePage } from "@/lib/navigation";
 
 interface NavLink {
   label: string;
@@ -14,34 +35,69 @@ interface NavLink {
   count?: number;
 }
 interface NavEntry extends NavLink {
-  children?: NavLink[];
+  children?: never;
 }
-interface NavGroup {
+
+interface ShellSection {
+  id: string;
   label: string;
+  icon: NavSectionIcon;
   items: NavEntry[];
 }
 
-const linkClass = (active: boolean) =>
-  clsx("block border-l-2 px-3 py-1.5", active ? "border-accent bg-surface-2 font-semibold text-fg" : "border-transparent text-muted hover:bg-surface-2 hover:text-fg");
-
-/** The first path segment under which a parent's sub-items live, e.g. "/exceptions". */
-const sectionOf = (href: string) => `/${href.split("/")[1] ?? ""}`;
-
-const KEY = "crip.sidebar.collapsed";
-const listeners = new Set<() => void>();
-const subscribe = (fn: () => void) => {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
+const SECTION_ICONS: Record<NavSectionIcon, LucideIcon> = {
+  home: Home,
+  shield: Shield,
+  clipboard: ClipboardCheck,
+  building: Building2,
+  scale: Scale,
+  landmark: Landmark,
+  settings: Settings,
 };
-const readCollapsed = () => window.localStorage.getItem(KEY) === "1";
 
-function setCollapsed(value: boolean) {
-  window.localStorage.setItem(KEY, value ? "1" : "0");
-  listeners.forEach((fn) => fn());
+const linkClass = (active: boolean) =>
+  clsx("flex items-center gap-2 border-l-2 px-3 py-1.5", active ? "border-accent bg-surface-2 font-semibold text-fg" : "border-transparent text-muted hover:bg-surface-2 hover:text-fg");
+
+const RAIL_KEY = "crip.sidebar.collapsed";
+const sectionKey = (id: string) => `crip.nav.section.${id}.collapsed`;
+
+const sidebarListeners = new Set<() => void>();
+const subscribeSidebar = (fn: () => void) => {
+  sidebarListeners.add(fn);
+  return () => sidebarListeners.delete(fn);
+};
+const readCollapsed = () => (typeof window !== "undefined" ? window.localStorage.getItem(RAIL_KEY) === "1" : false);
+
+function setRailCollapsed(value: boolean) {
+  window.localStorage.setItem(RAIL_KEY, value ? "1" : "0");
+  sidebarListeners.forEach((fn) => fn());
+}
+
+function useSectionCollapsed(sectionId: string, defaultExpanded: boolean) {
+  const key = sectionKey(sectionId);
+  const subscribe = (fn: () => void) => {
+    const handler = () => fn();
+    window.addEventListener("storage", handler);
+    return () => window.removeEventListener("storage", handler);
+  };
+  const read = () => {
+    const v = window.localStorage.getItem(key);
+    if (v === null) return !defaultExpanded;
+    return v === "1";
+  };
+  const collapsed = useSyncExternalStore(subscribe, read, () => !defaultExpanded);
+  const set = (next: boolean) => {
+    window.localStorage.setItem(key, next ? "1" : "0");
+    window.dispatchEvent(new Event("storage"));
+  };
+  return [collapsed, set] as const;
 }
 
 export function Shell({
-  groups,
+  sections,
+  settings,
+  tabGroups,
+  palettePages,
   user,
   organization,
   isDemo,
@@ -49,21 +105,20 @@ export function Shell({
   unread,
   children,
 }: {
-  groups: NavGroup[];
+  sections: ShellSection[];
+  settings: ShellSection | null;
+  tabGroups: TabGroup[];
+  palettePages: PalettePage[];
   user: { name: string; roles: string };
   organization: string;
   isDemo: boolean;
   dark: boolean;
-  /** Unread notifications for the signed-in person. */
   unread: number;
   children: ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const collapsed = useSyncExternalStore(subscribe, readCollapsed, () => false);
-  const pages = groups.flatMap((g) =>
-    g.items.flatMap((item) => [{ label: item.label, href: item.href }, ...(item.children ?? []).map((c) => ({ label: `${item.label} › ${c.label}`, href: c.href }))]),
-  ).filter((p, i, all) => all.findIndex((q) => q.href === p.href) === i);
+  const collapsed = useSyncExternalStore(subscribeSidebar, readCollapsed, () => false);
 
   function toggleTheme() {
     const next = !document.documentElement.classList.contains("dark");
@@ -86,40 +141,30 @@ export function Shell({
           <button
             type="button"
             className="btn h-7 w-7 px-0"
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={() => setRailCollapsed(!collapsed)}
             aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
             aria-expanded={!collapsed}
           >
             {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
           </button>
         </div>
-        {!collapsed && (
-          <div className="flex-1 overflow-y-auto py-2">
-            {groups.map((group) => (
-              <div key={group.label} className="mb-2">
-                <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">{group.label}</div>
-                <ul>
-                  {group.items.map((item) =>
-                    item.children && item.children.length > 0 ? (
-                      <NavParent key={item.href} item={item as NavEntry & { children: NavLink[] }} pathname={pathname} />
-                    ) : (
-                      <li key={item.href}>
-                        <Link href={item.href} aria-current={isActive(pathname, item.href) ? "page" : undefined} className={linkClass(isActive(pathname, item.href))}>
-                          {item.label}
-                        </Link>
-                      </li>
-                    ),
-                  )}
-                </ul>
-              </div>
+        <div className="flex flex-1 flex-col overflow-y-auto py-2">
+          <div className="flex-1">
+            {sections.map((section) => (
+              <NavSectionBlock key={section.id} section={section} pathname={pathname} collapsedRail={collapsed} />
             ))}
           </div>
-        )}
+          {settings && settings.items.length > 0 && (
+            <div className="mt-auto border-t border-line pt-2">
+              <NavSectionBlock section={settings} pathname={pathname} collapsedRail={collapsed} />
+            </div>
+          )}
+        </div>
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex h-11 items-center gap-3 border-b border-line bg-surface px-3">
-          <CommandPalette pages={pages} />
+          <CommandPalette pages={palettePages} />
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden text-right leading-tight sm:block">
               <span className="block font-medium">{user.name}</span>
@@ -154,6 +199,7 @@ export function Shell({
           </div>
         )}
         <main id="main" className="min-w-0 flex-1 p-4">
+          {tabGroups.length > 0 && <SectionTabs groups={tabGroups} />}
           {children}
         </main>
       </div>
@@ -161,62 +207,68 @@ export function Shell({
   );
 }
 
-function isActive(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-/**
- * A parent item with one level of sub-items. Expanded while the current page is in its section,
- * otherwise toggled by the person. Within the section, a page that matches no sub-item (an
- * individual record) highlights the parent's default sub-item.
- */
 function CountBadge({ count }: { count: number }) {
   return (
-    <span className="rounded bg-moderate-bg px-1 text-[10px] font-semibold text-moderate" data-testid="nav-count">
+    <span className="ml-auto rounded bg-moderate-bg px-1 text-[10px] font-semibold text-moderate" data-testid="nav-count">
       {count}
       <span className="sr-only"> waiting</span>
     </span>
   );
 }
 
-function NavParent({ item, pathname }: { item: NavEntry & { children: NavLink[] }; pathname: string }) {
-  // A blade's tabs can live in several sections (for example /controls, /policies and /evidence).
-  const inSection = [item.href, ...item.children.map((c) => c.href)].some((href) => isActive(pathname, sectionOf(href)));
-  const [open, setOpen] = useState(false);
-  const expanded = inSection || open;
-  const matches = item.children.filter((c) => isActive(pathname, c.href)).sort((a, b) => b.href.length - a.href.length);
-  const activeHref = matches[0]?.href ?? (inSection ? item.href : null);
-  const listId = `nav-${item.href.replaceAll("/", "-")}`;
-  const waiting = item.children.reduce((sum, c) => sum + (c.count ?? 0), 0);
+function NavSectionBlock({ section, pathname, collapsedRail }: { section: ShellSection; pathname: string; collapsedRail: boolean }) {
+  const inSection = section.items.some((item) => navItemInSection(pathname, { label: item.label, href: item.href, enabled: true }));
+  const [collapsed, setCollapsed] = useSectionCollapsed(section.id, inSection);
+  const expanded = !collapsed;
+  const SectionIcon = SECTION_ICONS[section.icon];
+  const listId = `nav-section-${section.id}`;
+
+  if (collapsedRail) {
+    return (
+      <ul className="mb-2 space-y-0.5">
+        {section.items.map((item) => {
+          const Icon = SectionIcon;
+          const active = navHrefActive(pathname, item.href);
+          return (
+            <li key={item.href}>
+              <Link href={item.href} title={item.label} aria-label={item.label} aria-current={active ? "page" : undefined} className={clsx("flex justify-center py-2", active ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2 hover:text-fg")}>
+                <Icon size={18} aria-hidden />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
   return (
-    <li>
+    <div className="mb-2">
       <button
         type="button"
-        className={clsx("flex w-full items-center gap-1 border-l-2 px-3 py-1.5 text-left", inSection ? "border-transparent font-semibold text-fg" : "border-transparent text-muted hover:bg-surface-2 hover:text-fg")}
+        className="flex w-full items-center gap-1 px-3 py-1 text-left text-[10px] font-semibold uppercase tracking-wider text-muted hover:text-fg"
         aria-expanded={expanded}
         aria-controls={listId}
-        onClick={() => setOpen(!open)}
-        disabled={inSection}
+        onClick={() => setCollapsed(!collapsed)}
       >
-        <span className="flex-1">{item.label}</span>
-        {!expanded && waiting > 0 && <CountBadge count={waiting} />}
-        {expanded ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />}
+        <SectionIcon size={12} aria-hidden />
+        <span className="flex-1">{section.label}</span>
+        {expanded ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
       </button>
       {expanded && (
-        <ul id={listId} aria-label={item.label}>
-          {item.children.map((child) => {
-            const active = child.href === activeHref;
+        <ul id={listId}>
+          {section.items.map((item) => {
+            const active = navHrefActive(pathname, item.href) || navItemInSection(pathname, { label: item.label, href: item.href, enabled: true });
             return (
-              <li key={child.href}>
-                <Link href={child.href} aria-current={active ? "page" : undefined} className={clsx(linkClass(active), "flex items-center gap-2 pl-6")}>
-                  <span className="flex-1">{child.label}</span>
-                  {child.count ? <CountBadge count={child.count} /> : null}
+              <li key={item.href}>
+                <Link href={item.href} aria-current={active ? "page" : undefined} className={linkClass(active)}>
+                  <span className="flex-1">{item.label}</span>
+                  {item.count ? <CountBadge count={item.count} /> : null}
                 </Link>
               </li>
             );
           })}
         </ul>
       )}
-    </li>
+    </div>
   );
 }

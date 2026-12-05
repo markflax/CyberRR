@@ -2074,3 +2074,26 @@ G24 contract reviews advance lifecycle beyond onboarding.
 5. **No new permissions** (95 total). Existing `vendor.view` and `vendor.manage` apply.
 
 **Consequence.** G26 adds the vendor respondent portal behind a flag.
+
+## ADR-047: UX1 navigation and executive dashboard simplification
+
+**Status:** accepted.
+
+**Context.** After G25 the sidebar exposed dozens of links across eight groups; executives saw a
+full analyst dashboard with fifteen tiles and three heat maps on one page.
+
+**Decisions.**
+
+1. **Navigation** in `src/lib/navigation.ts`: six primary sections plus Settings (methodology and
+   assessment configuration visible only with `methodology.edit`, `methodology.approve` or
+   `template.manage`). Blade children move to in-page `SectionTabs`; URLs unchanged. Notifications
+   removed from the menu; the bell remains. Command palette entries include every enabled tab URL.
+2. **Landing:** Executive, Board viewer and CISO → `/dashboard`; all other roles → `/workspace`.
+3. **Executive Overview:** six headline risk metrics, one heat map (`?stage=`, default residual),
+   top-five category table with link to `/dashboard/metrics`, needs-attention rows, collapsible
+   global filters, definitions and unavailable reasons in a disclosure (not a stale side panel).
+4. **No permission or schema changes;** page-level authorization unchanged. Nav filtering is
+   convenience only.
+5. **`RISK_METRICS` and `METRICS_VERSION` unchanged** for position snapshot compatibility.
+
+**Consequence.** G26 proceeds on `main` without navigation rework.

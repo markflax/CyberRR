@@ -167,8 +167,7 @@ export const RISK_METRICS: MetricDefinition<RiskFilters>[] = [
     label: "Accept strategy selected",
     kind: "actual",
     tone: "neutral",
-    definition:
-      "Risks whose approved treatment strategy is Accept. These remain active exposure. Formal acceptance records with approver and expiry are not implemented yet.",
+    definition: "Risks whose approved treatment strategy is Accept. These remain active exposure. Exception risk acceptance records cover exceptions; formal risk acceptance records for the register are not implemented yet.",
     calculation: "Count of risks where treatment strategy = Accept.",
     source: SOURCE,
     period: POINT_IN_TIME,
@@ -189,11 +188,23 @@ export const RISK_METRICS: MetricDefinition<RiskFilters>[] = [
 
 /** Metrics the specification calls for that have no data source yet. Shown as unavailable, never as zero. */
 export const RISK_UNAVAILABLE_METRICS: UnavailableMetric[] = [
-  { key: "expiringAcceptances", label: "Expiring acceptances", reason: "Formal acceptance records arrive in Phase 2." },
-  { key: "failedControls", label: "Failed controls and control assessment coverage", reason: "Control testing arrives in Phase 2." },
-  { key: "kriBreaches", label: "KRI breaches", reason: "Indicators arrive in Phase 3." },
-  { key: "lossExposure", label: "Estimated annual loss exposure and projected reduction", reason: "Quantification arrives in Phase 4." },
-  { key: "periodComparison", label: "Period-over-period comparison", reason: "The dashboard shows no trend. Compare two captured position snapshots on the Position Snapshots page." },
+  {
+    key: "expiringAcceptances",
+    label: "Expiring acceptances",
+    reason: "No dashboard metric yet. Exception acceptance records are on the Exceptions register; expiring acceptances for risk treatments are not tracked as a figure here.",
+  },
+  {
+    key: "failedControls",
+    label: "Failed controls and control assessment coverage",
+    reason: "No aggregate dashboard metric yet. Control test results and deficiencies are in Control Testing and Control Deficiencies.",
+  },
+  { key: "kriBreaches", label: "KRI breaches", reason: "Key risk indicators are not implemented yet." },
+  {
+    key: "lossExposure",
+    label: "Estimated annual loss exposure and projected reduction",
+    reason: "No roll-up of quantitative analyses on this page yet. FAIR-aligned analyses are in Quantitative Analysis.",
+  },
+  { key: "periodComparison", label: "Period-over-period comparison", reason: "This overview shows today's position only. Compare two captured position snapshots on the Position Snapshots page." },
 ];
 
 /** Global filter dimensions as risk register filters. */

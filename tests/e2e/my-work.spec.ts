@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { ensurePrimaryNavExpanded, openSettingsLink, primaryNav } from "./helpers/navigation";
 
 /**
  * My Work, notifications and the scheduler through the browser (G6). A risk manager submits a
@@ -63,7 +64,7 @@ test("a submitted policy approval appears in the approver's My Work with a notif
 
   // ── Before the job runs, My Work already lists the approval: it is read live, not from the job
   await signInAs(page, "Andre Dubois");
-  await page.getByRole("link", { name: "My Work", exact: true }).click();
+  await page.goto("/workspace");
   await expect(page.getByRole("heading", { level: 1, name: "My Work" })).toBeVisible();
   await expect(page.getByTestId("policy-approvals").locator(`tr[data-policy-approval="${policyNumber}"]`)).toHaveCount(1);
   await signOut(page);
@@ -96,7 +97,7 @@ test("a submitted policy approval appears in the approver's My Work with a notif
 
   // ── An administrator sees the run; the audit history attributes it to the system, not a person
   await signInAs(page, "Alex Novak");
-  await page.getByRole("link", { name: "Scheduled Jobs", exact: true }).click();
+  await openSettingsLink(page, "Scheduled Jobs");
   await expect(page.getByRole("heading", { level: 1, name: "Scheduled Jobs" })).toBeVisible();
   await expect(page.getByTestId("job-runs").locator('tr[data-job-run="SUCCEEDED"]').first()).toBeVisible();
   await signOut(page);
@@ -110,8 +111,9 @@ test("a submitted policy approval appears in the approver's My Work with a notif
 
   // ── Someone without job.view is not offered the page
   await signInAs(page, "Jamie Park");
-  await expect(page.getByRole("link", { name: "Scheduled Jobs" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
+  await ensurePrimaryNavExpanded(page);
+  await expect(primaryNav(page).getByRole("link", { name: "Scheduled Jobs", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("notification-bell")).toBeVisible();
 });
 
 test("a policy manager asks read-only users to acknowledge a policy, and one acknowledges it once", async ({ page }) => {

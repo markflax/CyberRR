@@ -458,9 +458,19 @@ Guidance went to the coordinator on 2 December 2026, before this plan was writte
 
 ---
 
-## 7. Navigation: the five blades
+## 7. Navigation: sections, in-page tabs and future blades
 
-- Each blade is a navigation group with one parent item whose children are its tabs (the existing `NavItem.children`).
+**Delivered (UX1, ADR-047).** The sidebar is grouped into six primary sections (Home, Risk,
+Assessments, Third Parties, Compliance, Governance and Reporting) plus **Settings** pinned at the
+bottom for admin-capable roles. Each section has top-level links; former blade children are
+**in-page tabs** (`SectionTabs`) driven from the same `NavItem.children` config in
+`src/lib/navigation.ts`. The command palette (Ctrl+K) still lists every enabled page and tab URL.
+Notifications are only in the header bell, not in the menu. The executive **overview** at
+`/dashboard` is a slim headline view (six metrics, one heat map, needs-attention list); the full
+15-metric analyst grid and three heat maps live at `/dashboard/metrics`. Future G28 reporting
+blades described below remain out of scope for the slim overview.
+
+- Each future blade is a navigation group with one parent item whose children are its tabs (the existing `NavItem.children`).
 - Every tab has its own path, because the active state is matched by pathname.
 - Tabs that show a shared register use a preset path, as `/exceptions/mine` does today.
 - A tab appears only in the phase that makes it work.
@@ -473,7 +483,10 @@ Guidance went to the coordinator on 2 December 2026, before this plan was writte
 | **Compliance Dashboards and Reporting** (absorbs Board Reporting) | Executive Overview `/reporting` (G28) · Board Dashboard `/reporting/board` (G31) · Risk Posture `/dashboard` (existing; G28 moves it into the blade) · Framework Compliance `/reporting/frameworks` (G29) · Audit Readiness `/reporting/audits` (G30) · Control Effectiveness `/reporting/controls` (G29) · Third-Party Risk `/reporting/vendors` (G28) · Exceptions `/exceptions/overview` (G8) · Remediation `/reporting/remediation` (G28) · Regulatory Obligations `/reporting/obligations` (G29) · Report Builder `/reporting/builder` (G32) · Scheduled Reports `/reporting/scheduled` (G32) |
 | **AI and Advanced Analytics** (absorbs Emerging Risks) | Intelligence Overview `/intelligence` (G33) · AI Risk Analyst `/intelligence/analyst` (G37) · Emerging Risks `/intelligence/emerging` (G33) · Predictive Analytics `/intelligence/forecasts` (G39) · Risk Correlation `/intelligence/correlation` (G34) · Scenario Analysis `/intelligence/scenarios` (G35) · Threat Intelligence `/intelligence/threats` (G33) · Remediation Prioritization `/intelligence/prioritization` (G34) · Executive Insights `/intelligence/insights` (G33 rule-based; AI drafts from G38) · AI Recommendations `/intelligence/recommendations` (G38) · AI Governance `/intelligence/governance` (G36) · Model Configuration `/intelligence/models` (G36) |
 
-Risk Management (the register and Exception Management) and Governance (Approvals, Audit History) stay. The Overview group keeps My Work, Position Snapshots and a link to the Executive Overview.
+Risk (register, findings, remediation, exceptions, assets and processes), Governance and Reporting
+(Approvals, position snapshots, audit history) and Home (My Work with an approvals badge,
+Executive Overview) replace the former Overview and Risk Management groups. Position snapshots
+also appear under Home for convenience.
 
 **Every blade gets the spec's user experience list through the shared record kit (G2):**
 
