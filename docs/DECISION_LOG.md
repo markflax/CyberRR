@@ -2156,9 +2156,9 @@ full analyst dashboard with fifteen tiles and three heat maps on one page.
    regulatory obligations and quantitative analyses. Risk domain definitions and `METRICS_VERSION` are unchanged
    for position snapshots.
 3. **Global vendor-tier filter** joins the filter bar and maps only on the vendor register.
-4. **Executive Overview** composes permitted domains through the registry, shows reporting-snapshot period deltas
-   when two monthly or quarterly snapshots share the combined `metricsVersion`, and lists audit readiness and
-   summed financial exposure as unavailable (G30 and G34).
+4. **Executive Overview** shows six cross-domain headline metrics and a needs-attention list aligned with UX1;
+   domain detail stays on reporting sub-tabs. Period-over-period comparison remains on Reporting Snapshots.
+   Audit readiness and summed financial exposure stay listed as unavailable (G30 and G34).
 5. **Hidden-by-access disclosure** on the exception overview matches the risk dashboard pattern.
 6. **No schema or permission changes.**
 

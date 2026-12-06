@@ -165,10 +165,10 @@ your clearance or scope hides, the page warns how many are omitted (G28).
 **Risk Posture** (`/dashboard`) keeps the slim headline risk view: filter bar, six metrics, one heat
 map, needs-attention list. The hidden-by-access warning is counted across the whole register.
 
-**Executive Overview** (`/reporting`, G28) composes every metric domain the reader may see, shows
-period-over-period deltas from the two latest reporting snapshots when definitions match, and lists
-figures that remain unavailable (audit readiness, summed quant exposure, and others). Third-party and
-remediation dashboards live at `/reporting/vendors` and `/reporting/remediation`.
+**Executive Overview** (`/reporting`, G28) shows six cross-domain headline counts and a short
+needs-attention list (zero rows hidden). Deeper figures live on reporting sub-tabs: Risk Posture
+`/dashboard`, Third-Party `/reporting/vendors`, Remediation `/reporting/remediation`, Exceptions
+overview, and Reporting Snapshots for period comparison.
 
 ## Adding a metric
 
