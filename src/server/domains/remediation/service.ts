@@ -66,13 +66,18 @@ const AUDIT_ACTION: Record<RemediationProgressAction, string> = {
 const PARENT_SELECT = {
   finding: { select: { ...FINDING_ACCESS_SELECT, id: true, findingNumber: true, title: true, status: true } },
   exception: { select: { ...EXCEPTION_ACCESS_SELECT, id: true, exceptionNumber: true, title: true, status: true } },
+  auditRequest: { select: { id: true, requestNumber: true, title: true, organizationId: true } },
 } as const;
 
 type WithParent = Prisma.RemediationActionGetPayload<{ include: typeof PARENT_SELECT }>;
 
-export function parentVisible(ctx: RequestContext, action: Pick<WithParent, "finding" | "exception">): boolean {
+export function parentVisible(
+  ctx: RequestContext,
+  action: { finding?: WithParent["finding"]; exception?: WithParent["exception"]; auditRequest?: WithParent["auditRequest"] },
+): boolean {
   if (action.finding) return canViewFinding(ctx, action.finding);
   if (action.exception) return canViewException(ctx, action.exception);
+  if (action.auditRequest) return can(ctx, "audit.engagement.view");
   return false;
 }
 

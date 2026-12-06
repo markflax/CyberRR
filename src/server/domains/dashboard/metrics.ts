@@ -53,6 +53,8 @@ export type DashboardReader = Pick<
   | "controlTest"
   | "obligationDetail"
   | "quantAnalysis"
+  | "auditRequest"
+  | "auditFindingDetail"
 >;
 
 export type DashboardMetric = Extract<EvaluatedMetric, { measure: "count" }>;

@@ -33,6 +33,6 @@ export const ROLE_SUMMARIES: { key: string; summary: string }[] = [
   { key: "VENDOR_MANAGER", summary: "Maintains vendors they are named on, confirms tiering for those vendors, and exports the inventory. View access up to Internal elsewhere." },
   { key: "PROCUREMENT", summary: "Maintains vendors they are named on and exports the inventory. Cannot confirm or override tiering. View access up to Internal elsewhere." },
   { key: "PRIVACY_OFFICER", summary: "View access, including Confidential records. Privacy review arrives in a later phase." },
-  { key: "EXTERNAL_AUDITOR", summary: "No access to internal records. Time-boxed auditor access arrives in a later phase." },
+  { key: "EXTERNAL_AUDITOR", summary: "Auditor portal only (G30): read-only, time-boxed access to one engagement when auditor access is enabled." },
   { key: "VENDOR_RESPONDENT", summary: "Vendor respondent portal only (G26): one invited questionnaire at a time when the portal is enabled." },
 ];

@@ -38,7 +38,7 @@ function risk(overrides: Partial<RiskAccessFields> = {}): RiskAccessFields {
 describe("role matrix", () => {
   it("defines grants for all twenty-two roles using only known permissions", () => {
     expect(ALL_ROLES).toHaveLength(22);
-    expect(PERMISSIONS).toHaveLength(100);
+    expect(PERMISSIONS).toHaveLength(104);
     for (const role of ALL_ROLES) {
       for (const permission of Object.keys(ROLE_GRANTS[role])) expect(PERMISSIONS).toContain(permission);
     }
@@ -53,8 +53,11 @@ describe("role matrix", () => {
 
   it("gives the external auditor no permission and the vendor respondent portal-only grants", () => {
     expect([...EXTERNAL_ROLES].sort()).toEqual(["EXTERNAL_AUDITOR", "VENDOR_RESPONDENT"]);
-    expect(ROLE_GRANTS.EXTERNAL_AUDITOR).toEqual({});
-    for (const p of PERMISSIONS) expect(can(ctx(["EXTERNAL_AUDITOR"]), p), `EXTERNAL_AUDITOR ${p}`).toBe(false);
+    expect(Object.keys(ROLE_GRANTS.EXTERNAL_AUDITOR).sort()).toEqual(["auditorPortal.view"]);
+    for (const p of PERMISSIONS) {
+      const expected = p === "auditorPortal.view";
+      expect(can(ctx(["EXTERNAL_AUDITOR"]), p), `EXTERNAL_AUDITOR ${p}`).toBe(expected);
+    }
     expect(Object.keys(ROLE_GRANTS.VENDOR_RESPONDENT).sort()).toEqual(["vendorPortal.respond", "vendorPortal.upload", "vendorPortal.view"].sort());
     for (const p of PERMISSIONS) {
       const expected = p.startsWith("vendorPortal.");
@@ -64,7 +67,7 @@ describe("role matrix", () => {
   });
 
   it("gives the four new internal roles view access only, at a clearance below Restricted, except that a control tester maintains and reviews evidence and performs control tests", () => {
-    const viewOnly = ["dashboard.view", "risk.view", "exception.view", "inventory.view", "evidence.view", "policy.view", "control.view", "framework.view", "soa.view", "template.view", "finding.view"];
+    const viewOnly = ["dashboard.view", "risk.view", "exception.view", "inventory.view", "evidence.view", "policy.view", "control.view", "framework.view", "soa.view", "template.view", "finding.view", "audit.engagement.view"];
     expect(Object.keys(ROLE_GRANTS.VENDOR_MANAGER).sort()).toEqual(
       [...viewOnly, "vendor.view", "vendor.manage", "vendor.tier", "vendor.export", "vendor.comment"].sort(),
     );
@@ -100,7 +103,7 @@ describe("role matrix", () => {
   });
 
   it("gives read-only roles no change permissions, apart from internal audit's control testing (G12)", () => {
-    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "vendor.view", "vendor.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export", "quant.view", "quant.export", "reporting.snapshot.view"];
+    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "audit.engagement.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "vendor.view", "vendor.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export", "quant.view", "quant.export", "reporting.snapshot.view"];
     const changes = PERMISSIONS.filter((p) => !reads.includes(p));
     const AUDIT_TESTING = ["control.planTests", "control.test", "control.reviewTest", "control.classifyDeficiency"];
     for (const role of ["READ_ONLY_USER", "BOARD_VIEWER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {
@@ -108,7 +111,7 @@ describe("role matrix", () => {
       // performs and reviews control tests and finalizes deficiency classifications (ADR-033).
       const allowed = (p: string) =>
         (role === "EXECUTIVE" && p === "policy.approve")
-        || (role === "INTERNAL_AUDITOR" && (AUDIT_TESTING.includes(p) || p === "integration.view" || p === "reporting.snapshot.view"));
+        || (role === "INTERNAL_AUDITOR" && (AUDIT_TESTING.includes(p) || p === "integration.view" || p === "reporting.snapshot.view" || p.startsWith("audit.engagement.")));
       for (const p of changes) expect(can(ctx([role]), p), `${role} ${p}`).toBe(allowed(p));
     }
   });

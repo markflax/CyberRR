@@ -14,6 +14,7 @@ import { listControlTests } from "@/server/domains/controltest/service";
 import { listRisks } from "@/server/domains/risk/service";
 import { listRemediation } from "@/server/domains/remediation/service";
 import { listVendors } from "@/server/domains/vendor/service";
+import { listAuditEngagements } from "@/server/domains/audit-engagement/service";
 import { quantMetricDomain } from "@/server/domains/quant/metrics";
 import type { EvaluatedMetric } from "@/server/platform/metrics/domain";
 import { globalFilterSchema, type GlobalFilters } from "@/server/platform/metrics/global-filters";
@@ -39,6 +40,8 @@ const REGISTERS = {
   obligation: async (ctx: RequestContext, query: Record<string, string>, now: Date) => ({ total: (await listObligations(ctx, query, now)).rows.length }),
   quant: (ctx: RequestContext, query: Record<string, string>, now: Date) =>
     quantMetricDomain.countWhere(ctx, query, now, getDb()).then((total) => ({ total })),
+  auditEngagement: (ctx: RequestContext, query: Record<string, string>, _now: Date) =>
+    listAuditEngagements(ctx, query).then((r) => ({ total: r.total })),
 } satisfies Record<MetricDomainKey, (ctx: RequestContext, query: Record<string, string>, now: Date) => Promise<{ total: number }>>;
 
 const PATHS: Record<MetricDomainKey, string> = {
@@ -52,6 +55,7 @@ const PATHS: Record<MetricDomainKey, string> = {
   deficiency: "/controls/deficiencies",
   obligation: "/obligations",
   quant: "/assessments/quantitative",
+  auditEngagement: "/reporting/audits",
 };
 
 

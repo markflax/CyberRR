@@ -56,6 +56,7 @@ export interface EvidenceLinkTarget {
   policyVersionId: string | null;
   engagementAssessmentId: string | null;
   vendorId: string | null;
+  auditRequestId: string | null;
 }
 
 /** The link columns that point at one record: the subject type and that type's foreign key. */
