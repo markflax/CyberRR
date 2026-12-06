@@ -1,3 +1,6 @@
+-- Evidence links to audit requests must be removed before the subject constraint is narrowed.
+DELETE FROM "EvidenceLink" WHERE "auditRequestId" IS NOT NULL OR "subjectType" = 'AUDIT_REQUEST';
+
 DROP TRIGGER IF EXISTS auditor_access_scope_integrity ON "AuditorAccessScopeEntry";
 DROP FUNCTION IF EXISTS auditor_access_scope_integrity();
 DROP TRIGGER IF EXISTS auditor_access_grant_integrity ON "AuditorAccessGrant";
@@ -32,10 +35,4 @@ DROP TABLE IF EXISTS "AuditFindingDetail";
 DROP TABLE IF EXISTS "AuditRequest";
 DROP TABLE IF EXISTS "AuditEngagement";
 
-DROP TYPE IF EXISTS "ManagementResponseDisposition";
-DROP TYPE IF EXISTS "AuditorScopedRecordType";
-DROP TYPE IF EXISTS "AuditorAccessGrantStatus";
-DROP TYPE IF EXISTS "AuditRequestReviewStatus";
-DROP TYPE IF EXISTS "AuditRequestSubmissionStatus";
-DROP TYPE IF EXISTS "AuditType";
-DROP TYPE IF EXISTS "AuditEngagementStatus";
+-- Enum types from 20261231010000_g30_enums are kept on rollback (see tests/integration/migrations.ts KEPT_ON_ROLLBACK).
