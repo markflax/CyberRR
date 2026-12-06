@@ -19,7 +19,7 @@ test.describe("G28 compliance dashboards", () => {
     await expect(page.getByRole("heading", { name: "Executive Overview", level: 1 })).toBeVisible();
     await expect(page.locator('section[aria-label="Headline metrics"]')).toBeVisible();
     await expect(page.getByText("Needs attention", { exact: true })).toBeVisible();
-    await expect(page.getByRole("main").getByRole("link", { name: "Risk posture" })).toBeVisible();
+    await expect(page.locator('a.btn[href="/dashboard"]', { hasText: "Risk posture" })).toBeVisible();
     await page.getByRole("link", { name: "Remediation", exact: true }).click();
     await expect(page).toHaveURL(/\/reporting\/remediation/);
     await expect(page.getByRole("heading", { name: "Remediation dashboard", level: 1 })).toBeVisible();
