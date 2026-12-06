@@ -1,0 +1,5 @@
+-- Rollback note: PostgreSQL cannot remove enum values or enum types safely while rows reference them.
+-- To roll back G30 after data exists, restore from backup or migrate data away before dropping types.
+-- Safe on an empty cyber_risk_test database only:
+-- DROP types added in 20261231010100_audit_engagements first, then:
+-- (CounterKind and EvidenceSubjectType values AUDIT_* / AUDIT_REQUEST cannot be removed without recreating those enums.)

@@ -2185,3 +2185,25 @@ full analyst dashboard with fifteen tiles and three heat maps on one page.
 5. **No schema or permission changes.**
 
 **Consequence.** G30 adds audit engagements, external auditor access and the Audit Readiness dashboard.
+
+## ADR-052: Audit readiness and external auditor access (platform phase G30)
+
+**Status:** accepted.
+
+**Decisions.**
+
+1. **Engagements and PBC requests** are first-class records (`AUD-`, `REQ-`) with independent submission
+   and review status. Evidence is linked from the shared library; auditors see only evidence attached to
+   requests on their engagement (plus explicit scope entries and engagement findings).
+2. **`AUDITOR_ACCESS_ENABLED`** gates grant issuance and the `/auditor-portal` realm, mirroring G26. Accept
+   links are shared manually until M10 email delivery is approved.
+3. **Permissions.** `audit.engagement.view` for CISO, cyber risk manager, internal auditor, compliance
+   manager, business risk owner, control owner, treatment owner, executive and system administrator
+   (view only). `audit.engagement.manage` and `audit.engagement.grant` for CISO, cyber risk manager,
+   internal auditor and compliance manager. `auditorPortal.view` for `EXTERNAL_AUDITOR` only.
+4. **Metric domain** `auditEngagement` on `/reporting/audits` drills down to `/audits` (requests) and
+   `/findings` (audit finding posture).
+5. **Auditor reads** are audited as `auditor.read` separately from staff `audit_engagement.*` mutations.
+
+**Consequence.** G31 board reporting can reuse the engagement register; external access remains read-only and
+time-boxed.

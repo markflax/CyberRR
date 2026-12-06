@@ -22,6 +22,8 @@ export type MetricReader = Pick<
   | "controlTest"
   | "obligationDetail"
   | "quantAnalysis"
+  | "auditRequest"
+  | "auditFindingDetail"
 >;
 
 export interface MetricDomainSpec<F> {

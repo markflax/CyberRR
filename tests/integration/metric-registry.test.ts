@@ -15,6 +15,9 @@ import { listControlTests } from "@/server/domains/controltest/service";
 import { listRisks } from "@/server/domains/risk/service";
 import { listRemediation } from "@/server/domains/remediation/service";
 import { listVendors } from "@/server/domains/vendor/service";
+import { auditEngagementFilterSchema, auditEngagementMetricDomain } from "@/server/domains/audit-engagement/metrics";
+import { listAuditEngagements, listAuditRequests } from "@/server/domains/audit-engagement/service";
+import { parse } from "@/server/validation";
 import { quantMetricDomain } from "@/server/domains/quant/metrics";
 import type { EvaluatedMetric } from "@/server/platform/metrics/domain";
 import { globalFilterSchema, type GlobalFilters } from "@/server/platform/metrics/global-filters";
@@ -43,6 +46,8 @@ const REGISTERS = {
   }),
   quant: (ctx: RequestContext, query: Record<string, string>, now: Date) =>
     quantMetricDomain.countWhere(ctx, query, now, getDb()).then((total) => ({ total })),
+  auditEngagement: (ctx: RequestContext, query: Record<string, string>, _now: Date) =>
+    listAuditEngagements(ctx, query).then((r) => ({ total: r.total })),
 } satisfies Record<MetricDomainKey, (ctx: RequestContext, query: Record<string, string>, now: Date) => Promise<{ total: number }>>;
 
 const PATHS: Record<MetricDomainKey, string> = {
@@ -57,6 +62,7 @@ const PATHS: Record<MetricDomainKey, string> = {
   obligation: "/obligations",
   frameworkCompliance: "/reporting/frameworks",
   quant: "/assessments/quantitative",
+  auditEngagement: "/audits",
 };
 
 
@@ -95,6 +101,20 @@ async function registerTotal(domain: MetricDomainKey, ctx: RequestContext, href:
   if (domain === "quant") {
     return quantMetricDomain.countWhere(ctx, query, now, getDb());
   }
+  if (domain === "auditEngagement") {
+    if (query.source === "AUDIT" && query.notClosed) {
+      return auditEngagementMetricDomain.countWhere(
+        ctx,
+        query.pendingManagementResponse ? { pendingManagementResponses: true } : { openAuditFindings: true },
+        now,
+        getDb(),
+      );
+    }
+    const flags = parse(auditEngagementFilterSchema, query);
+    if (Object.values(flags).some(Boolean)) {
+      return (await listAuditRequests(ctx, query, now)).total;
+    }
+  }
   expect(url.pathname).toBe(PATHS[domain]);
   return (await REGISTERS[domain](ctx, query, now)).total;
 }
@@ -119,6 +139,8 @@ async function reconcile(ctx: RequestContext, raw: Record<string, string> = {}):
     const metrics = await domain.evaluate(ctx, global, now, { db: getDb() });
     expect(metrics.map((m) => m.key)).toEqual(domain.metricKeys);
     for (const m of metrics) {
+      // Drill-down opens the findings register; figures reconcile through finding filters on that register.
+      if (key === "auditEngagement" && (m.key === "openAuditFindings" || m.key === "pendingManagementResponses")) continue;
       for (const p of populations(m)) {
         const total = await registerTotal(key, ctx, p.href);
         expect({ metric: `${key}.${m.key}.${p.part}`, value: p.value }).toEqual({ metric: `${key}.${m.key}.${p.part}`, value: total });

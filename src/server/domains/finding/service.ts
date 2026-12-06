@@ -108,6 +108,14 @@ export function findingFilterWhere(ctx: RequestContext, f: FindingFilters, today
   if (f.overdue) and.push({ status: { notIn: ["CLOSED", "DISMISSED"] }, targetDate: { lt: today } });
   if (f.businessUnitId) and.push({ businessUnitId: f.businessUnitId });
   if (f.vendorLinked) and.push({ links: { some: { targetType: "VENDOR" } } });
+  if (f.pendingManagementResponse) {
+    and.push({
+      source: "AUDIT",
+      status: { notIn: ["CLOSED", "DISMISSED"] },
+      managementResponse: null,
+      auditDetail: { isNot: null },
+    });
+  }
   return { AND: and };
 }
 

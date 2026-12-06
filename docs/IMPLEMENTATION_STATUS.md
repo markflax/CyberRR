@@ -39,7 +39,8 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G27: reporting snapshots and period comparison | delivered: `ReportSnapshot` with per-domain sections and combined `metricsVersion`, classification-filtered rows, on-demand and scheduled capture (`report_snapshots` job, `REPORT_SNAPSHOT_SCHEDULE_ENABLED` off by default), period comparison, as-of exception validity from authorization periods and record-version listing; `/reporting/snapshots`; two `reporting.snapshot.*` permissions (100 total); see [REPORTING_SNAPSHOTS.md](REPORTING_SNAPSHOTS.md) and ADR-049 |
 | G28: executive and compliance dashboards | delivered: Blade 4 Reporting tabs (Executive Overview `/reporting` with six headline KPIs and needs-attention list, Risk Posture `/dashboard`, Third-Party `/reporting/vendors`, Remediation `/reporting/remediation`, Exceptions overview tab, Reporting Snapshots for period comparison); vendor Reporting tab; metric domains for remediation, findings, vendors, control tests, deficiencies, obligations and quantitative analysis; global vendor-tier filter; hidden-by-access disclosure on exception overview; no new permissions (100); see [METRICS_AND_DASHBOARDS.md](METRICS_AND_DASHBOARDS.md) and ADR-050 |
 | G29: framework compliance, control effectiveness and regulatory obligation dashboards | delivered: `frameworkCompliance` metric domain with independent requirement postures (no compliance percentage; "coverage is not certification" on every view); `/reporting/frameworks`, `/reporting/controls`, `/reporting/obligations` under Blade 4 Reporting; snapshot trends for gaps, failed tests and deficiencies when comparable snapshots exist; migration extends `ReportSnapshotSection_domain_key_known` for `frameworkCompliance`; no new permissions (100); see [METRICS_AND_DASHBOARDS.md](METRICS_AND_DASHBOARDS.md) and ADR-051 |
-| G30 to G41 | G30 audit readiness next; remainder not started; see section 8 of the plan |
+| G30: audit readiness and external auditor access | delivered: `AuditEngagement`, PBC requests, audit findings and management responses, readiness dashboard `/reporting/audits`, engagement register `/audits`, `AUDITOR_ACCESS_ENABLED` off by default, `/auditor-portal` realm with time-boxed grants, `auditor.read` auditing; three `audit.engagement.*` and `auditorPortal.view` (104 permissions); see [AUDIT_ENGAGEMENT.md](AUDIT_ENGAGEMENT.md) and ADR-052 |
+| G31 to G41 | G31 board reporting next; remainder not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -52,7 +53,7 @@ folded into the platform plan.
 | Global search | across risks, exceptions, policies, controls, evidence documents, assets, business processes and vendors by identifier, title and description, with PostgreSQL full-text search; each type only with its view permission and visibility; at most five results per type; see [GLOBAL_SEARCH.md](GLOBAL_SEARCH.md) |
 | Authentication | next-auth sessions; development sign-in outside production |
 | Integrations | `/admin/integrations` (`integration.view`): catalog status for every spec-named connector; CISA KEV sync when `INTEGRATION_CISA_KEV_ENABLED` is true; threat indicators with source and verification status; `npm run jobs:run -- --job integration_sync`; inbound webhooks at `/api/v1/integrations/webhooks/{org}/{connector}` |
-| Authorization | 22 roles, 100 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets, business processes and vendors |
+| Authorization | 22 roles, 104 permissions, record scope, classification clearance, organization isolation, business unit, legal entity and region scope for risks, exceptions, assets, business processes and vendors |
 | Organization hierarchy | legal entities, regions, business units as risk, exception and inventory attributes and filters; administered at `/admin/organization` (create, rename, place a business unit in a legal entity and region; reason required; names unique ignoring case; audited; no deletion) |
 | Asset inventory | `/inventory/assets`: register with filters (kind, data classification, status, owner, business unit, region, crown jewels only), saved views, column chooser and CSV export; create, edit with concurrency check, retire and reactivate with reason (no deletion); detail page with related risks, business processes and exceptions (hidden ones counted), comments and history; CSV import with check, all-or-nothing import and provenance |
 | Business processes | `/inventory/processes`: register, saved views, export; create, edit, retire and reactivate; stated criticality and recovery time and point objectives; link and unlink the assets a process depends on |
@@ -301,6 +302,11 @@ DELETE privileges are present.
 The G28 migration (`20261231000000_g28_report_snapshot_domains`) is additive: it widens the
 `ReportSnapshotSection_domain_key_known` check to every metric domain registered in G28. Apply
 with `npm run db:deploy`.
+
+The G30 migrations (`20261231000000_g30_enums`, `20261231010100_audit_engagements`,
+`20261231010200_g30_snapshot_domain_protections`) add audit readiness tables, revoke UPDATE on
+`AuditFindingDetail` and `AuditorAccessScopeEntry`, and allow `auditEngagement` in reporting
+snapshot sections. Apply with `npm run db:deploy` and `npm run db:generate`.
 
 The G26 migrations (`20261229000000_g26_enums`, `20261229000100_vendor_portal`) are additive: they add
 `EngagementResponseSource` on responses (default `INTERNAL`), vendor portal invitation and follow-up tables,

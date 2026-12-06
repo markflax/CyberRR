@@ -61,6 +61,9 @@ function filterSection(ctx: RequestContext, section: NavSection, counts: NavCoun
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const ctx = await getContext();
   if (ctx.roles.length > 0 && ctx.roles.every((r) => EXTERNAL_ROLES.includes(r))) {
+    if (ctx.roles.includes("EXTERNAL_AUDITOR") && !ctx.roles.includes("VENDOR_RESPONDENT")) {
+      redirect("/auditor-portal");
+    }
     redirect("/vendor-portal");
   }
   const [organization, cookieStore, workApprovals, exceptionApprovals, unread] = await Promise.all([

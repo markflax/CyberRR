@@ -35,7 +35,7 @@ Do not commit live secrets to prove a fix. Use `.env` locally (never committed) 
 
 ## Authorization
 
-- 22 roles, 100 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
+- 22 roles, 104 permissions, composed into one table (`src/server/authz/permissions.ts`) from per-domain
   grant files (`src/server/authz/grants/`). The external auditor and vendor respondent roles hold no permission.
 - Scope: a user can be limited to business units, legal entities and regions (`UserScopeAssignment`).
   A limited user reaches only risks, exceptions, assets and business processes inside that scope, plus records they are named on.
