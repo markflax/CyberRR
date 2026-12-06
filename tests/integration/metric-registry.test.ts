@@ -9,6 +9,7 @@ import { engagementMetricDomain } from "@/server/domains/engagement/metrics";
 import { listEngagementAssessments } from "@/server/domains/engagement/service";
 import { listDeficiencies } from "@/server/domains/finding/deficiency";
 import { listFindings } from "@/server/domains/finding/service";
+import { listComplianceRequirements } from "@/server/domains/framework/compliance-service";
 import { listObligations } from "@/server/domains/framework/service";
 import { listControlTests } from "@/server/domains/controltest/service";
 import { listRisks } from "@/server/domains/risk/service";
@@ -37,6 +38,9 @@ const REGISTERS = {
   controltest: (ctx: RequestContext, query: Record<string, string>) => listControlTests(ctx, query),
   deficiency: (ctx: RequestContext, query: Record<string, string>) => listDeficiencies(ctx, query),
   obligation: async (ctx: RequestContext, query: Record<string, string>, now: Date) => ({ total: (await listObligations(ctx, query, now)).rows.length }),
+  frameworkCompliance: async (ctx: RequestContext, query: Record<string, string>, now: Date) => ({
+    total: (await listComplianceRequirements(ctx, query, now)).total,
+  }),
   quant: (ctx: RequestContext, query: Record<string, string>, now: Date) =>
     quantMetricDomain.countWhere(ctx, query, now, getDb()).then((total) => ({ total })),
 } satisfies Record<MetricDomainKey, (ctx: RequestContext, query: Record<string, string>, now: Date) => Promise<{ total: number }>>;
@@ -51,6 +55,7 @@ const PATHS: Record<MetricDomainKey, string> = {
   controltest: "/controls/tests",
   deficiency: "/controls/deficiencies",
   obligation: "/obligations",
+  frameworkCompliance: "/reporting/frameworks",
   quant: "/assessments/quantitative",
 };
 
@@ -83,6 +88,9 @@ async function registerTotal(domain: MetricDomainKey, ctx: RequestContext, href:
   }
   if (domain === "obligation" && query.due) {
     return (await listObligations(ctx, query, now)).rows.length;
+  }
+  if (domain === "frameworkCompliance") {
+    return (await listComplianceRequirements(ctx, query, now)).total;
   }
   if (domain === "quant") {
     return quantMetricDomain.countWhere(ctx, query, now, getDb());

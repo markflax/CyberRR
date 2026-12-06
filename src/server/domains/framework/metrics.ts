@@ -4,11 +4,12 @@ import { deadlineState } from "@/server/domains/framework/rules";
 import { obligationFilterSchema } from "@/server/domains/framework/schemas";
 import { defineMetricDomain, type MetricReader } from "@/server/platform/metrics/domain";
 import type { DimensionMap } from "@/server/platform/metrics/global-filters";
+import { globalFilterSchema, resolveDateRange } from "@/server/platform/metrics/global-filters";
+import type { MetricDefinition, UnavailableMetric } from "@/server/platform/metrics/types";
+import { parse, todayUtc } from "@/server/validation";
 import type { z } from "zod";
 
 type ObligationFilters = z.infer<typeof obligationFilterSchema>;
-import type { MetricDefinition, UnavailableMetric } from "@/server/platform/metrics/types";
-import { todayUtc } from "@/server/validation";
 
 const SOURCE = "Compliance obligations register";
 const POINT_IN_TIME = "Point in time, as of the last updated timestamp";
@@ -104,3 +105,38 @@ export const obligationMetricDomain = defineMetricDomain({
   unavailable: OBLIGATION_UNAVAILABLE,
   count: countObligations,
 });
+
+export const OBLIGATION_METRIC_GROUPS = [{ title: "Deadline position", keys: ["obligationsOverdue", "obligationsDueSoon", "obligationsNotScheduled"] }] as const;
+
+export async function getObligationReporting(ctx: RequestContext, rawGlobal: unknown, now: Date = new Date()) {
+  const global = parse(globalFilterSchema, rawGlobal);
+  const db = getDb();
+  const domain = obligationMetricDomain;
+  const today = todayUtc(now);
+  const range = resolveDateRange(global, today);
+  const base = domain.baseFilters(global, now);
+  const metrics = await domain.evaluate(ctx, global, now, { db });
+
+  const dueKeys = ["OVERDUE", "DUE_SOON", "NOT_SCHEDULED"] as const;
+  const byDue = await Promise.all(
+    dueKeys.map(async (due) => {
+      const filters = { ...base.filters, due };
+      return {
+        label: due.replaceAll("_", " ").toLowerCase(),
+        value: await domain.countWhere(ctx, filters, now, db),
+        href: domain.href(filters),
+        filters,
+      };
+    }),
+  );
+
+  return {
+    generatedAt: now,
+    global,
+    range,
+    version: domain.version,
+    metrics,
+    unavailable: domain.unavailable,
+    charts: { byDue: byDue.filter((p) => p.value > 0) },
+  };
+}
