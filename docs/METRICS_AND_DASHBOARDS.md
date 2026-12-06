@@ -126,6 +126,7 @@ their own registers through the new metric domains below.
 | `controltest` | `/controls/tests` | `control.view` |
 | `deficiency` | `/controls/deficiencies` | `control.view` |
 | `obligation` | `/obligations` | `framework.view` |
+| `frameworkCompliance` | `/reporting/frameworks` | `framework.view` |
 | `quant` | `/assessments/quantitative` | `quant.view` |
 
 ## Chart kit
@@ -168,7 +169,16 @@ map, needs-attention list. The hidden-by-access warning is counted across the wh
 **Executive Overview** (`/reporting`, G28) shows six cross-domain headline counts and a short
 needs-attention list (zero rows hidden). Deeper figures live on reporting sub-tabs: Risk Posture
 `/dashboard`, Third-Party `/reporting/vendors`, Remediation `/reporting/remediation`, Exceptions
-overview, and Reporting Snapshots for period comparison.
+overview, Framework Compliance `/reporting/frameworks` (G29), Control Effectiveness `/reporting/controls`
+(G29), Regulatory Obligations `/reporting/obligations` (G29), and Reporting Snapshots for period
+comparison.
+
+### Framework compliance postures (G29)
+
+On `/reporting/frameworks`, each figure counts requirements on active framework versions where the
+posture applies. Postures overlap by design (a mapped requirement with an open deficiency appears in
+both figures). The page shows **Mapping is not evidence of compliance** and never shows a compliance
+percentage. Historical trends for gaps and deficiencies use reporting snapshots when definitions match.
 
 ## Adding a metric
 

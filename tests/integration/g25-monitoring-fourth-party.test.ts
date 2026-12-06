@@ -30,9 +30,7 @@ describe("G25 monitoring and fourth-party", () => {
       severity: "HIGH",
       observedAt: "2026-12-01",
     });
-    const sig = await getDb().monitoringSignal.findFirstOrThrow({
-      where: { organizationId: manager.organizationId, signalNumber },
-    });
+    const sig = await getDb().monitoringSignal.findFirstOrThrow({ where: { signalNumber, organizationId: manager.organizationId } });
     expect(sig.verificationStatus).toBe("UNVERIFIED");
 
     const first = await verifyMonitoringSignal(manager, { signalNumber, rowVersion: sig.rowVersion, verificationStatus: "VERIFIED" });

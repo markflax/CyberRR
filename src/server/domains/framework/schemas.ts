@@ -14,6 +14,7 @@ import {
 import { isoDate, optionalId, patchDate, text } from "@/server/validation";
 import { SHIPPED_CATALOG_FILES } from "./builtin";
 import { MAX_IMPORT_BYTES } from "./catalog";
+import { COMPLIANCE_POSTURES } from "./compliance";
 
 const blank = (v: unknown) => (v === "" || v == null ? undefined : v);
 const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
@@ -167,3 +168,12 @@ export const obligationFilterSchema = z.object({
   due: z.preprocess(blank, z.enum(OBLIGATION_DUE_FILTERS).optional()),
   q: z.preprocess(blank, z.string().trim().max(100).optional()),
 });
+
+// ───────────────────────────── Compliance dashboard (G29) ─────────────────────────────
+
+export const complianceFilterSchema = z.object({
+  framework: z.preprocess(blank, frameworkKeySchema.optional()),
+  posture: z.preprocess(blank, z.enum(COMPLIANCE_POSTURES).optional()),
+  q: z.preprocess(blank, z.string().trim().max(100).optional()),
+});
+export type ComplianceFilters = z.infer<typeof complianceFilterSchema>;

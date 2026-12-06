@@ -2164,7 +2164,29 @@ full analyst dashboard with fifteen tiles and three heat maps on one page.
 
 **Consequence.** G29 adds framework compliance, control effectiveness and regulatory obligation dashboards.
 
-## ADR-051: Audit readiness and external auditor access (platform phase G30)
+## ADR-051: Framework compliance, control effectiveness and obligation dashboards (platform phase G29)
+
+**Status:** accepted.
+
+**Decisions.**
+
+1. **Reporting tabs** under Blade 4: Framework Compliance (`/reporting/frameworks`), Control Effectiveness
+   (`/reporting/controls`) and Regulatory Obligations (`/reporting/obligations`), each behind the same permissions as
+   their source registers (`framework.view` or `control.view`).
+2. **Requirement postures** are pure functions (`src/server/domains/framework/compliance.ts`): applicable, not
+   applicable, mapped, validated coverage, effective control, insufficient evidence, deficiency, not assessed and
+   compliance gap are counted **separately** per requirement on active framework versions; mapping coverage, evidence,
+   testing and deficiencies never merge into one figure or a certification percentage.
+3. **Metric domain** `frameworkCompliance` registers one count metric per posture; drill-down is the compliance
+   register on the Framework Compliance page (`posture`, optional `framework` and search). Obligation and control
+   test/deficiency metrics from G28 power the other two dashboards.
+4. **Trends** read selected metrics from reporting snapshots when the reader has `reporting.snapshot.view` and at least
+   two snapshots share the domain's current `metricsVersion`; otherwise the UI explains that snapshots are needed.
+5. **No schema or permission changes.**
+
+**Consequence.** G30 adds audit engagements, external auditor access and the Audit Readiness dashboard.
+
+## ADR-052: Audit readiness and external auditor access (platform phase G30)
 
 **Status:** accepted.
 

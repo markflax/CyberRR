@@ -37,7 +37,7 @@ describe("reporting snapshot rules", () => {
 
   it("matches registered domain keys", () => {
     expect(Object.keys(METRIC_DOMAINS).sort()).toEqual(
-      ["auditEngagement", "controltest", "deficiency", "engagement", "exception", "finding", "obligation", "quant", "remediation", "risk", "vendor"].sort(),
+      ["auditEngagement", "controltest", "deficiency", "engagement", "exception", "finding", "frameworkCompliance", "obligation", "quant", "remediation", "risk", "vendor"].sort(),
     );
   });
 });

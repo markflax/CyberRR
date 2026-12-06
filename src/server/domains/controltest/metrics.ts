@@ -1,9 +1,13 @@
+import type { RequestContext } from "@/server/authz/authorize";
+import { getDb } from "@/server/db";
 import { deficiencyScopeWhere } from "@/server/domains/finding/deficiency";
+import { snapshotMetricTrend } from "@/server/domains/reporting/snapshot-trends";
 import { defineMetricDomain } from "@/server/platform/metrics/domain";
-import type { DimensionMap } from "@/server/platform/metrics/global-filters";
+import { globalFilterSchema, POINT_IN_TIME_REASON, resolveDateRange, type DimensionMap } from "@/server/platform/metrics/global-filters";
 import type { MetricDefinition, UnavailableMetric } from "@/server/platform/metrics/types";
+import { parse, todayUtc } from "@/server/validation";
 import { deficiencyFilterSchema, testFilterSchema, type DeficiencyFilters, type TestFilters } from "./schemas";
-import { testScopeWhere } from "./service";
+import { getTestingOverview, testScopeWhere } from "./service";
 
 const POINT_IN_TIME = "Point in time, as of the last updated timestamp";
 
@@ -32,13 +36,7 @@ export const CONTROL_TEST_METRICS: MetricDefinition<TestFilters>[] = [
   },
 ];
 
-export const CONTROL_TEST_UNAVAILABLE: UnavailableMetric[] = [
-  {
-    key: "effectivenessTrend",
-    label: "Control effectiveness trend",
-    reason: "Compare reporting snapshots for period-over-period control test figures.",
-  },
-];
+export const CONTROL_TEST_UNAVAILABLE: UnavailableMetric[] = [];
 
 export const CONTROL_TEST_DIMENSIONS: DimensionMap<TestFilters> = {
   businessUnitId: { notApplicable: "Control tests are not filtered by business unit." },
@@ -108,3 +106,47 @@ export const deficiencyMetricDomain = defineMetricDomain({
   unavailable: [],
   count: (db, ctx, f, _now) => db.finding.count({ where: deficiencyScopeWhere(ctx, f) }),
 });
+
+export const CONTROL_EFFECTIVENESS_GROUPS = [
+  { title: "Tests", keys: ["pendingReview", "failedReviewed"] as const },
+  { title: "Deficiencies", keys: ["openDeficiencies", "retestPending"] as const },
+];
+
+export async function getControlEffectivenessReporting(ctx: RequestContext, rawGlobal: unknown, now: Date = new Date()) {
+  const global = parse(globalFilterSchema, rawGlobal);
+  const db = getDb();
+  const today = todayUtc(now);
+  const range = resolveDateRange(global, today);
+  const [testMetrics, deficiencyMetrics, overview, failedTrend, deficiencyTrend] = await Promise.all([
+    controlTestMetricDomain.evaluate(ctx, global, now, { db }),
+    deficiencyMetricDomain.evaluate(ctx, global, now, { db }),
+    getTestingOverview(ctx, now),
+    snapshotMetricTrend(ctx, "controltest", "failedReviewed"),
+    snapshotMetricTrend(ctx, "deficiency", "openDeficiencies"),
+  ]);
+  const metrics = [...testMetrics, ...deficiencyMetrics];
+  const byKey = new Map(metrics.map((m) => [m.key, m]));
+
+  const overallChart = [
+    { label: "Effective (design)", value: overview.counts.design.EFFECTIVE, href: "/controls/overview" },
+    { label: "Partially effective (design)", value: overview.counts.design.PARTIALLY_EFFECTIVE, href: "/controls/overview" },
+    { label: "Ineffective (design)", value: overview.counts.design.INEFFECTIVE, href: "/controls/overview" },
+    { label: "Not tested (design)", value: overview.counts.designNotTested, href: "/controls/overview" },
+  ].filter((p) => p.value > 0);
+
+  return {
+    generatedAt: now,
+    global,
+    range,
+    pointInTimeReason: POINT_IN_TIME_REASON,
+    metrics,
+    overview,
+    charts: {
+      overallDesign: overallChart,
+      failedTrend,
+      deficiencyTrend,
+    },
+    versions: { controltest: controlTestMetricDomain.version, deficiency: deficiencyMetricDomain.version },
+    metricByKey: byKey,
+  };
+}
