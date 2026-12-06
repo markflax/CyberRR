@@ -10,7 +10,7 @@ import {
 } from "./evidence-rules";
 import { auditRequestEvidenceFrozen, findAuditRequestForEvidence, lockAuditRequestForEvidence } from "./service";
 
-const requestHref = (requestNumber: string) => `/reporting/audits/requests/${requestNumber}`;
+const requestHref = (requestNumber: string) => `/audits/requests/${requestNumber}`;
 const AUDIT = { prefix: "audit_engagement", recordType: "AuditRequest" } as const;
 
 function evidenceSubject(request: Awaited<ReturnType<typeof findAuditRequestForEvidence>>): EvidenceSubject {

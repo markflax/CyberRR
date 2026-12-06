@@ -581,3 +581,13 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 - A statement cannot be deleted or archived. An organization control can be removed from the
   working copy with a reason; Annex A entries cannot.
 - The demo statement appears only after the demo organization is removed and re-seeded.
+
+## Audit readiness and external auditor access (G30)
+
+- External auditor access is off until `AUDITOR_ACCESS_ENABLED` is `true` (M8). Grant accept URLs
+  are copied from the engagement page or API response; invitation email waits on M10.
+- Auditors have no mutation paths: they cannot upload evidence, change request status or comment
+  on records.
+- Rate limiting for the public accept endpoint is in-process only; production should place a
+  reverse proxy limit in front of `/api/v1/auditor-portal/accept`.
+- Engagement and request registers have no saved views or CSV export yet.

@@ -8,7 +8,15 @@ import { NextResponse, type NextRequest } from "next/server";
  * 3. Sends unauthenticated visitors to sign-in. This is a convenience gate only:
  *    authorization is enforced again, per record, in the server domain layer.
  */
-const PUBLIC_PATHS = ["/login", "/api/auth", "/api/v1/health", "/vendor-portal/accept", "/api/v1/vendor-portal/accept"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/api/auth",
+  "/api/v1/health",
+  "/vendor-portal/accept",
+  "/api/v1/vendor-portal/accept",
+  "/auditor-portal/accept",
+  "/api/v1/auditor-portal/accept",
+];
 
 function contentSecurityPolicy(nonce: string): string {
   const dev = process.env.NODE_ENV !== "production";

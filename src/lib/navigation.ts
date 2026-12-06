@@ -235,6 +235,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: "Risk Posture", href: "/dashboard", enabled: true, permission: "dashboard.view" },
           { label: "Third-Party Risk", href: "/reporting/vendors", enabled: true, permission: "vendor.view" },
           { label: "Remediation", href: "/reporting/remediation", enabled: true, permission: "finding.view" },
+          { label: "Audit Readiness", href: "/reporting/audits", enabled: true, permission: "audit.engagement.view" },
           { label: "Exceptions Overview", href: "/exceptions/overview", enabled: true, permission: "exception.view" },
           { label: "Reporting Snapshots", href: "/reporting/snapshots", enabled: true, permission: "reporting.snapshot.view" },
           { label: "Board Dashboard", href: "/reporting/board", enabled: false },

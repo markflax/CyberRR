@@ -7,6 +7,7 @@ import { allocateIdentifier } from "@/server/domains/ids";
 import { linkExistingEvidence } from "@/server/domains/evidence/service";
 import { conflict, forbidden, notFound, validation } from "@/server/errors";
 import { parse, todayUtc, toDate } from "@/server/validation";
+import { auditRequestWhere } from "./metrics";
 import { auditorAccessEnabled } from "./config";
 import {
   auditFindingRecordSchema,
@@ -16,6 +17,7 @@ import {
   engagementListQuerySchema,
   engagementNumberSchema,
   engagementUpdateSchema,
+  auditRequestListQuerySchema,
   managementResponseSchema,
   requestCreateSchema,
   requestFulfillSchema,
@@ -187,6 +189,51 @@ export async function updateAuditEngagement(ctx: RequestContext, engagementNumbe
     });
     return updated;
   });
+}
+
+export async function listAuditRequests(ctx: RequestContext, rawQuery: unknown = {}, now: Date = new Date()) {
+  requireStaffView(ctx);
+  const query = parse(auditRequestListQuerySchema, rawQuery);
+  const engagementFilter = query.engagementNumber
+    ? { engagement: { organizationId: ctx.organizationId, engagementNumber: query.engagementNumber } }
+    : {};
+  const metricWhere = auditRequestWhere(ctx, query, now);
+  const where: Prisma.AuditRequestWhereInput = {
+    AND: [
+      metricWhere,
+      engagementFilter,
+      ...(query.q
+        ? [
+            {
+              OR: [
+                { requestNumber: { contains: query.q, mode: "insensitive" as const } },
+                { title: { contains: query.q, mode: "insensitive" as const } },
+              ],
+            },
+          ]
+        : []),
+    ],
+  };
+  const orderBy =
+    query.sort === "submissionStatus"
+      ? { submissionStatus: query.dir }
+      : ({ [query.sort]: query.dir } as Prisma.AuditRequestOrderByWithRelationInput);
+  const db = getDb();
+  const [total, rows] = await Promise.all([
+    db.auditRequest.count({ where }),
+    db.auditRequest.findMany({
+      where,
+      orderBy: [orderBy, { requestNumber: "desc" }],
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+      include: {
+        owner: { select: { id: true, name: true } },
+        engagement: { select: { engagementNumber: true, name: true } },
+        _count: { select: { evidenceLinks: true } },
+      },
+    }),
+  ]);
+  return { rows, total, page: query.page, pageSize: query.pageSize };
 }
 
 export async function listAuditEngagements(ctx: RequestContext, rawQuery: unknown = {}) {

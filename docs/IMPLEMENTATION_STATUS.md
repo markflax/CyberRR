@@ -38,6 +38,7 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G26: vendor respondent portal | delivered: `VENDOR_PORTAL_ENABLED` off by default; time-boxed `VendorPortalInvitation`, follow-up requests, separate `/vendor-portal` realm, `EngagementAssessmentResponse.responseSource`, E3 uploads; three `vendorPortal.*` permissions (98 total); see [VENDOR_PORTAL.md](VENDOR_PORTAL.md) and ADR-048 |
 | G27: reporting snapshots and period comparison | delivered: `ReportSnapshot` with per-domain sections and combined `metricsVersion`, classification-filtered rows, on-demand and scheduled capture (`report_snapshots` job, `REPORT_SNAPSHOT_SCHEDULE_ENABLED` off by default), period comparison, as-of exception validity from authorization periods and record-version listing; `/reporting/snapshots`; two `reporting.snapshot.*` permissions (100 total); see [REPORTING_SNAPSHOTS.md](REPORTING_SNAPSHOTS.md) and ADR-049 |
 | G28: executive and compliance dashboards | delivered: Blade 4 Reporting tabs (Executive Overview `/reporting` with six headline KPIs and needs-attention list, Risk Posture `/dashboard`, Third-Party `/reporting/vendors`, Remediation `/reporting/remediation`, Exceptions overview tab, Reporting Snapshots for period comparison); vendor Reporting tab; metric domains for remediation, findings, vendors, control tests, deficiencies, obligations and quantitative analysis; global vendor-tier filter; hidden-by-access disclosure on exception overview; no new permissions (100); see [METRICS_AND_DASHBOARDS.md](METRICS_AND_DASHBOARDS.md) and ADR-050 |
+| G30: audit readiness and external auditor access | delivered: `AuditEngagement`, PBC requests, audit findings and management responses, readiness dashboard `/reporting/audits`, engagement register `/audits`, `AUDITOR_ACCESS_ENABLED` off by default, `/auditor-portal` realm with time-boxed grants, `auditor.read` auditing; three `audit.engagement.*` and `auditorPortal.view` (104 permissions); see [AUDIT_ENGAGEMENT.md](AUDIT_ENGAGEMENT.md) and ADR-051 |
 | G29 to G41 | G29 framework and obligation dashboards next; remainder not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
@@ -300,6 +301,11 @@ DELETE privileges are present.
 The G28 migration (`20261231000000_g28_report_snapshot_domains`) is additive: it widens the
 `ReportSnapshotSection_domain_key_known` check to every metric domain registered in G28. Apply
 with `npm run db:deploy`.
+
+The G30 migrations (`20261231000000_g30_enums`, `20261231010100_audit_engagements`,
+`20261231010200_g30_snapshot_domain_protections`) add audit readiness tables, revoke UPDATE on
+`AuditFindingDetail` and `AuditorAccessScopeEntry`, and allow `auditEngagement` in reporting
+snapshot sections. Apply with `npm run db:deploy` and `npm run db:generate`.
 
 The G26 migrations (`20261229000000_g26_enums`, `20261229000100_vendor_portal`) are additive: they add
 `EngagementResponseSource` on responses (default `INTERNAL`), vendor portal invitation and follow-up tables,

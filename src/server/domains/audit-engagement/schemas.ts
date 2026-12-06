@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { AuditEngagementStatus, AuditRequestReviewStatus, AuditRequestSubmissionStatus, AuditType, AuditorScopedRecordType, FindingSeverity, ManagementResponseDisposition } from "@/generated/prisma/enums";
+import type { RegisterColumn } from "@/lib/register";
+import { auditEngagementFilterSchema } from "@/server/domains/audit-engagement/metrics";
 import { isoDate, optionalId, optionalText, text } from "@/server/validation";
 
 const blank = (v: unknown) => (v === "" || v == null ? undefined : v);
@@ -30,6 +32,28 @@ export const engagementListQuerySchema = z.object({
   q: z.preprocess(blank, z.string().trim().max(120).optional()),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export const AUDIT_REQUEST_SORT_FIELDS = ["requestNumber", "title", "dueOn", "submissionStatus"] as const;
+
+export const AUDIT_REQUEST_COLUMNS = [
+  { key: "requestNumber", label: "Request ID", sort: "requestNumber", firstDir: "desc", required: true },
+  { key: "title", label: "Title", sort: "title", firstDir: "asc" },
+  { key: "engagement", label: "Engagement" },
+  { key: "submissionStatus", label: "Submission", sort: "submissionStatus", firstDir: "asc" },
+  { key: "reviewStatus", label: "Review" },
+  { key: "dueOn", label: "Due date", sort: "dueOn", firstDir: "asc" },
+  { key: "owner", label: "Owner" },
+  { key: "evidence", label: "Evidence linked" },
+] as const satisfies readonly RegisterColumn<(typeof AUDIT_REQUEST_SORT_FIELDS)[number]>[];
+
+export const auditRequestListQuerySchema = auditEngagementFilterSchema.extend({
+  engagementNumber: z.preprocess(blank, engagementNumberSchema.optional()),
+  q: z.preprocess(blank, z.string().trim().max(120).optional()),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  sort: z.preprocess(blank, z.enum(AUDIT_REQUEST_SORT_FIELDS).default("dueOn")),
+  dir: z.preprocess(blank, z.enum(["asc", "desc"]).default("asc")),
 });
 
 export const requestCreateSchema = z.object({

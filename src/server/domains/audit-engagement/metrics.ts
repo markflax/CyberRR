@@ -1,9 +1,12 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { RequestContext } from "@/server/authz/authorize";
-import { defineMetricDomain, type MetricReader } from "@/server/platform/metrics/domain";
-import { POINT_IN_TIME_REASON, type DimensionMap } from "@/server/platform/metrics/global-filters";
+import { qs } from "@/lib/format";
+import { getDb } from "@/server/db";
+import { findingScopeWhere } from "@/server/domains/finding/service";
+import { defineMetricDomain, type EvaluatedMetric, type MetricReader } from "@/server/platform/metrics/domain";
+import { globalFilterSchema, POINT_IN_TIME_REASON, resolveDateRange, type DimensionMap } from "@/server/platform/metrics/global-filters";
 import type { MetricDefinition } from "@/server/platform/metrics/types";
-import { todayUtc } from "@/server/validation";
+import { parse, todayUtc } from "@/server/validation";
 import { z } from "zod";
 
 const SOURCE = "Audit engagements and provided-by-client requests";
@@ -88,7 +91,7 @@ export const AUDIT_ENGAGEMENT_DIMENSIONS: DimensionMap<AuditEngagementFilters> =
   vendorTier: { notApplicable: "Vendor tier does not apply to audit engagements." },
 };
 
-function auditRequestWhere(ctx: RequestContext, filters: AuditEngagementFilters, now: Date): Prisma.AuditRequestWhereInput {
+export function auditRequestWhere(ctx: RequestContext, filters: AuditEngagementFilters, now: Date): Prisma.AuditRequestWhereInput {
   const today = todayUtc(now);
   if (filters.openRequests) {
     return {
@@ -116,16 +119,11 @@ function auditRequestWhere(ctx: RequestContext, filters: AuditEngagementFilters,
 
 async function countAuditMetrics(db: MetricReader, ctx: RequestContext, filters: AuditEngagementFilters, now: Date) {
   if (filters.openAuditFindings) {
-    return db.finding.count({
-      where: { organizationId: ctx.organizationId, source: "AUDIT", status: { notIn: ["CLOSED", "DISMISSED"] } },
-    });
+    return db.finding.count({ where: findingScopeWhere(ctx, { source: "AUDIT", notClosed: true }) });
   }
   if (filters.pendingManagementResponses) {
-    return db.auditFindingDetail.count({
-      where: {
-        organizationId: ctx.organizationId,
-        finding: { status: { notIn: ["CLOSED", "DISMISSED"] }, managementResponse: null },
-      },
+    return db.finding.count({
+      where: findingScopeWhere(ctx, { source: "AUDIT", notClosed: true, pendingManagementResponse: true }),
     });
   }
   return db.auditRequest.count({ where: auditRequestWhere(ctx, filters, now) });
@@ -134,7 +132,7 @@ async function countAuditMetrics(db: MetricReader, ctx: RequestContext, filters:
 export const auditEngagementMetricDomain = defineMetricDomain({
   key: "auditEngagement",
   noun: "audit readiness",
-  registerPath: "/reporting/audits",
+  registerPath: "/audits",
   permission: "audit.engagement.view",
   schema: auditEngagementFilterSchema,
   dimensions: AUDIT_ENGAGEMENT_DIMENSIONS,
@@ -142,5 +140,47 @@ export const auditEngagementMetricDomain = defineMetricDomain({
   unavailable: [],
   count: countAuditMetrics,
 });
+
+export const AUDIT_ENGAGEMENT_METRIC_GROUPS = [
+  { title: "Requests and review", keys: ["openRequests", "overdueRequests", "pendingReview"] },
+  { title: "Findings and responses", keys: ["openAuditFindings", "pendingManagementResponses"] },
+] as const;
+
+const FINDING_DRILL_HREFS: Partial<Record<keyof AuditEngagementFilters, string>> = {
+  openAuditFindings: qs({ source: "AUDIT", notClosed: true }),
+  pendingManagementResponses: qs({ source: "AUDIT", notClosed: true, pendingManagementResponse: true }),
+};
+
+function withFindingDrillDowns(metrics: EvaluatedMetric[]): EvaluatedMetric[] {
+  return metrics.map((m) => {
+    const suffix = FINDING_DRILL_HREFS[m.key as keyof AuditEngagementFilters];
+    if (!suffix) return m;
+    const href = `/findings${suffix}`;
+    if (m.measure === "count") return { ...m, href };
+    if (m.measure === "ratio") return { ...m, numerator: { ...m.numerator, href }, denominator: { ...m.denominator, href } };
+    return { ...m, population: { ...m.population, href } };
+  });
+}
+
+export async function getAuditEngagementOverview(ctx: RequestContext, rawGlobal: unknown, now: Date = new Date()) {
+  const global = parse(globalFilterSchema, rawGlobal);
+  const db = getDb();
+  const domain = auditEngagementMetricDomain;
+  const base = domain.baseFilters(global, now);
+  const metrics = withFindingDrillDowns(await domain.evaluate(ctx, global, now, { db }));
+  const today = todayUtc(now);
+  const range = resolveDateRange(global, today);
+
+  return {
+    generatedAt: now,
+    global,
+    range,
+    version: domain.version,
+    base,
+    pointInTimeReason: POINT_IN_TIME_REASON,
+    metrics,
+    unavailable: domain.unavailable,
+  };
+}
 
 export { POINT_IN_TIME_REASON as AUDIT_POINT_IN_TIME_REASON };
