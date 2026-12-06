@@ -1,7 +1,24 @@
 # Security
 
 What is in place, and what is not. No penetration test or independent review has been
-performed. A dependency audit runs in CI (see the gaps table).
+performed. Dependency and secret scanning run in CI (see the gaps table).
+
+## Secret scanning in CI
+
+Pull requests and pushes to `main` run [gitleaks](https://github.com/gitleaks/gitleaks) with the
+repository `.gitleaks.toml` (default rules plus a narrow allowlist for documented false positives).
+
+If the job reports a finding:
+
+1. **Rotate or revoke the credential first.** Assume anything that reached the repository is
+   compromised, including history that is later removed from a branch.
+2. **Remove the secret from the tree** in a follow-up commit. Do not widen the allowlist to hide a
+   real credential.
+3. If the report is a false positive, extend `.gitleaks.toml` with the smallest possible
+   path-and-pattern allowlist and note why in the pull request.
+
+Do not commit live secrets to prove a fix. Use `.env` locally (never committed) and placeholders in
+`.env.example`.
 
 ## Authentication
 
@@ -330,7 +347,7 @@ performed. A dependency audit runs in CI (see the gaps table).
 | No audit hash chain or external log shipping | a database administrator could alter history |
 | No session revocation list | a session lasts until expiry, though role and active checks apply on each request |
 | No field-level encryption | relies on database and disk encryption, which are not configured here |
-| Dependency scanning is limited, and there is no static security scanning | CI runs `npm audit`: critical advisories in production dependencies fail the build; high advisories are reported without failing. Three high advisories exist today in the Prisma toolchain (`effect` <= 3.22.0, GHSA-7589-6fvf-x4pw, through `@prisma/config` and `prisma`); **accepted for now by the product owner (3 December 2026)** pending a separate decision on a downgrade to Prisma 6; not assessed for reachability. No code scanning is configured |
+| Dependency scanning is limited, and static analysis is narrow | CI runs `npm audit`: critical advisories in production dependencies fail the build; high advisories are reported without failing. Three high advisories exist today in the Prisma toolchain (`effect` <= 3.22.0, GHSA-7589-6fvf-x4pw, through `@prisma/config` and `prisma`); **accepted for now by the product owner (3 December 2026)** pending a separate decision on a downgrade to Prisma 6; not assessed for reachability. Gitleaks secret scanning runs on pull requests and `main`; no SAST or broader code scanning is configured |
 | No structured application logging or alerting | limited detection |
 | Entra ID path untested | may need adjustment on first real use |
 | Deactivating a user does not reassign their risks | risks can be left with an owner who cannot act; shown to the administrator, not prevented |
