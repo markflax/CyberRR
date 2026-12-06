@@ -13,7 +13,7 @@ async function signInAs(page: Page, name: string) {
   const value = await persona.locator("option", { hasText: name }).getAttribute("value");
   await persona.selectOption(value!);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL("**/dashboard");
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
 }
 
 const rows = (n: number, noun: [string, string]) => `${n} ${n === 1 ? noun[0] : noun[1]}`;
@@ -95,7 +95,8 @@ test("global filters narrow the overview and the drill-down alike, and say where
 
 test("the executive dashboard applies global filters to its figures and drill-downs", async ({ page }) => {
   await signInAs(page, "Marcus Oyelaran");
-  await expect(page.getByRole("heading", { level: 1, name: "Executive Overview" })).toBeVisible();
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { level: 1, name: "Risk Posture" })).toBeVisible();
   await page.getByRole("button", { name: "Filters" }).click();
   const form = page.locator("[data-global-filters]");
   // Every dashboard figure is a position today, so no date controls are offered.

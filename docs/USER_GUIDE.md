@@ -42,21 +42,18 @@ else lands on **My Work**.
 
 ## Executive Overview
 
-Shows a headline view of the register for executives: six tiles (total open, critical and high
-residual, outside tolerance, outside appetite, breach without treatment). Open the info control on
-a tile for how that figure is calculated.
+Governance and Reporting → **Executive Overview** (`/reporting`). Six cross-domain headline tiles
+(open risks, critical residual, outside tolerance, active exceptions, overdue remediation, open
+deficiencies) link to the registers that produced each count. **Needs attention** lists other
+cross-domain gaps (zero rows are hidden).
 
-- Select a tile to open the register filtered to exactly the risks behind the number.
-- **About these figures** lists every metric definition, the scoring model in force, and figures
-  not yet on this page (unavailable, never shown as zero).
-- One heat map switches between inherent, residual and target; select a cell to list its risks.
-- **Needs attention** lists linked counts for overdue work and gaps (zero rows are hidden).
-- **All metrics** opens the full analyst view with all fifteen tiles, three heat maps and the
-  complete category table.
-- **Filters** opens the filter bar; active filters show as chips. **Apply filters** updates every
-  figure; drill-down links carry the same filters. A figure that cannot use a filter says so.
-- The warning about risks hidden by your access counts the whole register, whatever filters you
-  apply.
+- Use the **Risk posture**, **Remediation** and **Third-party** buttons, or the Reporting tabs, for
+  depth on each domain.
+- **About these figures** explains filters and figures not yet on this page (unavailable, never
+  shown as zero). Period-over-period comparison is on **Reporting Snapshots**.
+- **Filters** update every figure you can see; drill-down links carry the same filters.
+- The hidden-by-access warning on risk figures counts the whole risk register, whatever filters you
+  apply. For residual risk heat maps and the full risk metric set, open **Risk posture** (`/dashboard`).
 
 ## Exception Overview
 

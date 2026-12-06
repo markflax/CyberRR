@@ -37,7 +37,8 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | UX1: navigation and executive dashboard simplification | delivered: six sidebar sections, in-page tabs, Settings pinned, role-based landing, slim Executive Overview and `/dashboard/metrics`, approvals nav badges, updated unavailable-metric copy (ADR-047) |
 | G26: vendor respondent portal | delivered: `VENDOR_PORTAL_ENABLED` off by default; time-boxed `VendorPortalInvitation`, follow-up requests, separate `/vendor-portal` realm, `EngagementAssessmentResponse.responseSource`, E3 uploads; three `vendorPortal.*` permissions (98 total); see [VENDOR_PORTAL.md](VENDOR_PORTAL.md) and ADR-048 |
 | G27: reporting snapshots and period comparison | delivered: `ReportSnapshot` with per-domain sections and combined `metricsVersion`, classification-filtered rows, on-demand and scheduled capture (`report_snapshots` job, `REPORT_SNAPSHOT_SCHEDULE_ENABLED` off by default), period comparison, as-of exception validity from authorization periods and record-version listing; `/reporting/snapshots`; two `reporting.snapshot.*` permissions (100 total); see [REPORTING_SNAPSHOTS.md](REPORTING_SNAPSHOTS.md) and ADR-049 |
-| G28 to G41 | G28 executive and compliance dashboards next; remainder not started; see section 8 of the plan |
+| G28: executive and compliance dashboards | delivered: Blade 4 Reporting tabs (Executive Overview `/reporting` with six headline KPIs and needs-attention list, Risk Posture `/dashboard`, Third-Party `/reporting/vendors`, Remediation `/reporting/remediation`, Exceptions overview tab, Reporting Snapshots for period comparison); vendor Reporting tab; metric domains for remediation, findings, vendors, control tests, deficiencies, obligations and quantitative analysis; global vendor-tier filter; hidden-by-access disclosure on exception overview; no new permissions (100); see [METRICS_AND_DASHBOARDS.md](METRICS_AND_DASHBOARDS.md) and ADR-050 |
+| G29 to G41 | G29 framework and obligation dashboards next; remainder not started; see section 8 of the plan |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.
@@ -86,7 +87,7 @@ folded into the platform plan.
 | Treatment progress | start, report complete with evidence reference, independent validation or rejection, cancel with reason, change due date with reason (original kept); segregation of duties (service and database); risk lifecycle follows its treatments; rating never changed |
 | Close and reopen | CISO closes from Monitoring with a reason (not the owner, no unfinished treatments); CISO or risk manager reopens into Assessment; closed risks kept and excluded from open-risk counts |
 | Approval | submit, approve, return; CISO required for Critical or outside tolerance; segregation of duties (service and database) |
-| Dashboard | Executive Overview (`/dashboard`): six headline metrics, one heat map with stage toggle, top-five category table, needs-attention list, collapsible filters and metric definitions in **About these figures**; full 15-metric analyst view at `/dashboard/metrics` unchanged; global filters applied to every figure and carried into drill-downs |
+| Dashboard | Risk Posture (`/dashboard`): six headline risk metrics, one heat map with stage toggle, top-five category table, needs-attention list; full 15-metric analyst view at `/dashboard/metrics`; Executive Overview (`/reporting`) shows six cross-domain headline metrics and a needs-attention list with detail on reporting sub-tabs; global filters including vendor tier where mapped; hidden-by-access disclosure on risk and exception dashboards |
 | Exception overview | `/exceptions/overview` (`exception.view`): 19 registered exception metrics (position, exposure, rates and timing; ratios with numerator and denominator, averages with their population), charts by status, by month requested, by business unit and residual rating, by age, by residual likelihood and impact, by geography and by category, each with links and a table fallback; global filters including a date range; unavailable metrics listed as such. See [METRICS_AND_DASHBOARDS.md](METRICS_AND_DASHBOARDS.md) |
 | Assessment history | prior approved assessments superseded and retained; no recalculation on methodology change |
 | Audit history | append-only events for every mutation and export; actor type (person, system or integration) and service identity; viewer with an actor filter; database protection |
@@ -295,6 +296,10 @@ add monitoring signals, vendor dependencies, product mappings and monitoring rev
 `MONITORING_SIGNAL` counter kind; no existing row changes. Apply them with `npm run db:deploy` and
 `npm run db:generate`; the protections check refuses requests until the new triggers, checks and revoked
 DELETE privileges are present.
+
+The G28 migration (`20261231000000_g28_report_snapshot_domains`) is additive: it widens the
+`ReportSnapshotSection_domain_key_known` check to every metric domain registered in G28. Apply
+with `npm run db:deploy`.
 
 The G26 migrations (`20261229000000_g26_enums`, `20261229000100_vendor_portal`) are additive: they add
 `EngagementResponseSource` on responses (default `INTERNAL`), vendor portal invitation and follow-up tables,

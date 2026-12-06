@@ -12,6 +12,7 @@ import {
   listReportSnapshots,
 } from "@/server/domains/reporting/service";
 import { runReportSnapshots } from "@/server/domains/reporting/job";
+import { METRIC_DOMAINS } from "@/server/platform/metrics/registry";
 import { createTestOrg } from "./helpers";
 
 type Org = Awaited<ReturnType<typeof createTestOrg>>;
@@ -31,7 +32,7 @@ describe("G27 reporting snapshots", () => {
     const captured = await captureReportSnapshot(manager, { label: "G27 baseline", period: "AD_HOC" });
     const detail = await getReportSnapshot(manager, captured.id);
     expect(detail.snapshot.metricsVersion).toBe(captured.metricsVersion);
-    expect(detail.snapshot.sections).toHaveLength(3);
+    expect(detail.snapshot.sections).toHaveLength(Object.keys(METRIC_DOMAINS).length);
     const stored = await getDb().reportSnapshotSection.findMany({ where: { snapshotId: captured.id } });
     for (const section of stored) {
       const read = detail.snapshot.sections.find((s) => s.domainKey === section.domainKey)!;

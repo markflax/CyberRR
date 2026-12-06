@@ -6,7 +6,7 @@ async function signInAs(page: Page, name: string) {
   const value = await persona.locator("option", { hasText: name }).getAttribute("value");
   await persona.selectOption(value!);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL("**/dashboard");
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
 }
 
 test("a risk manager captures a reporting snapshot", async ({ page }) => {

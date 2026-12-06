@@ -91,6 +91,13 @@ export default async function ExceptionOverviewPage({ searchParams }: { searchPa
           <Alert tone="error">{filterError}</Alert>
         </div>
       )}
+      {overview.hiddenByAccess > 0 && (
+        <div className="mb-3">
+          <Alert tone="warning">
+            {overview.hiddenByAccess} active exception{overview.hiddenByAccess === 1 ? " is" : "s are"} hidden by your access level and are not included in these figures.
+          </Alert>
+        </div>
+      )}
 
       {EXCEPTION_METRIC_GROUPS.map((g) => (
         <section key={g.title} aria-label={g.title} className="mb-3">

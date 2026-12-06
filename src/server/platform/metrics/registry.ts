@@ -1,6 +1,12 @@
+import { deficiencyMetricDomain, controlTestMetricDomain } from "@/server/domains/controltest/metrics";
 import { engagementMetricDomain } from "@/server/domains/engagement/metrics";
 import { exceptionMetricDomain } from "@/server/domains/exception/metrics";
+import { findingMetricDomain } from "@/server/domains/finding/metrics";
+import { obligationMetricDomain } from "@/server/domains/framework/metrics";
+import { quantMetricDomain } from "@/server/domains/quant/metrics";
+import { remediationMetricDomain } from "@/server/domains/remediation/metrics";
 import { riskMetricDomain } from "@/server/domains/risk/metrics";
+import { vendorMetricDomain } from "@/server/domains/vendor/metrics";
 import type { RegisteredMetricDomain } from "./domain";
 
 /**
@@ -11,6 +17,13 @@ export const METRIC_DOMAINS = {
   risk: riskMetricDomain,
   exception: exceptionMetricDomain,
   engagement: engagementMetricDomain,
+  remediation: remediationMetricDomain,
+  finding: findingMetricDomain,
+  vendor: vendorMetricDomain,
+  controltest: controlTestMetricDomain,
+  deficiency: deficiencyMetricDomain,
+  obligation: obligationMetricDomain,
+  quant: quantMetricDomain,
 } as const satisfies Record<string, RegisteredMetricDomain>;
 
 export type MetricDomainKey = keyof typeof METRIC_DOMAINS;

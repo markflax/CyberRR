@@ -35,7 +35,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: "home",
     items: [
       { label: "My Work", href: "/workspace", enabled: true, countKey: "workApprovals" },
-      { label: "Executive Overview", href: "/dashboard", enabled: true, permission: "dashboard.view" },
+      { label: "Executive Overview", href: "/reporting", enabled: true, permission: "dashboard.view" },
       { label: "Position Snapshots", href: "/snapshots", enabled: true, permission: "snapshot.view", showInTabs: false },
       { label: "Enterprise Risk Profile", href: "/risk-profile", enabled: false },
       { label: "Emerging Risks", href: "/emerging-risks", enabled: false },
@@ -173,7 +173,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: "Exceptions", href: "/vendors/exceptions", enabled: true, permission: "exception.view" },
         ],
       },
-      { label: "Reporting", href: "/vendors/reporting", enabled: false },
+      { label: "Reporting", href: "/vendors/reporting", enabled: true, permission: "vendor.view" },
     ],
   },
   {
@@ -226,6 +226,23 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: "landmark",
     items: [
       {
+        label: "Reporting",
+        href: "/reporting",
+        enabled: true,
+        permission: "dashboard.view",
+        children: [
+          { label: "Executive Overview", href: "/reporting", enabled: true, permission: "dashboard.view" },
+          { label: "Risk Posture", href: "/dashboard", enabled: true, permission: "dashboard.view" },
+          { label: "Third-Party Risk", href: "/reporting/vendors", enabled: true, permission: "vendor.view" },
+          { label: "Remediation", href: "/reporting/remediation", enabled: true, permission: "finding.view" },
+          { label: "Exceptions Overview", href: "/exceptions/overview", enabled: true, permission: "exception.view" },
+          { label: "Reporting Snapshots", href: "/reporting/snapshots", enabled: true, permission: "reporting.snapshot.view" },
+          { label: "Board Dashboard", href: "/reporting/board", enabled: false },
+          { label: "Framework Compliance", href: "/reporting/frameworks", enabled: false },
+          { label: "Report Builder", href: "/reporting/builder", enabled: false },
+        ],
+      },
+      {
         label: "Approvals",
         href: "/approvals",
         enabled: true,
@@ -233,10 +250,8 @@ export const NAV_SECTIONS: NavSection[] = [
         countKey: "navApprovals",
       },
       { label: "Position Snapshots", href: "/snapshots", enabled: true, permission: "snapshot.view", showInTabs: false },
-      { label: "Reporting Snapshots", href: "/reporting/snapshots", enabled: true, permission: "reporting.snapshot.view" },
       { label: "Audit History", href: "/audit", enabled: true, permission: "audit.view" },
       { label: "Incident Materiality", href: "/materiality", enabled: false },
-      { label: "Board Reporting", href: "/board", enabled: false },
     ],
   },
 ];

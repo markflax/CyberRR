@@ -9,6 +9,6 @@ export default async function Home() {
   if (ctx.roles.includes("VENDOR_RESPONDENT") && !ctx.roles.some((r) => !["VENDOR_RESPONDENT", "EXTERNAL_AUDITOR"].includes(r))) {
     redirect("/vendor-portal");
   }
-  if (ctx.roles.some((r) => EXECUTIVE_LANDING.includes(r))) redirect("/dashboard");
+  if (ctx.roles.some((r) => EXECUTIVE_LANDING.includes(r))) redirect("/reporting");
   redirect("/workspace");
 }
