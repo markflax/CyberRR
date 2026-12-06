@@ -75,7 +75,6 @@ export const CONTROL_GRANTS: Partial<Record<RoleKey, Grants<ControlPermission>>>
   LEGAL_REVIEWER: VIEW,
   FINANCE_REVIEWER: VIEW,
   EXECUTIVE: VIEW,
-  BOARD_VIEWER: VIEW,
   READ_ONLY_USER: VIEW,
   CONTROL_TESTER: { "control.view": "any", "control.test": "any" },
   VENDOR_MANAGER: VIEW,

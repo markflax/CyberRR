@@ -136,6 +136,12 @@ import { commitImport, dryRunImport } from "@/server/domains/risk/import";
 import { viewPath } from "@/server/domains/savedview/rules";
 import { createSavedView, deleteSavedView } from "@/server/domains/savedview/service";
 import { captureReportSnapshot } from "@/server/domains/reporting/service";
+import {
+  createBoardRecord,
+  decideBoardStep,
+  submitBoardRecord,
+  updateBoardRecordDraft,
+} from "@/server/domains/board/service";
 import { captureSnapshot } from "@/server/domains/snapshot/service";
 import { assignOwner, closeRisk, createRisk, identifyRisk, reopenRisk, updateRisk } from "@/server/domains/risk/service";
 import { progressTreatment } from "@/server/domains/treatment/service";
@@ -480,6 +486,59 @@ export async function captureReportSnapshotAction(input: { label: string; period
   const result = await run((ctx) => captureReportSnapshot(ctx, input));
   if (result.ok) revalidatePath("/reporting/snapshots");
   return result;
+}
+
+export async function createBoardRecordAction(_prev: ActionResult<unknown> | null, formData: FormData): Promise<ActionResult<{ boardNumber: string }>> {
+  const body = formObject(formData);
+  const result = await run((ctx) => createBoardRecord(ctx, { title: body.title, reportSnapshotId: body.reportSnapshotId }));
+  if (result.ok) revalidatePath("/reporting/board");
+  return result;
+}
+
+export async function updateBoardRecordDraftAction(boardNumber: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const body = formObject(formData);
+  const result = await run((ctx) =>
+    updateBoardRecordDraft(ctx, boardNumber, {
+      rowVersion: Number(body.rowVersion),
+      managementActions: body.managementActions,
+      decisionsRequiringAttention: body.decisionsRequiringAttention,
+    }),
+  );
+  if (result.ok) revalidatePath(`/reporting/board/${boardNumber}`);
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  return null;
+}
+
+export async function submitBoardRecordAction(boardNumber: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const body = formObject(formData);
+  const result = await run((ctx) =>
+    submitBoardRecord(ctx, boardNumber, {
+      rowVersion: Number(body.rowVersion),
+      contentSha256: body.contentSha256,
+    }),
+  );
+  if (result.ok) revalidatePath(`/reporting/board/${boardNumber}`);
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  return null;
+}
+
+export async function decideBoardStepAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const body = formObject(formData);
+  const result = await run((ctx) =>
+    decideBoardStep(ctx, {
+      stepId: body.stepId,
+      recordVersionId: body.recordVersionId,
+      contentSha256: body.contentSha256,
+      decision: body.decision,
+      rationale: body.rationale,
+    }),
+  );
+  if (result.ok) {
+    revalidatePath("/reporting/board");
+    revalidatePath(`/reporting/board/${result.data.boardNumber}`);
+  }
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  return null;
 }
 
 /** Saves a register's current filters, sort order and columns as a view that only the caller can see. */

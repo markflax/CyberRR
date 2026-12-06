@@ -1,0 +1,1 @@
+-- Enum values BOARD_RECORD (CounterKind and WorkflowRecordType) and BoardRecordStatus are left in place.

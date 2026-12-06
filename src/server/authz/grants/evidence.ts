@@ -33,7 +33,6 @@ export const EVIDENCE_GRANTS: Partial<Record<RoleKey, Grants<EvidencePermission>
   LEGAL_REVIEWER: VIEW,
   FINANCE_REVIEWER: VIEW,
   EXECUTIVE: VIEW,
-  BOARD_VIEWER: VIEW,
   READ_ONLY_USER: VIEW,
   CONTROL_TESTER: { "evidence.view": "any", "evidence.manage": "party", "evidence.review": "any" },
   VENDOR_MANAGER: VIEW,

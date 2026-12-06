@@ -2207,3 +2207,26 @@ full analyst dashboard with fifteen tiles and three heat maps on one page.
 
 **Consequence.** G31 board reporting can reuse the engagement register; external access remains read-only and
 time-boxed.
+
+## ADR-053: Board Dashboard and approved board records (platform phase G31)
+
+**Status:** accepted.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20270102000000_g31_enums` and `20270102000100_g31_board_records` add `BoardRecord`,
+   `BoardRecordPublication`, workflow arcs on `RecordVersion` and `WorkflowInstance`, immutability for published records,
+   and revoked UPDATE on publications for `crip_app`.
+2. **Snapshot-only figures.** The board view composes the specification's topics from a single `ReportSnapshot` at
+   submit time; the published `RecordVersion` stores the composed JSON and hash. Live dashboards are not used on the
+   board page.
+3. **Narrative topics.** Management actions and decisions requiring board attention are entered by preparers; they are
+   never inferred from metrics.
+4. **Workflow.** Default approval is CISO then executive confirmation; organizations may replace the definition. New
+   permissions: `reporting.board.view`, `reporting.board.prepare`, `reporting.board.approve` (107 total with G30).
+5. **BOARD_VIEWER least privilege.** Board viewers receive only `reporting.board.view` (not `dashboard.view`,
+   `reporting.snapshot.view`, register reads or `audit.engagement.*`) and land on `/reporting/board`.
+6. **Reporting snapshot domain CHECK.** `20270102000200_snapshot_domain_g29_g30_g31` reaffirms `frameworkCompliance`
+   (G29) and `auditEngagement` (G30) after G31 migrations; G31 does not add a snapshot section domain.
+
+**Consequence.** G32 adds the report builder and scheduled exports.

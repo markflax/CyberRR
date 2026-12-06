@@ -55,7 +55,9 @@ describe("policy permissions", () => {
   });
 
   it("gives the library to every internal role and to no external one", () => {
-    expect(holders("policy.view")).toEqual(ALL_ROLES.filter((r) => r !== "EXTERNAL_AUDITOR" && r !== "VENDOR_RESPONDENT").sort());
+    expect(holders("policy.view")).toEqual(
+      ALL_ROLES.filter((r) => r !== "EXTERNAL_AUDITOR" && r !== "VENDOR_RESPONDENT" && r !== "BOARD_VIEWER").sort(),
+    );
   });
 
   it("limits who manages, approves and exports policies, and who changes approval workflows", () => {

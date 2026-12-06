@@ -102,9 +102,6 @@ export const EXCEPTION_GRANTS: Partial<Record<RoleKey, Grants<ExceptionPermissio
     "exception.view": "any",
     "exception.export": "any",
   },
-  BOARD_VIEWER: {
-    "exception.view": "any",
-  },
   READ_ONLY_USER: {
     "exception.view": "any",
   },

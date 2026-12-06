@@ -319,6 +319,7 @@ enum CounterKind {
   VENDOR
   CONTRACT
   MONITORING_SIGNAL
+  BOARD_RECORD
   AUDIT_ENGAGEMENT
   AUDIT_REQUEST
 }
@@ -505,6 +506,8 @@ model Organization {
   reportSnapshotSections   ReportSnapshotSection[]
   reportSnapshotRiskRows   ReportSnapshotRiskRow[]
   reportSnapshotExceptionRows ReportSnapshotExceptionRow[]
+  boardRecords             BoardRecord[]
+  boardRecordPublications  BoardRecordPublication[]
   savedViews               SavedView[]
   exceptionCategories      ExceptionCategory[]
   exceptionPolicyVersions  ExceptionPolicyVersion[]
@@ -733,6 +736,8 @@ model User {
   importBatches               ImportBatch[]
   positionSnapshotsCaptured   PositionSnapshot[]              @relation("SnapshotCapturedBy")
   reportSnapshotsCaptured     ReportSnapshot[]                @relation("ReportSnapshotCapturedBy")
+  boardRecordsCreated         BoardRecord[]                   @relation("BoardRecordCreatedBy")
+  boardRecordsPublished       BoardRecordPublication[]        @relation("BoardRecordPublishedBy")
   savedViews                  SavedView[]
   exceptionsRequested         Exception[]                     @relation("ExceptionRequester")
   exceptionsOwned             Exception[]                     @relation("ExceptionOwner")
@@ -1958,10 +1963,65 @@ model ReportSnapshot {
   sections         ReportSnapshotSection[]
   riskRows         ReportSnapshotRiskRow[]
   exceptionRows    ReportSnapshotExceptionRow[]
+  boardRecords     BoardRecord[]
 
   @@unique([organizationId, label])
   @@index([organizationId, capturedAt])
   @@index([organizationId, period, periodEnd])
+}
+
+enum BoardRecordStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+}
+
+/// Board reporting pack (G31): composed from one reporting snapshot and approved before the board may view it.
+model BoardRecord {
+  id                          String           @id @default(cuid())
+  organizationId              String
+  organization                Organization     @relation(fields: [organizationId], references: [id])
+  boardNumber                 String
+  title                       String
+  status                      BoardRecordStatus @default(DRAFT)
+  meetingOn                   DateTime?        @db.Date
+  reportSnapshotId            String
+  reportSnapshot              ReportSnapshot   @relation(fields: [reportSnapshotId], references: [id], onDelete: Restrict)
+  /// Entered by an authorized preparer; never inferred from metrics.
+  managementActions           String           @default("")
+  decisionsRequiringAttention String           @default("")
+  createdById                 String
+  createdBy                   User             @relation("BoardRecordCreatedBy", fields: [createdById], references: [id])
+  createdAt                   DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt                   DateTime         @updatedAt @db.Timestamptz(6)
+  rowVersion                  Int              @default(1)
+
+  publications   BoardRecordPublication[]
+  recordVersions RecordVersion[]          @relation("BoardRecordVersions")
+  instances      WorkflowInstance[]
+
+  @@unique([organizationId, boardNumber])
+  @@index([organizationId, status])
+  @@index([organizationId, reportSnapshotId])
+}
+
+/// Immutable published board view bound to the approved record version and snapshot content.
+model BoardRecordPublication {
+  id              String       @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  boardRecordId   String
+  boardRecord     BoardRecord  @relation(fields: [boardRecordId], references: [id])
+  version         Int
+  recordVersionId String       @unique
+  recordVersion   RecordVersion @relation(fields: [recordVersionId], references: [id])
+  contentSha256   String       @db.Char(64)
+  publishedById   String
+  publishedBy     User         @relation("BoardRecordPublishedBy", fields: [publishedById], references: [id])
+  publishedAt     DateTime     @db.Timestamptz(6)
+
+  @@unique([boardRecordId, version])
+  @@index([organizationId])
 }
 
 /// One domain's figures captured in a reporting snapshot.
@@ -3182,6 +3242,7 @@ enum WorkflowRecordType {
   ASSESSMENT_TEMPLATE
   ENGAGEMENT_ASSESSMENT
   VENDOR
+  BOARD_RECORD
 }
 
 enum WorkflowInstanceStatus {
@@ -3256,6 +3317,8 @@ model RecordVersion {
   engagementAssessment EngagementAssessment?     @relation("EngagementAssessmentRecordVersions", fields: [engagementAssessmentId], references: [id], onDelete: Restrict)
   vendorId               String?
   vendor                 Vendor?                   @relation("VendorRecordVersions", fields: [vendorId], references: [id], onDelete: Restrict)
+  boardRecordId          String?
+  boardRecord            BoardRecord?              @relation("BoardRecordVersions", fields: [boardRecordId], references: [id], onDelete: Restrict)
   version              Int
   /// SUBMISSION or RESUBMISSION.
   reason          String
@@ -3277,6 +3340,7 @@ model RecordVersion {
   steps                  ApprovalStep[]
   decisions              ApprovalDecision[]
   approvedForVendorIntake VendorIntake?          @relation("VendorIntakeApprovedVersion")
+  boardRecordPublication  BoardRecordPublication?
 
   @@unique([policyVersionId, version])
   @@unique([mappingId, version])
@@ -3284,6 +3348,7 @@ model RecordVersion {
   @@unique([assessmentTemplateId, version])
   @@unique([engagementAssessmentId, version])
   @@unique([vendorId, version])
+  @@unique([boardRecordId, version])
   @@index([organizationId])
 }
 
@@ -3305,6 +3370,8 @@ model WorkflowInstance {
   engagementAssessment EngagementAssessment?     @relation(fields: [engagementAssessmentId], references: [id], onDelete: Restrict)
   vendorId               String?
   vendor                 Vendor?                   @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  boardRecordId          String?
+  boardRecord            BoardRecord?              @relation(fields: [boardRecordId], references: [id], onDelete: Restrict)
   definitionVersionId  String
   definitionVersion   WorkflowDefinitionVersion  @relation(fields: [definitionVersionId], references: [id])
   recordVersionId     String

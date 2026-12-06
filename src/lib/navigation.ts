@@ -241,7 +241,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: "Control Effectiveness", href: "/reporting/controls", enabled: true, permission: "control.view" },
           { label: "Regulatory Obligations", href: "/reporting/obligations", enabled: true, permission: "framework.view" },
           { label: "Reporting Snapshots", href: "/reporting/snapshots", enabled: true, permission: "reporting.snapshot.view" },
-          { label: "Board Dashboard", href: "/reporting/board", enabled: false },
+          { label: "Board Dashboard", href: "/reporting/board", enabled: true, permission: "reporting.board.view" },
           { label: "Report Builder", href: "/reporting/builder", enabled: false },
         ],
       },

@@ -3,7 +3,8 @@ import type { RoleKey } from "@/generated/prisma/enums";
 import { getContext } from "@/server/auth/session";
 import { EXTERNAL_ROLES } from "@/server/authz/permissions";
 
-const EXECUTIVE_LANDING: RoleKey[] = ["EXECUTIVE", "BOARD_VIEWER", "CISO"];
+const EXECUTIVE_LANDING: RoleKey[] = ["EXECUTIVE", "CISO"];
+const BOARD_LANDING: RoleKey[] = ["BOARD_VIEWER"];
 
 export default async function Home() {
   const ctx = await getContext();
@@ -13,6 +14,7 @@ export default async function Home() {
     }
     redirect("/vendor-portal");
   }
+  if (ctx.roles.some((r) => BOARD_LANDING.includes(r))) redirect("/reporting/board");
   if (ctx.roles.some((r) => EXECUTIVE_LANDING.includes(r))) redirect("/reporting");
   redirect("/workspace");
 }

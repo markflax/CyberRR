@@ -21,6 +21,7 @@ const PREFIX: Record<CounterKind, string> = {
   VENDOR: "VND",
   CONTRACT: "CTR",
   MONITORING_SIGNAL: "SIG",
+  BOARD_RECORD: "BRD",
   AUDIT_ENGAGEMENT: "AUD",
   AUDIT_REQUEST: "REQ",
 };
@@ -45,6 +46,7 @@ const DIGITS: Record<CounterKind, number> = {
   VENDOR: 4,
   CONTRACT: 4,
   MONITORING_SIGNAL: 4,
+  BOARD_RECORD: 4,
   AUDIT_ENGAGEMENT: 4,
   AUDIT_REQUEST: 4,
 };

@@ -4,6 +4,7 @@ import { DEFAULT_POLICY_WORKFLOW, POLICY_WORKFLOW } from "@/server/domains/polic
 import { DEFAULT_SOA_WORKFLOW, SOA_WORKFLOW } from "@/server/domains/soa/workflow";
 import { DEFAULT_ENGAGEMENT_WORKFLOW, ENGAGEMENT_WORKFLOW } from "@/server/domains/engagement/workflow";
 import { DEFAULT_TEMPLATE_WORKFLOW, TEMPLATE_WORKFLOW } from "@/server/domains/template/workflow";
+import { DEFAULT_BOARD_WORKFLOW, BOARD_WORKFLOW } from "@/server/domains/board/workflow";
 import { DEFAULT_VENDOR_WORKFLOW, VENDOR_WORKFLOW } from "@/server/domains/vendor/workflow";
 import type { RecordTypeDescriptor, WorkflowDefinition } from "./definition";
 
@@ -41,5 +42,10 @@ export const WORKFLOW_RECORD_TYPES: Record<
     descriptor: VENDOR_WORKFLOW,
     defaultDefinition: DEFAULT_VENDOR_WORKFLOW,
     changeSummary: "Vendor onboarding approvals are enforced in the vendor intake service; no default workflow stages are seeded.",
+  },
+  BOARD_RECORD: {
+    descriptor: BOARD_WORKFLOW,
+    defaultDefinition: DEFAULT_BOARD_WORKFLOW,
+    changeSummary: "Default board record approval: CISO, then executive confirmation. Narrative topics are entered before submission.",
   },
 };

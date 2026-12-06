@@ -48,9 +48,11 @@ describe("assessment grouping", () => {
 });
 
 describe("who may use saved views and the workspace", () => {
-  it("is every role that can view the register, because both read only what the register would show", () => {
+  it("is every role that can view the register, because both read only what the register would show (G31: board viewers excluded)", () => {
     for (const [role, grants] of Object.entries(ROLE_GRANTS)) {
-      expect(grants["risk.view"], role).toBe(EXTERNAL_ROLES.some((r) => r === role) ? undefined : "any");
+      const expected =
+        EXTERNAL_ROLES.some((r) => r === role) || role === "BOARD_VIEWER" ? undefined : "any";
+      expect(grants["risk.view"], role).toBe(expected);
     }
   });
 

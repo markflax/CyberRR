@@ -36,6 +36,7 @@ const KEPT_ON_ROLLBACK = new Set([
   "20261229000000_g26_enums",
   "20261230000000_g27_enums",
   "20261231010000_g30_enums",
+  "20270102000000_g31_enums",
 ]);
 
 const statements = (path: string) =>

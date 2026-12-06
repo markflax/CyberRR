@@ -54,8 +54,11 @@ function step(overrides: Partial<ExceptionStepSubject> = {}): ExceptionStepSubje
 }
 
 describe("exception permissions", () => {
-  it("lets every internal role view exceptions, subject to clearance, and no external role", () => {
-    for (const role of ALL_ROLES) expect(can(ctx([role]), "exception.view"), role).toBe(!EXTERNAL_ROLES.includes(role));
+  it("lets every internal role view exceptions, subject to clearance, and no external role (G31: board viewers excluded)", () => {
+    for (const role of ALL_ROLES) {
+      const expected = !EXTERNAL_ROLES.includes(role) && role !== "BOARD_VIEWER";
+      expect(can(ctx([role]), "exception.view"), role).toBe(expected);
+    }
   });
 
   it("grants creation to requesting roles and not to oversight or administration", () => {
@@ -128,7 +131,8 @@ describe("exception record access", () => {
   });
 
   it("builds a visibility filter scoped to the caller's organization", () => {
-    const where = exceptionVisibilityWhere(ctx(["BOARD_VIEWER"]));
+    expect(exceptionVisibilityWhere(ctx(["BOARD_VIEWER"]))).toEqual({ id: "__none__" });
+    const where = exceptionVisibilityWhere(ctx(["READ_ONLY_USER"]));
     expect(where.organizationId).toBe("org-a");
     expect(JSON.stringify(where)).toContain('"in":["PUBLIC","INTERNAL"]');
   });
