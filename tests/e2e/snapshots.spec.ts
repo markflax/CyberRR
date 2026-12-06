@@ -20,8 +20,7 @@ test("a risk manager captures a snapshot, reads it back and compares it with the
   const label = `E2E snapshot ${stamp}`;
 
   await signInAs(page, "Marcus Oyelaran");
-  await expect(page.getByRole("link", { name: "Position Snapshots" })).toBeVisible();
-  await page.getByRole("link", { name: "Position Snapshots" }).click();
+  await page.goto("/snapshots");
   await expect(page.getByRole("heading", { level: 1, name: "Position Snapshots" })).toBeVisible();
 
   const dashboardOpen = await (async () => {

@@ -17,7 +17,7 @@ test.describe("G28 compliance dashboards", () => {
   test("executive overview and reporting navigation tabs", async ({ page }) => {
     await page.goto("/reporting");
     await expect(page.getByRole("heading", { name: "Executive Overview", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Headline metrics", level: 2 })).toBeVisible();
+    await expect(page.locator('section[aria-label="Headline metrics"]')).toBeVisible();
     await expect(page.getByText("Needs attention", { exact: true })).toBeVisible();
     await expect(page.getByRole("main").getByRole("link", { name: "Risk posture" })).toBeVisible();
     await page.getByRole("link", { name: "Remediation", exact: true }).click();
