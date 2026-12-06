@@ -10,11 +10,13 @@ import {
   getAuditorHome,
   viewRequestWithEvidence,
 } from "@/server/domains/audit-engagement/portal/service";
+import { getAuditEngagementOverview } from "@/server/domains/audit-engagement/metrics";
 import {
   createAuditEngagement,
   createAuditRequest,
   createAuditorAccessGrant,
   fulfillRequestWithEvidence,
+  listAuditEngagements,
 } from "@/server/domains/audit-engagement/service";
 import { createTestOrg } from "./helpers";
 
@@ -140,6 +142,25 @@ describe("G30 audit engagement and auditor portal", () => {
         periodEnd: "2026-12-31",
       }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("refuses audit engagement list and readiness metrics without audit.engagement.view", async () => {
+    const org = await createTestOrg("G30 view refuse");
+    const staff = await org.user("staff", [RoleKey.INTERNAL_AUDITOR]);
+    await createAuditEngagement(staff, {
+      name: "Scope for view refusal",
+      auditType: "INTERNAL",
+      scopeDescription: "Engagement used to prove read roles are enforced on list and metrics.",
+      auditorFirm: "Internal audit",
+      ownerId: staff.userId,
+      periodStart: "2026-01-01",
+      periodEnd: "2026-12-31",
+    });
+    for (const role of [RoleKey.BOARD_VIEWER, RoleKey.READ_ONLY_USER, RoleKey.VENDOR_MANAGER] as const) {
+      const denied = await org.user(`denied-${role}`, [role]);
+      await expect(listAuditEngagements(denied, {})).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(getAuditEngagementOverview(denied, {})).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
   });
 
   it("auditor cannot view requests on another engagement", async () => {

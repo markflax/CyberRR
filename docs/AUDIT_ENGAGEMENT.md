@@ -24,9 +24,13 @@ default; decision M8).
 
 ## Authorization
 
-- `audit.engagement.view` — read engagements, requests and the readiness dashboard.
-- `audit.engagement.manage` — create and update engagements, requests, findings and management responses.
-- `audit.engagement.grant` — issue and revoke external auditor grants.
+- `audit.engagement.view` — read engagements, requests and the readiness dashboard. Granted to CISO,
+  cyber risk manager, internal auditor, compliance manager, business risk owner, control owner,
+  treatment owner, executive and system administrator (view only). Other internal roles do not see
+  the Audit Readiness reporting tab or `/audits`; server routes and APIs refuse the permission.
+- `audit.engagement.manage` — create and update engagements, requests, findings and management responses
+  (CISO, cyber risk manager, internal auditor, compliance manager).
+- `audit.engagement.grant` — issue and revoke external auditor grants (same manage roles).
 - `EXTERNAL_AUDITOR` holds only `auditorPortal.view`; portal APIs live under `/api/v1/auditor-portal/**`.
 - Internal `/api/v1/**` routes refuse sessions whose roles are entirely external (vendor or auditor).
 

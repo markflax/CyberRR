@@ -67,7 +67,7 @@ describe("role matrix", () => {
   });
 
   it("gives the four new internal roles view access only, at a clearance below Restricted, except that a control tester maintains and reviews evidence and performs control tests", () => {
-    const viewOnly = ["dashboard.view", "risk.view", "exception.view", "inventory.view", "evidence.view", "policy.view", "control.view", "framework.view", "soa.view", "template.view", "finding.view", "audit.engagement.view"];
+    const viewOnly = ["dashboard.view", "risk.view", "exception.view", "inventory.view", "evidence.view", "policy.view", "control.view", "framework.view", "soa.view", "template.view", "finding.view"];
     expect(Object.keys(ROLE_GRANTS.VENDOR_MANAGER).sort()).toEqual(
       [...viewOnly, "vendor.view", "vendor.manage", "vendor.tier", "vendor.export", "vendor.comment"].sort(),
     );
@@ -103,7 +103,7 @@ describe("role matrix", () => {
   });
 
   it("gives read-only roles no change permissions, apart from internal audit's control testing (G12)", () => {
-    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "audit.engagement.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "vendor.view", "vendor.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export", "quant.view", "quant.export", "reporting.snapshot.view"];
+    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "vendor.view", "vendor.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export", "quant.view", "quant.export", "reporting.snapshot.view", "audit.engagement.view"];
     const changes = PERMISSIONS.filter((p) => !reads.includes(p));
     const AUDIT_TESTING = ["control.planTests", "control.test", "control.reviewTest", "control.classifyDeficiency"];
     for (const role of ["READ_ONLY_USER", "BOARD_VIEWER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {
@@ -133,6 +133,24 @@ describe("role matrix", () => {
   it("restricts audit history to oversight roles", () => {
     const viewers = ALL_ROLES.filter((r) => can(ctx([r]), "audit.view")).sort();
     expect(viewers).toEqual(["CISO", "COMPLIANCE_MANAGER", "CYBER_RISK_MANAGER", "INTERNAL_AUDITOR", "RISK_APPROVER", "SYSTEM_ADMINISTRATOR"]);
+  });
+
+  it("limits audit engagement read access to oversight, owners and executives", () => {
+    const viewers = ALL_ROLES.filter((r) => can(ctx([r]), "audit.engagement.view")).sort();
+    expect(viewers).toEqual([
+      "BUSINESS_RISK_OWNER",
+      "CISO",
+      "COMPLIANCE_MANAGER",
+      "CONTROL_OWNER",
+      "CYBER_RISK_MANAGER",
+      "EXECUTIVE",
+      "INTERNAL_AUDITOR",
+      "SYSTEM_ADMINISTRATOR",
+      "TREATMENT_OWNER",
+    ]);
+    for (const role of ["BOARD_VIEWER", "READ_ONLY_USER", "VENDOR_MANAGER", "SECURITY_ANALYST", "RISK_ASSESSOR"] as RoleKey[]) {
+      expect(can(ctx([role]), "audit.engagement.view"), role).toBe(false);
+    }
   });
 
   it("takes the broadest scope across multiple roles", () => {

@@ -2197,8 +2197,10 @@ full analyst dashboard with fifteen tiles and three heat maps on one page.
    requests on their engagement (plus explicit scope entries and engagement findings).
 2. **`AUDITOR_ACCESS_ENABLED`** gates grant issuance and the `/auditor-portal` realm, mirroring G26. Accept
    links are shared manually until M10 email delivery is approved.
-3. **Permissions.** `audit.engagement.view`, `audit.engagement.manage` and `audit.engagement.grant` for staff;
-   `auditorPortal.view` for `EXTERNAL_AUDITOR` only.
+3. **Permissions.** `audit.engagement.view` for CISO, cyber risk manager, internal auditor, compliance
+   manager, business risk owner, control owner, treatment owner, executive and system administrator
+   (view only). `audit.engagement.manage` and `audit.engagement.grant` for CISO, cyber risk manager,
+   internal auditor and compliance manager. `auditorPortal.view` for `EXTERNAL_AUDITOR` only.
 4. **Metric domain** `auditEngagement` on `/reporting/audits` drills down to `/audits` (requests) and
    `/findings` (audit finding posture).
 5. **Auditor reads** are audited as `auditor.read` separately from staff `audit_engagement.*` mutations.
