@@ -44,6 +44,12 @@ systems or credentials, sending data or notifications outside the machine, deplo
 
 - Commands: `npm run verify` (lint, typecheck, unit and integration tests);
   `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` for browser tests.
+- **Cursor cloud agents:** the environment in `.cursor/environment.json` installs PostgreSQL on
+  the VM, runs `scripts/dev-db-setup.sh`, migrations and seed (same roles and databases as CI).
+  Before pushing UI or server flows, run `npm run test:agent-db` (integration tests against
+  `cyber_risk_test`) and then `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`. If PostgreSQL is not
+  running, `bash scripts/agent-postgres.sh start` (install is `bash scripts/agent-postgres.sh
+  install`).
 - Prefix npm and npx with `NODE_USE_SYSTEM_CA=1` if TLS to the registry fails.
 - Two database roles: `crip_migrator` owns the schema; `crip_app` is the runtime role. Tests use
   the `cyber_risk_test` database only.

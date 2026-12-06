@@ -1,0 +1,5 @@
+{
+  "name": "CyberRR",
+  "install": "npm ci && bash scripts/agent-postgres.sh install",
+  "start": "bash scripts/agent-postgres.sh start"
+}
