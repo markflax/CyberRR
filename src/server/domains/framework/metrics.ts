@@ -52,13 +52,7 @@ export const OBLIGATION_METRICS: MetricDefinition<ObligationMetricFilters>[] = [
   },
 ];
 
-export const OBLIGATION_UNAVAILABLE: UnavailableMetric[] = [
-  {
-    key: "auditReadiness",
-    label: "Audit readiness score",
-    reason: "Audit engagements and external auditor access arrive in platform phase G30.",
-  },
-];
+export const OBLIGATION_UNAVAILABLE: UnavailableMetric[] = [];
 
 export const OBLIGATION_DIMENSIONS: DimensionMap<ObligationMetricFilters> = {
   businessUnitId: { notApplicable: "Obligations are not filtered by business unit." },

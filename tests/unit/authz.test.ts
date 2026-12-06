@@ -38,7 +38,7 @@ function risk(overrides: Partial<RiskAccessFields> = {}): RiskAccessFields {
 describe("role matrix", () => {
   it("defines grants for all twenty-two roles using only known permissions", () => {
     expect(ALL_ROLES).toHaveLength(22);
-    expect(PERMISSIONS).toHaveLength(103);
+    expect(PERMISSIONS).toHaveLength(107);
     for (const role of ALL_ROLES) {
       for (const permission of Object.keys(ROLE_GRANTS[role])) expect(PERMISSIONS).toContain(permission);
     }
@@ -58,8 +58,11 @@ describe("role matrix", () => {
 
   it("gives the external auditor no permission and the vendor respondent portal-only grants", () => {
     expect([...EXTERNAL_ROLES].sort()).toEqual(["EXTERNAL_AUDITOR", "VENDOR_RESPONDENT"]);
-    expect(ROLE_GRANTS.EXTERNAL_AUDITOR).toEqual({});
-    for (const p of PERMISSIONS) expect(can(ctx(["EXTERNAL_AUDITOR"]), p), `EXTERNAL_AUDITOR ${p}`).toBe(false);
+    expect(Object.keys(ROLE_GRANTS.EXTERNAL_AUDITOR).sort()).toEqual(["auditorPortal.view"]);
+    for (const p of PERMISSIONS) {
+      const expected = p === "auditorPortal.view";
+      expect(can(ctx(["EXTERNAL_AUDITOR"]), p), `EXTERNAL_AUDITOR ${p}`).toBe(expected);
+    }
     expect(Object.keys(ROLE_GRANTS.VENDOR_RESPONDENT).sort()).toEqual(["vendorPortal.respond", "vendorPortal.upload", "vendorPortal.view"].sort());
     for (const p of PERMISSIONS) {
       const expected = p.startsWith("vendorPortal.");
@@ -113,7 +116,7 @@ describe("role matrix", () => {
   });
 
   it("gives read-only roles no change permissions, apart from internal audit's control testing (G12)", () => {
-    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "vendor.view", "vendor.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export", "quant.view", "quant.export", "reporting.snapshot.view", "reporting.board.view"];
+    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "vendor.view", "vendor.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export", "quant.view", "quant.export", "reporting.snapshot.view", "reporting.board.view", "audit.engagement.view"];
     const changes = PERMISSIONS.filter((p) => !reads.includes(p));
     const AUDIT_TESTING = ["control.planTests", "control.test", "control.reviewTest", "control.classifyDeficiency"];
     for (const role of ["READ_ONLY_USER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {
@@ -121,7 +124,7 @@ describe("role matrix", () => {
       // performs and reviews control tests and finalizes deficiency classifications (ADR-033).
       const allowed = (p: string) =>
         (role === "EXECUTIVE" && (p === "policy.approve" || p === "reporting.board.approve"))
-        || (role === "INTERNAL_AUDITOR" && (AUDIT_TESTING.includes(p) || p === "integration.view" || p === "reporting.snapshot.view"));
+        || (role === "INTERNAL_AUDITOR" && (AUDIT_TESTING.includes(p) || p === "integration.view" || p === "reporting.snapshot.view" || p.startsWith("audit.engagement.")));
       for (const p of changes) expect(can(ctx([role]), p), `${role} ${p}`).toBe(allowed(p));
     }
   });
@@ -143,6 +146,24 @@ describe("role matrix", () => {
   it("restricts audit history to oversight roles", () => {
     const viewers = ALL_ROLES.filter((r) => can(ctx([r]), "audit.view")).sort();
     expect(viewers).toEqual(["CISO", "COMPLIANCE_MANAGER", "CYBER_RISK_MANAGER", "INTERNAL_AUDITOR", "RISK_APPROVER", "SYSTEM_ADMINISTRATOR"]);
+  });
+
+  it("limits audit engagement read access to oversight, owners and executives", () => {
+    const viewers = ALL_ROLES.filter((r) => can(ctx([r]), "audit.engagement.view")).sort();
+    expect(viewers).toEqual([
+      "BUSINESS_RISK_OWNER",
+      "CISO",
+      "COMPLIANCE_MANAGER",
+      "CONTROL_OWNER",
+      "CYBER_RISK_MANAGER",
+      "EXECUTIVE",
+      "INTERNAL_AUDITOR",
+      "SYSTEM_ADMINISTRATOR",
+      "TREATMENT_OWNER",
+    ]);
+    for (const role of ["BOARD_VIEWER", "READ_ONLY_USER", "VENDOR_MANAGER", "SECURITY_ANALYST", "RISK_ASSESSOR"] as RoleKey[]) {
+      expect(can(ctx([role]), "audit.engagement.view"), role).toBe(false);
+    }
   });
 
   it("takes the broadest scope across multiple roles", () => {

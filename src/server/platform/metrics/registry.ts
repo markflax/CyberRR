@@ -8,6 +8,7 @@ import { quantMetricDomain } from "@/server/domains/quant/metrics";
 import { remediationMetricDomain } from "@/server/domains/remediation/metrics";
 import { riskMetricDomain } from "@/server/domains/risk/metrics";
 import { vendorMetricDomain } from "@/server/domains/vendor/metrics";
+import { auditEngagementMetricDomain } from "@/server/domains/audit-engagement/metrics";
 import type { RegisteredMetricDomain } from "./domain";
 
 /**
@@ -25,6 +26,7 @@ export const METRIC_DOMAINS = {
   deficiency: deficiencyMetricDomain,
   obligation: obligationMetricDomain,
   frameworkCompliance: frameworkComplianceMetricDomain,
+  auditEngagement: auditEngagementMetricDomain,
   quant: quantMetricDomain,
 } as const satisfies Record<string, RegisteredMetricDomain>;
 

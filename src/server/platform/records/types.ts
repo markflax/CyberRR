@@ -22,6 +22,7 @@ export const RECORD_TYPES = [
   "EVIDENCE",
   "ENGAGEMENT_ASSESSMENT",
   "VENDOR",
+  "AUDIT_REQUEST",
 ] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];
 
@@ -81,6 +82,7 @@ export interface RecordWhere {
   EVIDENCE: Prisma.EvidenceWhereInput;
   ENGAGEMENT_ASSESSMENT: Prisma.EngagementAssessmentWhereInput;
   VENDOR: Prisma.VendorWhereInput;
+  AUDIT_REQUEST: Prisma.AuditRequestWhereInput;
 }
 
 /**

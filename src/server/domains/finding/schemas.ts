@@ -78,6 +78,8 @@ export const findingFilterSchema = z.object({
   businessUnitId: optionalId,
   /** Findings linked to at least one vendor. */
   vendorLinked: flag,
+  /** Audit findings without a recorded management response. */
+  pendingManagementResponse: flag,
 });
 export type FindingFilters = z.infer<typeof findingFilterSchema>;
 

@@ -259,6 +259,13 @@ import {
   updateRemediationAction,
   type RemediationParent,
 } from "@/server/domains/remediation/service";
+import {
+  createAuditEngagement,
+  createAuditRequest,
+  createAuditorAccessGrant,
+  fulfillRequestWithEvidence,
+  revokeAuditorAccessGrant,
+} from "@/server/domains/audit-engagement/service";
 import { markAllNotificationsRead, markNotificationRead, updateMyNotificationPreferences } from "@/server/domains/notification/service";
 import { decideWorkflowDefinition, proposeWorkflowDefinition } from "@/server/platform/workflow/definitions";
 import { todayUtc } from "@/server/validation";
@@ -1782,5 +1789,63 @@ export async function revokeVendorPortalInvitationAction(input: Record<string, u
 
 export async function createVendorPortalFollowUpAction(input: Record<string, unknown>) {
   return run((ctx) => import("@/server/domains/vendor/portal/service").then((m) => m.createVendorPortalFollowUp(ctx, input)));
+}
+
+// ── Audit engagements (G30) ─────────────────────────────────────────────────
+
+function revalidateAudits(engagementNumber?: string, requestNumber?: string) {
+  revalidatePath("/audits");
+  revalidatePath("/reporting/audits");
+  if (engagementNumber) revalidatePath(`/audits/${engagementNumber}`);
+  if (requestNumber) revalidatePath(`/audits/requests/${requestNumber}`);
+}
+
+export async function createAuditEngagementAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createAuditEngagement(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidateAudits(result.data.engagementNumber);
+  redirect(`/audits/${result.data.engagementNumber}`);
+}
+
+export async function createAuditRequestAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) => createAuditRequest(ctx, formObject(formData)));
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidateAudits(formData.get("engagementNumber") as string, result.data.requestNumber);
+  return null;
+}
+
+export async function fulfillAuditRequestAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) =>
+    fulfillRequestWithEvidence(ctx, {
+      requestNumber: String(formData.get("requestNumber")),
+      evidenceNumber: String(formData.get("evidenceNumber")),
+      role: formData.get("role"),
+      required: formData.get("required"),
+    }),
+  );
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidateAudits(undefined, String(formData.get("requestNumber")));
+  return null;
+}
+
+export async function createAuditorAccessGrantAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const validUntilRaw = formData.get("validUntil");
+  const result = await run((ctx) =>
+    createAuditorAccessGrant(ctx, {
+      engagementNumber: formData.get("engagementNumber"),
+      inviteeEmail: formData.get("inviteeEmail"),
+      validUntil: validUntilRaw ? new Date(String(validUntilRaw)) : undefined,
+      scope: [],
+    }),
+  );
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidateAudits(String(formData.get("engagementNumber")));
+  return { message: `Access grant created. Share this link securely: ${result.data.acceptUrl}`, issues: [] };
+}
+
+export async function revokeAuditorAccessGrantAction(input: Record<string, unknown>) {
+  const result = await run((ctx) => revokeAuditorAccessGrant(ctx, input));
+  if (result.ok) revalidateAudits();
+  return result;
 }
 

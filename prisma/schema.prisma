@@ -320,6 +320,8 @@ enum CounterKind {
   CONTRACT
   MONITORING_SIGNAL
   BOARD_RECORD
+  AUDIT_ENGAGEMENT
+  AUDIT_REQUEST
 }
 
 enum VendorLifecycleStatus {
@@ -623,6 +625,12 @@ model Organization {
   monitoringReviewLinks     MonitoringReviewLink[]
   vendorPortalInvitations   VendorPortalInvitation[]
   vendorPortalFollowUps     VendorPortalFollowUp[]
+  auditEngagements          AuditEngagement[]
+  auditRequests             AuditRequest[]
+  auditFindingDetails       AuditFindingDetail[]
+  managementResponses       ManagementResponse[]
+  auditorAccessGrants       AuditorAccessGrant[]
+  auditorAccessScopeEntries AuditorAccessScopeEntry[]
 }
 
 model LegalEntity {
@@ -909,6 +917,16 @@ model User {
   vendorPortalInvitationsRevoked   VendorPortalInvitation[]      @relation("VendorPortalInvitationRevokedBy")
   vendorPortalRespondentInvites    VendorPortalInvitation[]      @relation("VendorPortalRespondent")
   vendorPortalFollowUpsCreated     VendorPortalFollowUp[]        @relation("VendorPortalFollowUpCreatedBy")
+  auditEngagementsOwned            AuditEngagement[]             @relation("AuditEngagementOwner")
+  auditEngagementsCreated          AuditEngagement[]             @relation("AuditEngagementCreatedBy")
+  auditRequestsOwned               AuditRequest[]                @relation("AuditRequestOwner")
+  auditRequestsReviewed            AuditRequest[]                @relation("AuditRequestReviewer")
+  auditRequestsCreated             AuditRequest[]                @relation("AuditRequestCreatedBy")
+  managementResponsesOwned         ManagementResponse[]          @relation("ManagementResponseOwner")
+  managementResponsesCreated       ManagementResponse[]          @relation("ManagementResponseCreatedBy")
+  auditorAccessGrantsCreated       AuditorAccessGrant[]          @relation("AuditorAccessGrantCreatedBy")
+  auditorAccessGrantsRevoked       AuditorAccessGrant[]          @relation("AuditorAccessGrantRevokedBy")
+  auditorAccessGrantee             AuditorAccessGrant[]          @relation("AuditorAccessGrantee")
 
   @@index([organizationId, isActive])
 }
@@ -2605,6 +2623,7 @@ enum EvidenceSubjectType {
   POLICY_VERSION
   ENGAGEMENT_ASSESSMENT
   VENDOR
+  AUDIT_REQUEST
 }
 
 /// Due-diligence document role on vendor evidence (G23). Stored as the `role` on `EvidenceLink` when the subject is a vendor.
@@ -2840,6 +2859,8 @@ model EvidenceLink {
   engagementAssessment EngagementAssessment? @relation(fields: [engagementAssessmentId], references: [id], onDelete: Restrict)
   vendorId            String?
   vendor              Vendor?             @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  auditRequestId      String?
+  auditRequest        AuditRequest?       @relation(fields: [auditRequestId], references: [id], onDelete: Restrict)
   role                String
   required            Boolean             @default(false)
   /// The version number of the record when the document was linked, where the record is versioned.
@@ -2854,12 +2875,14 @@ model EvidenceLink {
   @@unique([evidenceId, policyVersionId])
   @@unique([evidenceId, engagementAssessmentId])
   @@unique([evidenceId, vendorId])
+  @@unique([evidenceId, auditRequestId])
   @@index([exceptionId])
   @@index([controlId])
   @@index([assessmentControlId])
   @@index([policyVersionId])
   @@index([engagementAssessmentId])
   @@index([vendorId])
+  @@index([auditRequestId])
   @@index([organizationId])
 }
 
@@ -4158,6 +4181,8 @@ model Finding {
   links       FindingLink[]
   remediation RemediationAction[]
   deficiency              ControlDeficiencyDetail?
+  auditDetail             AuditFindingDetail?
+  managementResponse      ManagementResponse?
   testResults             ControlTestResult[]
   engagementCitations     EngagementAssessmentFinding[]
   monitoringReviewLinks   MonitoringReviewLink[]
@@ -4219,6 +4244,8 @@ model RemediationAction {
   finding                Finding?          @relation(fields: [findingId], references: [id], onDelete: Restrict)
   exceptionId            String?
   exception              Exception?        @relation(fields: [exceptionId], references: [id], onDelete: Restrict)
+  auditRequestId         String?
+  auditRequest           AuditRequest?     @relation("RemediationAuditRequest", fields: [auditRequestId], references: [id], onDelete: Restrict)
   title                  String
   description            String?
   ownerId                String
@@ -4256,6 +4283,7 @@ model RemediationAction {
   @@index([organizationId, ownerId])
   @@index([findingId])
   @@index([exceptionId])
+  @@index([auditRequestId])
 }
 
 /// One row per change of a remediation action's due date. Append-only for the runtime role.
@@ -5269,6 +5297,213 @@ model VendorPortalFollowUp {
   rowVersion     Int                        @default(1)
 
   @@index([organizationId, invitationId])
+}
+
+enum AuditEngagementStatus {
+  PLANNED
+  IN_PROGRESS
+  FIELDWORK_COMPLETE
+  REPORT_ISSUED
+  CLOSED
+}
+
+enum AuditType {
+  INTERNAL
+  EXTERNAL
+  REGULATORY
+  SOC
+  ISO
+  OTHER
+}
+
+enum AuditRequestSubmissionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  SUBMITTED
+  WAIVED
+}
+
+enum AuditRequestReviewStatus {
+  PENDING
+  IN_REVIEW
+  ACCEPTED
+  REJECTED
+  NEEDS_CLARIFICATION
+}
+
+enum AuditorAccessGrantStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum AuditorScopedRecordType {
+  RISK
+  CONTROL
+  FINDING
+  VENDOR
+  POLICY_DOCUMENT
+  EXCEPTION
+  ASSET
+}
+
+enum ManagementResponseDisposition {
+  AGREE
+  PARTIALLY_AGREE
+  DISAGREE
+}
+
+/// An external or internal audit engagement (G30). Every spec field from Audit Readiness is stored here.
+model AuditEngagement {
+  id               String                 @id @default(cuid())
+  organizationId   String
+  organization     Organization           @relation(fields: [organizationId], references: [id])
+  engagementNumber String
+  name             String
+  auditType        AuditType
+  scopeDescription String
+  auditorFirm      String
+  auditorLeadName  String?
+  ownerId          String
+  owner            User                   @relation("AuditEngagementOwner", fields: [ownerId], references: [id])
+  periodStart      DateTime               @db.Date
+  periodEnd        DateTime               @db.Date
+  startOn          DateTime?              @db.Date
+  completedOn      DateTime?              @db.Date
+  status           AuditEngagementStatus  @default(PLANNED)
+  createdById      String
+  createdBy        User                   @relation("AuditEngagementCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime               @updatedAt @db.Timestamptz(6)
+  rowVersion       Int                    @default(1)
+
+  requests    AuditRequest[]
+  findings    AuditFindingDetail[]
+  accessGrants AuditorAccessGrant[]
+
+  @@unique([organizationId, engagementNumber])
+  @@index([organizationId, status])
+  @@index([organizationId, ownerId])
+}
+
+/// Provided-by-client evidence request tracker (REQ-). Links library evidence; never copies it.
+model AuditRequest {
+  id               String                       @id @default(cuid())
+  organizationId   String
+  organization     Organization                 @relation(fields: [organizationId], references: [id])
+  engagementId     String
+  engagement       AuditEngagement              @relation(fields: [engagementId], references: [id])
+  requestNumber    String
+  title            String
+  description      String
+  submissionStatus AuditRequestSubmissionStatus @default(NOT_STARTED)
+  reviewStatus     AuditRequestReviewStatus     @default(PENDING)
+  ownerId          String
+  owner            User                         @relation("AuditRequestOwner", fields: [ownerId], references: [id])
+  dueOn            DateTime                     @db.Date
+  waivedReason     String?
+  submittedAt      DateTime?                    @db.Timestamptz(6)
+  reviewedAt       DateTime?                    @db.Timestamptz(6)
+  reviewerId       String?
+  reviewer         User?                        @relation("AuditRequestReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reviewNotes      String?
+  createdById      String
+  createdBy        User                         @relation("AuditRequestCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime                     @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime                     @updatedAt @db.Timestamptz(6)
+  rowVersion       Int                          @default(1)
+
+  evidenceLinks    EvidenceLink[]
+  remediation      RemediationAction[]          @relation("RemediationAuditRequest")
+  findingDetails   AuditFindingDetail[]
+
+  @@unique([organizationId, requestNumber])
+  @@index([organizationId, engagementId])
+  @@index([organizationId, ownerId, dueOn])
+}
+
+/// Links a finding of source AUDIT to the engagement that recorded it.
+model AuditFindingDetail {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  findingId      String          @unique
+  finding        Finding         @relation(fields: [findingId], references: [id])
+  engagementId   String
+  engagement     AuditEngagement @relation(fields: [engagementId], references: [id])
+  auditRequestId String?
+  auditRequest   AuditRequest?   @relation(fields: [auditRequestId], references: [id], onDelete: SetNull)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+
+  @@index([organizationId, engagementId])
+}
+
+/// Management response to an audit finding.
+model ManagementResponse {
+  id                    String                        @id @default(cuid())
+  organizationId        String
+  organization          Organization                  @relation(fields: [organizationId], references: [id])
+  findingId             String                        @unique
+  finding               Finding                       @relation(fields: [findingId], references: [id])
+  disposition           ManagementResponseDisposition
+  responseText          String
+  managementOwnerId     String
+  managementOwner       User                          @relation("ManagementResponseOwner", fields: [managementOwnerId], references: [id])
+  respondedOn           DateTime                      @db.Date
+  remediationCommitment String?
+  createdById           String
+  createdBy             User                          @relation("ManagementResponseCreatedBy", fields: [createdById], references: [id])
+  createdAt             DateTime                      @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime                      @updatedAt @db.Timestamptz(6)
+  rowVersion            Int                           @default(1)
+
+  @@index([organizationId, managementOwnerId])
+}
+
+/// Time-boxed read-only access for an external auditor on one engagement (G30).
+model AuditorAccessGrant {
+  id             String                   @id @default(cuid())
+  organizationId String
+  organization   Organization             @relation(fields: [organizationId], references: [id])
+  engagementId   String
+  engagement     AuditEngagement          @relation(fields: [engagementId], references: [id])
+  inviteeEmail   String
+  granteeUserId  String?
+  granteeUser    User?                    @relation("AuditorAccessGrantee", fields: [granteeUserId], references: [id], onDelete: SetNull)
+  tokenHash      String
+  status         AuditorAccessGrantStatus @default(PENDING)
+  validFrom      DateTime                 @db.Timestamptz(6)
+  validUntil     DateTime                 @db.Timestamptz(6)
+  acceptedAt     DateTime?                @db.Timestamptz(6)
+  revokedAt      DateTime?                @db.Timestamptz(6)
+  revokedById    String?
+  revokedBy      User?                    @relation("AuditorAccessGrantRevokedBy", fields: [revokedById], references: [id], onDelete: SetNull)
+  createdById    String
+  createdBy      User                     @relation("AuditorAccessGrantCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime                 @default(now()) @db.Timestamptz(6)
+  rowVersion     Int                      @default(1)
+
+  scopeEntries AuditorAccessScopeEntry[]
+
+  @@unique([organizationId, tokenHash])
+  @@index([organizationId, engagementId])
+  @@index([granteeUserId])
+}
+
+/// Named in-scope records an auditor may read through the portal.
+model AuditorAccessScopeEntry {
+  id             String                  @id @default(cuid())
+  organizationId String
+  organization   Organization            @relation(fields: [organizationId], references: [id])
+  grantId        String
+  grant          AuditorAccessGrant      @relation(fields: [grantId], references: [id])
+  recordType     AuditorScopedRecordType
+  recordId       String
+  createdAt      DateTime                @default(now()) @db.Timestamptz(6)
+
+  @@unique([grantId, recordType, recordId])
+  @@index([organizationId, recordType, recordId])
 }
 
 /// People named as reviewers for an assessment. The assessor is never among them.

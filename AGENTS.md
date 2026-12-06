@@ -56,3 +56,11 @@ systems or credentials, sending data or notifications outside the machine, deplo
 - Do not read or print `.env`. Use `.env.example` for variable names.
 - When behaviour changes, update the matching file in `docs/` in the same change, and add an
   entry to `docs/DECISION_LOG.md` for any decision a later reader would question.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

@@ -22,6 +22,8 @@ const PREFIX: Record<CounterKind, string> = {
   CONTRACT: "CTR",
   MONITORING_SIGNAL: "SIG",
   BOARD_RECORD: "BRD",
+  AUDIT_ENGAGEMENT: "AUD",
+  AUDIT_REQUEST: "REQ",
 };
 /** Exceptions use six digits (EXC-2026-000001), as the exception specification requires. */
 const DIGITS: Record<CounterKind, number> = {
@@ -45,6 +47,8 @@ const DIGITS: Record<CounterKind, number> = {
   CONTRACT: 4,
   MONITORING_SIGNAL: 4,
   BOARD_RECORD: 4,
+  AUDIT_ENGAGEMENT: 4,
+  AUDIT_REQUEST: 4,
 };
 
 /**

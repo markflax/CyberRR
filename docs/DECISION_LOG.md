@@ -2186,7 +2186,29 @@ full analyst dashboard with fifteen tiles and three heat maps on one page.
 
 **Consequence.** G30 adds audit engagements, external auditor access and the Audit Readiness dashboard.
 
-## ADR-052: Board Dashboard and approved board records (platform phase G31)
+## ADR-052: Audit readiness and external auditor access (platform phase G30)
+
+**Status:** accepted.
+
+**Decisions.**
+
+1. **Engagements and PBC requests** are first-class records (`AUD-`, `REQ-`) with independent submission
+   and review status. Evidence is linked from the shared library; auditors see only evidence attached to
+   requests on their engagement (plus explicit scope entries and engagement findings).
+2. **`AUDITOR_ACCESS_ENABLED`** gates grant issuance and the `/auditor-portal` realm, mirroring G26. Accept
+   links are shared manually until M10 email delivery is approved.
+3. **Permissions.** `audit.engagement.view` for CISO, cyber risk manager, internal auditor, compliance
+   manager, business risk owner, control owner, treatment owner, executive and system administrator
+   (view only). `audit.engagement.manage` and `audit.engagement.grant` for CISO, cyber risk manager,
+   internal auditor and compliance manager. `auditorPortal.view` for `EXTERNAL_AUDITOR` only.
+4. **Metric domain** `auditEngagement` on `/reporting/audits` drills down to `/audits` (requests) and
+   `/findings` (audit finding posture).
+5. **Auditor reads** are audited as `auditor.read` separately from staff `audit_engagement.*` mutations.
+
+**Consequence.** G31 board reporting can reuse the engagement register; external access remains read-only and
+time-boxed.
+
+## ADR-053: Board Dashboard and approved board records (platform phase G31)
 
 **Status:** accepted.
 
@@ -2201,8 +2223,10 @@ full analyst dashboard with fifteen tiles and three heat maps on one page.
 3. **Narrative topics.** Management actions and decisions requiring board attention are entered by preparers; they are
    never inferred from metrics.
 4. **Workflow.** Default approval is CISO then executive confirmation; organizations may replace the definition. New
-   permissions: `reporting.board.view`, `reporting.board.prepare`, `reporting.board.approve` (103 total).
-5. **BOARD_VIEWER least privilege.** Board viewers receive only `reporting.board.view` (not `dashboard.view` or
-   `reporting.snapshot.view`) and land on `/reporting/board`.
+   permissions: `reporting.board.view`, `reporting.board.prepare`, `reporting.board.approve` (107 total with G30).
+5. **BOARD_VIEWER least privilege.** Board viewers receive only `reporting.board.view` (not `dashboard.view`,
+   `reporting.snapshot.view`, register reads or `audit.engagement.*`) and land on `/reporting/board`.
+6. **Reporting snapshot domain CHECK.** `20270102000200_snapshot_domain_g29_g30_g31` reaffirms `frameworkCompliance`
+   (G29) and `auditEngagement` (G30) after G31 migrations; G31 does not add a snapshot section domain.
 
 **Consequence.** G32 adds the report builder and scheduled exports.

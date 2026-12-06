@@ -23,7 +23,7 @@ export async function apiHandler(request: Request, fn: (ctx: RequestContext) => 
     const ctx = await getOptionalContext();
     if (!ctx) return problem(401, "UNAUTHENTICATED", "Sign in to use this endpoint.");
     const path = new URL(request.url).pathname;
-    const portalApi = path.startsWith("/api/v1/vendor-portal");
+    const portalApi = path.startsWith("/api/v1/vendor-portal") || path.startsWith("/api/v1/auditor-portal");
     if (!portalApi && ctx.roles.length > 0 && ctx.roles.every((r) => EXTERNAL_ROLES.includes(r))) {
       return problem(403, "FORBIDDEN", "You do not have access to this endpoint.");
     }

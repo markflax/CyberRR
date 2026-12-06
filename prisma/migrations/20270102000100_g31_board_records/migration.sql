@@ -1,4 +1,4 @@
--- G31: BoardRecord and immutable publications (ADR-052).
+-- G31: BoardRecord and immutable publications (ADR-053).
 
 CREATE TABLE "BoardRecord" (
     "id" TEXT NOT NULL,
