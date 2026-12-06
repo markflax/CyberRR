@@ -14,5 +14,6 @@ ALTER TABLE "ReportSnapshotSection" ADD CONSTRAINT "ReportSnapshotSection_domain
     'deficiency',
     'obligation',
     'frameworkCompliance',
-    'quant'
+    'quant',
+    'auditEngagement'
   ));
