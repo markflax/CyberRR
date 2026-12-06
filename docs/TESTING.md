@@ -824,6 +824,23 @@ Rerun these yourself; a recorded result is not a substitute.
   the trace). The wait was changed to one that only the finished
   action satisfies. No application code changed for it.
 
+## Dependabot pull requests
+
+Dependabot opens weekly dependency updates (see `.github/dependabot.yml`). Each pull request is
+labelled `dependencies` and must pass the same CI jobs as other changes: **Lint, typecheck, tests,
+build, audit** and **Browser tests**.
+
+- **Grouped minor and patch updates** (one pull request per ecosystem): skim release notes for
+  anything that touches auth, database, scoring or Playwright; merge when CI is green.
+- **Major version updates** (one dependency per pull request): review breaking changes and run the
+  full local `npm run verify` before merge when the change is not routine.
+- **Deliberate upgrades:** Dependabot does not open major bumps for `next`, `react`, `react-dom`,
+  `prisma`, `@prisma/*` or `eslint`. Plan those upgrades in a dedicated change with migration
+  notes and full browser coverage.
+- **Security updates:** still arrive even when a major bump is ignored. Treat the advisory
+  seriously, confirm the fix version, and merge as soon as CI passes unless the upgrade needs a
+  coordinated code change.
+
 ## Rules
 
 Negative paths are tested alongside positive ones. Tests are not skipped, removed or loosened to
