@@ -34,6 +34,14 @@ updates:
       - dependency-name: "@prisma/*"
         update-types:
           - version-update:semver-major
+      # TS 7 waits for typescript-eslint support.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+      # @types/node major should follow the Node runtime version.
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
 
   - package-ecosystem: github-actions
     directory: "/"
