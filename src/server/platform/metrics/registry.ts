@@ -2,6 +2,7 @@ import { deficiencyMetricDomain, controlTestMetricDomain } from "@/server/domain
 import { engagementMetricDomain } from "@/server/domains/engagement/metrics";
 import { exceptionMetricDomain } from "@/server/domains/exception/metrics";
 import { findingMetricDomain } from "@/server/domains/finding/metrics";
+import { frameworkComplianceMetricDomain } from "@/server/domains/framework/compliance-metrics";
 import { obligationMetricDomain } from "@/server/domains/framework/metrics";
 import { quantMetricDomain } from "@/server/domains/quant/metrics";
 import { remediationMetricDomain } from "@/server/domains/remediation/metrics";
@@ -23,6 +24,7 @@ export const METRIC_DOMAINS = {
   controltest: controlTestMetricDomain,
   deficiency: deficiencyMetricDomain,
   obligation: obligationMetricDomain,
+  frameworkCompliance: frameworkComplianceMetricDomain,
   quant: quantMetricDomain,
 } as const satisfies Record<string, RegisteredMetricDomain>;
 
