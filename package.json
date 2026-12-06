@@ -24,7 +24,8 @@
     "db:remove-demo": "tsx scripts/remove-demo-data.ts",
     "org:bootstrap": "tsx scripts/bootstrap-organization.ts",
     "jobs:run": "tsx scripts/run-jobs.ts",
-    "verify": "npm run lint && npm run typecheck && npm run test:all"
+    "verify": "npm run lint && npm run typecheck && npm run test:all",
+    "test:agent-db": "bash scripts/agent-test-db.sh"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
