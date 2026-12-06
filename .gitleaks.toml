@@ -1,0 +1,25 @@
+# Extends gitleaks built-in rules. Allowlist only documented false positives — do not broaden
+# to silence real findings.
+title = "CyberRR gitleaks"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Empty INTEGRATION_CISA_KEV_WEBHOOK_SECRET placeholder in .env.example (baseline false positive)"
+condition = "AND"
+paths = ['''(?:^|/)\.env\.example$''']
+regexTarget = "line"
+regexes = [
+  '''INTEGRATION_CISA_KEV_WEBHOOK_SECRET=""''',
+]
+
+[[allowlists]]
+description = "Synthetic credentials used only in automated tests"
+condition = "AND"
+paths = ['''(?:^|/)tests/''']
+regexes = [
+  '''(?i)^test-secret$''',
+  '''^whsec-test$''',
+  '''^s3cret-value$''',
+]
