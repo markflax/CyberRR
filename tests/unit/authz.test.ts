@@ -38,14 +38,19 @@ function risk(overrides: Partial<RiskAccessFields> = {}): RiskAccessFields {
 describe("role matrix", () => {
   it("defines grants for all twenty-two roles using only known permissions", () => {
     expect(ALL_ROLES).toHaveLength(22);
-    expect(PERMISSIONS).toHaveLength(100);
+    expect(PERMISSIONS).toHaveLength(103);
     for (const role of ALL_ROLES) {
       for (const permission of Object.keys(ROLE_GRANTS[role])) expect(PERMISSIONS).toContain(permission);
     }
   });
 
-  it("lets every internal role view the dashboard and risks", () => {
+  it("lets every internal role view the dashboard and risks, except board viewers (G31)", () => {
     for (const role of INTERNAL_ROLES) {
+      if (role === "BOARD_VIEWER") {
+        expect(can(ctx([role]), "dashboard.view")).toBe(false);
+        expect(can(ctx([role]), "risk.view")).toBe(false);
+        continue;
+      }
       expect(can(ctx([role]), "dashboard.view")).toBe(true);
       expect(can(ctx([role]), "risk.view")).toBe(true);
     }
@@ -99,15 +104,23 @@ describe("role matrix", () => {
     expect(can(admin, "user.manage")).toBe(true);
   });
 
+  it("limits board viewers to published board records only (G31)", () => {
+    const board = ctx(["BOARD_VIEWER"]);
+    expect(can(board, "reporting.board.view")).toBe(true);
+    expect(can(board, "dashboard.view")).toBe(false);
+    expect(can(board, "reporting.snapshot.view")).toBe(false);
+    expect(can(board, "reporting.board.prepare")).toBe(false);
+  });
+
   it("gives read-only roles no change permissions, apart from internal audit's control testing (G12)", () => {
-    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "vendor.view", "vendor.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export", "quant.view", "quant.export", "reporting.snapshot.view"];
+    const reads = ["dashboard.view", "risk.view", "risk.export", "audit.view", "exception.view", "exception.export", "inventory.view", "inventory.export", "vendor.view", "vendor.export", "evidence.view", "evidence.export", "policy.view", "policy.export", "control.view", "control.export", "framework.view", "framework.export", "soa.view", "soa.export", "template.view", "template.export", "finding.view", "finding.export", "engagement.view", "engagement.export", "quant.view", "quant.export", "reporting.snapshot.view", "reporting.board.view"];
     const changes = PERMISSIONS.filter((p) => !reads.includes(p));
     const AUDIT_TESTING = ["control.planTests", "control.test", "control.reviewTest", "control.classifyDeficiency"];
-    for (const role of ["READ_ONLY_USER", "BOARD_VIEWER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {
+    for (const role of ["READ_ONLY_USER", "EXECUTIVE", "INTERNAL_AUDITOR", "LEGAL_REVIEWER", "FINANCE_REVIEWER"] as RoleKey[]) {
       // An executive may be named a policy's approval authority (ADR-026); internal audit plans,
       // performs and reviews control tests and finalizes deficiency classifications (ADR-033).
       const allowed = (p: string) =>
-        (role === "EXECUTIVE" && p === "policy.approve")
+        (role === "EXECUTIVE" && (p === "policy.approve" || p === "reporting.board.approve"))
         || (role === "INTERNAL_AUDITOR" && (AUDIT_TESTING.includes(p) || p === "integration.view" || p === "reporting.snapshot.view"));
       for (const p of changes) expect(can(ctx([role]), p), `${role} ${p}`).toBe(allowed(p));
     }
@@ -173,7 +186,8 @@ describe("record-level access", () => {
   });
 
   it("builds a list filter that matches the record-level rule", () => {
-    const where = riskVisibilityWhere(ctx(["BOARD_VIEWER"], "me"));
+    expect(riskVisibilityWhere(ctx(["BOARD_VIEWER"], "me"))).toEqual({ id: "__none__" });
+    const where = riskVisibilityWhere(ctx(["READ_ONLY_USER"], "me"));
     expect(where.organizationId).toBe("org-a");
     expect(where.OR).toContainEqual({ classification: { in: ["PUBLIC", "INTERNAL"] } });
     expect(where.OR).toContainEqual({ ownerId: "me" });

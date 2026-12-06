@@ -2185,3 +2185,24 @@ full analyst dashboard with fifteen tiles and three heat maps on one page.
 5. **No schema or permission changes.**
 
 **Consequence.** G30 adds audit engagements, external auditor access and the Audit Readiness dashboard.
+
+## ADR-052: Board Dashboard and approved board records (platform phase G31)
+
+**Status:** accepted.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20270102000000_g31_enums` and `20270102000100_g31_board_records` add `BoardRecord`,
+   `BoardRecordPublication`, workflow arcs on `RecordVersion` and `WorkflowInstance`, immutability for published records,
+   and revoked UPDATE on publications for `crip_app`.
+2. **Snapshot-only figures.** The board view composes the specification's topics from a single `ReportSnapshot` at
+   submit time; the published `RecordVersion` stores the composed JSON and hash. Live dashboards are not used on the
+   board page.
+3. **Narrative topics.** Management actions and decisions requiring board attention are entered by preparers; they are
+   never inferred from metrics.
+4. **Workflow.** Default approval is CISO then executive confirmation; organizations may replace the definition. New
+   permissions: `reporting.board.view`, `reporting.board.prepare`, `reporting.board.approve` (103 total).
+5. **BOARD_VIEWER least privilege.** Board viewers receive only `reporting.board.view` (not `dashboard.view` or
+   `reporting.snapshot.view`) and land on `/reporting/board`.
+
+**Consequence.** G32 adds the report builder and scheduled exports.

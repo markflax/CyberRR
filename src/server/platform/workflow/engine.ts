@@ -31,7 +31,8 @@ export type WorkflowSubject =
   | { type: "CONTROL_MAPPING"; mappingId: string }
   | { type: "STATEMENT_OF_APPLICABILITY"; soaId: string }
   | { type: "ASSESSMENT_TEMPLATE"; assessmentTemplateId: string }
-  | { type: "ENGAGEMENT_ASSESSMENT"; engagementAssessmentId: string };
+  | { type: "ENGAGEMENT_ASSESSMENT"; engagementAssessmentId: string }
+  | { type: "BOARD_RECORD"; boardRecordId: string };
 
 function subjectWhere(subject: WorkflowSubject) {
   switch (subject.type) {
@@ -45,6 +46,8 @@ function subjectWhere(subject: WorkflowSubject) {
       return { subjectType: subject.type, assessmentTemplateId: subject.assessmentTemplateId } as const;
     case "ENGAGEMENT_ASSESSMENT":
       return { subjectType: subject.type, engagementAssessmentId: subject.engagementAssessmentId } as const;
+    case "BOARD_RECORD":
+      return { subjectType: subject.type, boardRecordId: subject.boardRecordId } as const;
   }
 }
 
@@ -55,12 +58,14 @@ function runSubject(run: {
   soaId: string | null;
   assessmentTemplateId: string | null;
   engagementAssessmentId: string | null;
+  boardRecordId: string | null;
 }): WorkflowSubject {
   if (run.subjectType === "POLICY_VERSION" && run.policyVersionId) return { type: "POLICY_VERSION", policyVersionId: run.policyVersionId };
   if (run.subjectType === "CONTROL_MAPPING" && run.mappingId) return { type: "CONTROL_MAPPING", mappingId: run.mappingId };
   if (run.subjectType === "STATEMENT_OF_APPLICABILITY" && run.soaId) return { type: "STATEMENT_OF_APPLICABILITY", soaId: run.soaId };
   if (run.subjectType === "ASSESSMENT_TEMPLATE" && run.assessmentTemplateId) return { type: "ASSESSMENT_TEMPLATE", assessmentTemplateId: run.assessmentTemplateId };
   if (run.subjectType === "ENGAGEMENT_ASSESSMENT" && run.engagementAssessmentId) return { type: "ENGAGEMENT_ASSESSMENT", engagementAssessmentId: run.engagementAssessmentId };
+  if (run.subjectType === "BOARD_RECORD" && run.boardRecordId) return { type: "BOARD_RECORD", boardRecordId: run.boardRecordId };
   throw new Error("Workflow run without a subject.");
 }
 
@@ -235,6 +240,8 @@ export async function decideStep(tx: Tx, ctx: RequestContext, input: DecideStepI
           soaId: true,
           assessmentTemplateId: true,
           engagementAssessmentId: true,
+          vendorId: true,
+          boardRecordId: true,
           submittedById: true,
           excludedPartyIds: true,
           decisions: { select: { decidedById: true, onBehalfOfId: true } },

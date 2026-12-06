@@ -133,7 +133,7 @@ describe("comments on risks", () => {
   it("refuses roles without the permission, people who are not a named party, other organizations and hidden risks", async () => {
     const r = await risk("Risk that not everyone may discuss");
     await expectError(addComment(reader, onRisk(r.id), { body: "Readers can see but not comment." }), "FORBIDDEN");
-    await expectError(addComment(board, onRisk(r.id), { body: "Board viewers cannot comment." }), "FORBIDDEN");
+    await expectError(addComment(board, onRisk(r.id), { body: "Board viewers cannot comment." }), "NOT_FOUND");
     await expectError(addComment(stranger, onRisk(r.id), { body: "Not my risk." }), "FORBIDDEN");
     await expectError(addComment(outsider, onRisk(r.id), { body: "From another organization." }), "NOT_FOUND");
     await expectError(listComments(outsider, onRisk(r.id)), "NOT_FOUND");

@@ -94,9 +94,6 @@ export const RISK_GRANTS: Partial<Record<RoleKey, Grants<RiskPermission>>> = {
     "risk.view": "any",
     "risk.export": "any",
   },
-  BOARD_VIEWER: {
-    "risk.view": "any",
-  },
   READ_ONLY_USER: {
     "risk.view": "any",
   },

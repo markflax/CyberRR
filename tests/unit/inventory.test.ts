@@ -157,10 +157,11 @@ describe("asset CSV import validation", () => {
 describe("inventory permissions", () => {
   it("lets every internal role read the inventory and no external role", () => {
     for (const role of EXTERNAL_ROLES) expect(grantScope([role], "inventory.view")).toBeNull();
-    for (const role of ["READ_ONLY_USER", "BOARD_VIEWER", "CONTROL_OWNER", "PRIVACY_OFFICER"] as const) {
+    for (const role of ["READ_ONLY_USER", "CONTROL_OWNER", "PRIVACY_OFFICER"] as const) {
       expect(grantScope([role], "inventory.view")).toBe("any");
       expect(grantScope([role], "inventory.manage")).toBeNull();
     }
+    expect(grantScope(["BOARD_VIEWER"], "inventory.view")).toBeNull();
   });
 
   it("gives the risk office full maintenance and owners maintenance of their own records", () => {

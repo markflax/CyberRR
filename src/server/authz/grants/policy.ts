@@ -54,7 +54,6 @@ export const POLICY_GRANTS: Partial<Record<RoleKey, Grants<PolicyPermission>>> =
   LEGAL_REVIEWER: VIEW,
   FINANCE_REVIEWER: VIEW,
   EXECUTIVE: { "policy.view": "any", "policy.approve": "any" },
-  BOARD_VIEWER: VIEW,
   READ_ONLY_USER: VIEW,
   CONTROL_TESTER: VIEW,
   VENDOR_MANAGER: VIEW,

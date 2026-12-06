@@ -36,6 +36,9 @@ Stated plainly so that nobody relies on something that is not there.
 
 ## Data and reporting
 
+- Board dashboard topics (G31) are composed from a single approved reporting snapshot per record.
+  Emerging threat signals stay unavailable until G33. Board viewers cannot open live executive
+  dashboards or raw reporting snapshots.
 - Import is CSV only, at most 500 risks per file, and only creates new risks. It cannot update
   existing risks, add controls or treatments, or import assessments. Excel and JSON are not
   supported. Columns are fixed; there is no mapping screen.
