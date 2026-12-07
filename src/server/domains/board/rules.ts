@@ -229,9 +229,15 @@ export function composeBoardTopics(input: ComposeBoardInput): BoardTopicSection[
       key: "emergingThreats",
       label: BOARD_TOPIC_LABEL.emergingThreats,
       kind: "snapshot",
-      summary: null,
-      figures: [],
-      unavailableReason: "Rule-based emerging risk alerts and threat intelligence dashboards arrive in platform phase G33.",
+      summary: "Rule-based emerging risk alerts (G33) captured in the reporting snapshot when present.",
+      figures: [
+        fmtCount(metric(sections, "intelligence", "activeRuleBasedAlerts"), "Open rule-based alerts"),
+        fmtCount(metric(sections, "intelligence", "criticalAlerts"), "Critical alerts"),
+      ].filter((f): f is { label: string; value: string } => !!f),
+      unavailableReason:
+        metric(sections, "intelligence", "activeRuleBasedAlerts") == null
+          ? "No intelligence metrics were captured in this snapshot. Run analytics alert sync before capture or open Intelligence › Emerging Risks for the live register."
+          : null,
     },
     {
       key: "managementActions",

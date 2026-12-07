@@ -325,6 +325,27 @@ enum CounterKind {
   REPORT_TEMPLATE
   REPORT_SCHEDULE
   REPORT_DISTRIBUTION_LIST
+  ANALYTICS_ALERT
+}
+
+enum AnalyticsAlertSignal {
+  INCREASING_RESIDUAL
+  DETERIORATING_EFFECTIVENESS
+  REPEATED_FAILURES
+  EXPIRING_EXCEPTIONS
+  OVERDUE_REMEDIATION
+  VENDOR_DETERIORATION
+  KEV_EXPOSURE
+  CONCENTRATION
+  EVIDENCE_GAPS
+  REPEATED_FINDINGS
+  UPCOMING_OBLIGATIONS
+}
+
+enum AnalyticsAlertStatus {
+  ACTIVE
+  ACKNOWLEDGED
+  CLEARED
 }
 
 enum ReportScheduleFrequency {
@@ -652,6 +673,8 @@ model Organization {
   managementResponses       ManagementResponse[]
   auditorAccessGrants       AuditorAccessGrant[]
   auditorAccessScopeEntries AuditorAccessScopeEntry[]
+  analyticsAlerts           AnalyticsAlert[]
+  analyticsAlertSources     AnalyticsAlertSource[]
 }
 
 model LegalEntity {
@@ -765,6 +788,7 @@ model User {
   reportRunsReceived          ReportRun[]                     @relation("ReportRunRecipient")
   reportDistributionListsCreated ReportDistributionList[]     @relation("ReportDistributionListCreatedBy")
   reportDistributionListMemberships ReportDistributionListMember[] @relation("ReportDistributionListMember")
+  analyticsAlertsAcknowledged AnalyticsAlert[]                @relation("AnalyticsAlertAcknowledgedBy")
   savedViews                  SavedView[]
   exceptionsRequested         Exception[]                     @relation("ExceptionRequester")
   exceptionsOwned             Exception[]                     @relation("ExceptionOwner")
@@ -6489,4 +6513,51 @@ model MonitoringReviewLink {
 
   @@unique([organizationId, ruleKey, subjectType, subjectId])
   @@index([organizationId, findingId])
+}
+
+/// Rule-based emerging risk alert (G33). Each row cites sources and a versioned rule key.
+model AnalyticsAlert {
+  id              String               @id @default(cuid())
+  organizationId  String
+  organization    Organization         @relation(fields: [organizationId], references: [id])
+  alertNumber     String
+  signalKey       AnalyticsAlertSignal
+  ruleSetVersion  String
+  methodology     String               @default("rule-based")
+  fingerprint     String
+  title           String
+  summary         String
+  severity        FindingSeverity
+  status          AnalyticsAlertStatus @default(ACTIVE)
+  citations       Json
+  detectedAt      DateTime             @db.Timestamptz(6)
+  acknowledgedAt  DateTime?            @db.Timestamptz(6)
+  acknowledgedById String?
+  acknowledgedBy  User?                @relation("AnalyticsAlertAcknowledgedBy", fields: [acknowledgedById], references: [id])
+  acknowledgmentNote String?
+  clearedAt       DateTime?            @db.Timestamptz(6)
+  rowVersion      Int                  @default(1)
+  createdAt       DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @db.Timestamptz(6)
+
+  sources AnalyticsAlertSource[]
+
+  @@unique([organizationId, alertNumber])
+  @@unique([organizationId, fingerprint])
+  @@index([organizationId, status, signalKey])
+}
+
+/// Record cited by an alert. Visibility for listing uses the record registry per source.
+model AnalyticsAlertSource {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  alertId        String
+  alert          AnalyticsAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  sourceKind     String
+  sourceId       String
+  sourceLabel    String
+
+  @@index([organizationId, sourceKind, sourceId])
+  @@index([alertId])
 }

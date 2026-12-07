@@ -267,6 +267,7 @@ import {
   fulfillRequestWithEvidence,
   revokeAuditorAccessGrant,
 } from "@/server/domains/audit-engagement/service";
+import { acknowledgeAnalyticsAlert } from "@/server/domains/intelligence/alerts/service";
 import { markAllNotificationsRead, markNotificationRead, updateMyNotificationPreferences } from "@/server/domains/notification/service";
 import { decideWorkflowDefinition, proposeWorkflowDefinition } from "@/server/platform/workflow/definitions";
 import { todayUtc } from "@/server/validation";
@@ -1915,5 +1916,19 @@ export async function revokeAuditorAccessGrantAction(input: Record<string, unkno
   const result = await run((ctx) => revokeAuditorAccessGrant(ctx, input));
   if (result.ok) revalidateAudits();
   return result;
+}
+
+export async function acknowledgeAnalyticsAlertAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const result = await run((ctx) =>
+    acknowledgeAnalyticsAlert(ctx, {
+      alertNumber: String(formData.get("alertNumber") ?? ""),
+      rowVersion: Number(formData.get("rowVersion") ?? 0),
+      note: formData.get("note") ? String(formData.get("note")) : undefined,
+    }),
+  );
+  if (!result.ok) return { message: result.message, issues: result.issues };
+  revalidatePath("/intelligence");
+  revalidatePath("/intelligence/emerging");
+  return null;
 }
 

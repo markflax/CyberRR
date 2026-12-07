@@ -19,6 +19,8 @@ import { auditEngagementFilterSchema, auditEngagementMetricDomain } from "@/serv
 import { listAuditEngagements, listAuditRequests } from "@/server/domains/audit-engagement/service";
 import { parse } from "@/server/validation";
 import { quantMetricDomain } from "@/server/domains/quant/metrics";
+import { intelligenceMetricDomain } from "@/server/domains/intelligence/metrics";
+import { listAnalyticsAlerts } from "@/server/domains/intelligence/alerts/service";
 import type { EvaluatedMetric } from "@/server/platform/metrics/domain";
 import { globalFilterSchema, type GlobalFilters } from "@/server/platform/metrics/global-filters";
 import { METRIC_DOMAINS, type MetricDomainKey } from "@/server/platform/metrics/registry";
@@ -48,6 +50,10 @@ const REGISTERS = {
     quantMetricDomain.countWhere(ctx, query, now, getDb()).then((total) => ({ total })),
   auditEngagement: (ctx: RequestContext, query: Record<string, string>, _now: Date) =>
     listAuditEngagements(ctx, query).then((r) => ({ total: r.total })),
+  intelligence: async (ctx: RequestContext, query: Record<string, string>, now: Date) => {
+    void query;
+    return { total: (await listAnalyticsAlerts(ctx, { status: "OPEN" }, now)).length };
+  },
 } satisfies Record<MetricDomainKey, (ctx: RequestContext, query: Record<string, string>, now: Date) => Promise<{ total: number }>>;
 
 const PATHS: Record<MetricDomainKey, string> = {
@@ -63,6 +69,7 @@ const PATHS: Record<MetricDomainKey, string> = {
   frameworkCompliance: "/reporting/frameworks",
   quant: "/assessments/quantitative",
   auditEngagement: "/audits",
+  intelligence: "/intelligence/emerging",
 };
 
 
@@ -100,6 +107,9 @@ async function registerTotal(domain: MetricDomainKey, ctx: RequestContext, href:
   }
   if (domain === "quant") {
     return quantMetricDomain.countWhere(ctx, query, now, getDb());
+  }
+  if (domain === "intelligence") {
+    return intelligenceMetricDomain.countWhere(ctx, query, now, getDb());
   }
   if (domain === "auditEngagement") {
     if (query.source === "AUDIT" && query.notClosed) {

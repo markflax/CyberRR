@@ -37,8 +37,13 @@ Stated plainly so that nobody relies on something that is not there.
 ## Data and reporting
 
 - Board dashboard topics (G31) are composed from a single approved reporting snapshot per record.
-  Emerging threat signals stay unavailable until G33. Board viewers cannot open live executive
-  dashboards or raw reporting snapshots.
+  Emerging-threat figures appear when the snapshot captured the `intelligence` metrics domain;
+  otherwise the board topic explains that gap. Board viewers cannot open live executive
+  dashboards, intelligence tabs or raw reporting snapshots.
+- Rule-based alerts (G33) re-evaluate on demand or via the `analytics_alerts` job when
+  `ANALYTICS_ALERTS_JOB_ENABLED` is true. There is no predictive forecasting or AI analyst (G37+).
+  Threat Intelligence shows only indicators already stored; enabling CISA KEV sync remains a
+  separate integration flag.
 - Import is CSV only, at most 500 risks per file, and only creates new risks. It cannot update
   existing risks, add controls or treatments, or import assessments. Excel and JSON are not
   supported. Columns are fixed; there is no mapping screen.
