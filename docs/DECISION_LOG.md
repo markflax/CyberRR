@@ -2230,3 +2230,19 @@ time-boxed.
    (G29) and `auditEngagement` (G30) after G31 migrations; G31 does not add a snapshot section domain.
 
 **Consequence.** G32 adds the report builder and scheduled exports.
+
+## ADR-054: Report builder, scheduled reports and exports (platform phase G32)
+
+**Status:** accepted.
+
+**Decisions.**
+
+1. **Two additive migrations.** `20270103000000_g32_enums` and `20270103000100_report_builder` add `ReportTemplate`, `ReportSchedule`, `ReportScheduleRecipient`, `ReportRun`, and in-app `ReportDistributionList` tables, dataset key CHECK constraints, run integrity triggers, and the `report_schedules` job.
+2. **Approved data sources only.** Each register exposes a dataset through `src/server/platform/reporting/datasets/registry.ts` with typed columns and the same visibility filters as list/export. Users cannot author SQL.
+3. **Recipient context for scheduled runs.** The job runner calls `readContextFor` per recipient and generates rows under that person's access rules, storing an input snapshot and row JSON on `ReportRun`.
+4. **Exports.** CSV uses `toCsv`; Excel uses `exceljs` (MIT, decision M9); PDF uses printable HTML in the browser. PowerPoint is deferred. Every export records generation time and filters in `reporting.exported` audit events.
+5. **Distribution.** Recipients are in-app users only. `REPORT_EMAIL_ENABLED` stays off (M10). No email is sent from the report job.
+6. **Permissions.** `reporting.template.view` and `reporting.template.manage` for CISO and cyber risk manager; view-only for internal audit, compliance, executives, read-only and analysts where they already hold the underlying export permissions. `BOARD_VIEWER`, `EXTERNAL_AUDITOR` and `VENDOR_RESPONDENT` receive neither permission.
+7. **Exception printable report (E6 remainder).** `/exceptions/{number}/print` lays out a single exception for browser print/PDF, audited as `exception.printed`.
+
+**Consequence.** G33 rule-based alerts can reuse the dataset registry pattern for read-only rollups.

@@ -98,6 +98,8 @@ export const PERMISSIONS = [
   "reporting.board.view",
   "reporting.board.prepare",
   "reporting.board.approve",
+  "reporting.template.view",
+  "reporting.template.manage",
   "config.manage",
   "integration.manage",
   "integration.view",

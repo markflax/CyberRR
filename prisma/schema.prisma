@@ -322,6 +322,21 @@ enum CounterKind {
   BOARD_RECORD
   AUDIT_ENGAGEMENT
   AUDIT_REQUEST
+  REPORT_TEMPLATE
+  REPORT_SCHEDULE
+  REPORT_DISTRIBUTION_LIST
+}
+
+enum ReportScheduleFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum ReportRunStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
 }
 
 enum VendorLifecycleStatus {
@@ -506,6 +521,12 @@ model Organization {
   reportSnapshotSections   ReportSnapshotSection[]
   reportSnapshotRiskRows   ReportSnapshotRiskRow[]
   reportSnapshotExceptionRows ReportSnapshotExceptionRow[]
+  reportTemplates          ReportTemplate[]
+  reportSchedules          ReportSchedule[]
+  reportScheduleRecipients ReportScheduleRecipient[]
+  reportRuns               ReportRun[]
+  reportDistributionLists  ReportDistributionList[]
+  reportDistributionListMembers ReportDistributionListMember[]
   boardRecords             BoardRecord[]
   boardRecordPublications  BoardRecordPublication[]
   savedViews               SavedView[]
@@ -738,6 +759,12 @@ model User {
   reportSnapshotsCaptured     ReportSnapshot[]                @relation("ReportSnapshotCapturedBy")
   boardRecordsCreated         BoardRecord[]                   @relation("BoardRecordCreatedBy")
   boardRecordsPublished       BoardRecordPublication[]        @relation("BoardRecordPublishedBy")
+  reportTemplatesCreated      ReportTemplate[]                @relation("ReportTemplateCreatedBy")
+  reportSchedulesCreated      ReportSchedule[]                @relation("ReportScheduleCreatedBy")
+  reportScheduleRecipients    ReportScheduleRecipient[]       @relation("ReportScheduleRecipient")
+  reportRunsReceived          ReportRun[]                     @relation("ReportRunRecipient")
+  reportDistributionListsCreated ReportDistributionList[]     @relation("ReportDistributionListCreatedBy")
+  reportDistributionListMemberships ReportDistributionListMember[] @relation("ReportDistributionListMember")
   savedViews                  SavedView[]
   exceptionsRequested         Exception[]                     @relation("ExceptionRequester")
   exceptionsOwned             Exception[]                     @relation("ExceptionOwner")
@@ -2079,6 +2106,134 @@ model ReportSnapshotExceptionRow {
   @@unique([snapshotId, exceptionNumber])
   @@index([organizationId])
   @@index([snapshotId, classification])
+}
+
+/// Saved report definition: dataset, visible columns, filters, grouping and sort (G32, ADR-054).
+model ReportTemplate {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  templateNumber String
+  name           String
+  description    String       @default("")
+  /// Registered dataset key (`risks`, `exceptions`, …). Validated against the dataset registry.
+  datasetKey     String
+  /// Column order, filters, optional groupBy and sort. Frozen into ReportRun.inputSnapshot at generation.
+  definition     Json
+  createdById    String
+  createdBy      User         @relation("ReportTemplateCreatedBy", fields: [createdById], references: [id])
+  rowVersion     Int          @default(1)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+
+  schedules ReportSchedule[]
+  runs      ReportRun[]
+
+  @@unique([organizationId, templateNumber])
+  @@index([organizationId, datasetKey])
+}
+
+/// When and to whom a template is generated in-app (G32). Email delivery stays off (M10).
+model ReportSchedule {
+  id             String                    @id @default(cuid())
+  organizationId String
+  organization   Organization              @relation(fields: [organizationId], references: [id])
+  scheduleNumber String
+  title          String
+  templateId     String
+  template       ReportTemplate            @relation(fields: [templateId], references: [id])
+  frequency      ReportScheduleFrequency
+  firstRunOn     DateTime                  @db.Date
+  nextRunOn      DateTime                  @db.Date
+  enabled        Boolean                   @default(true)
+  createdById    String
+  createdBy      User                      @relation("ReportScheduleCreatedBy", fields: [createdById], references: [id])
+  rowVersion     Int                       @default(1)
+  createdAt      DateTime                  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime                  @updatedAt @db.Timestamptz(6)
+
+  recipients ReportScheduleRecipient[]
+  runs       ReportRun[]
+
+  @@unique([organizationId, scheduleNumber])
+  @@index([organizationId, enabled, nextRunOn])
+}
+
+/// In-app recipient for a scheduled report. Generation runs under each recipient's access rules.
+model ReportScheduleRecipient {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  scheduleId     String
+  schedule       ReportSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  recipientId    String
+  recipient      User           @relation("ReportScheduleRecipient", fields: [recipientId], references: [id])
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+
+  @@unique([scheduleId, recipientId])
+  @@index([organizationId])
+  @@index([recipientId])
+}
+
+/// One generation of a template for one recipient. Stores the input snapshot and row output.
+model ReportRun {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  templateId     String
+  template       ReportTemplate   @relation(fields: [templateId], references: [id])
+  scheduleId     String?
+  schedule       ReportSchedule?  @relation(fields: [scheduleId], references: [id])
+  recipientId    String
+  recipient      User             @relation("ReportRunRecipient", fields: [recipientId], references: [id])
+  jobRunId       String?
+  jobRun         JobRun?          @relation(fields: [jobRunId], references: [id])
+  status         ReportRunStatus  @default(PENDING)
+  runOn          DateTime         @db.Date
+  /// Template definition and filters at generation time.
+  inputSnapshot  Json
+  rowCount       Int?
+  /// Normalized row objects for in-app download; visibility was enforced at generation.
+  rows           Json?
+  errorMessage   String?
+  generatedAt    DateTime?        @db.Timestamptz(6)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(6)
+
+  @@index([organizationId, recipientId, generatedAt])
+  @@index([organizationId, templateId])
+}
+
+/// Named in-app distribution list (G32). Schedules may attach lists instead of individual users later.
+model ReportDistributionList {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  listNumber     String
+  name           String
+  createdById    String
+  createdBy      User         @relation("ReportDistributionListCreatedBy", fields: [createdById], references: [id])
+  rowVersion     Int          @default(1)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+
+  members ReportDistributionListMember[]
+
+  @@unique([organizationId, listNumber])
+  @@index([organizationId])
+}
+
+model ReportDistributionListMember {
+  id             String                 @id @default(cuid())
+  organizationId String
+  organization   Organization           @relation(fields: [organizationId], references: [id])
+  listId         String
+  list           ReportDistributionList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                   @relation("ReportDistributionListMember", fields: [userId], references: [id])
+  createdAt      DateTime               @default(now()) @db.Timestamptz(6)
+
+  @@unique([listId, userId])
+  @@index([organizationId])
 }
 
 model ApprovalRequest {
@@ -3660,6 +3815,7 @@ model JobRun {
 
   notifications         Notification[]
   integrationSyncRuns   IntegrationSyncRun[]
+  reportRuns            ReportRun[]
 
   @@index([organizationId, jobKey, startedAt])
 }

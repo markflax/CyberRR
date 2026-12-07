@@ -9,6 +9,7 @@ import { dedupeKey, effectivePreferences, notificationText, type NotificationRul
 import { loadUserScope } from "@/server/domains/user/service";
 import { runAssessmentSchedules } from "./assessment-schedules";
 import { runReportSnapshots } from "@/server/domains/reporting/job";
+import { runReportSchedules } from "@/server/domains/report-builder/job";
 import { syncOrganizationConnectors } from "@/server/domains/integration/sync";
 import { runVendorMonitoringJobs } from "@/server/domains/vendor/monitoring/job";
 import { collectWorkItems } from "./reminders";
@@ -30,7 +31,7 @@ import { collectWorkItems } from "./reminders";
  */
 
 export const SERVICE_IDENTITY = "scheduler";
-export const JOB_KEYS = ["reminders", "assessment_schedules", "integration_sync", "report_snapshots"] as const;
+export const JOB_KEYS = ["reminders", "assessment_schedules", "integration_sync", "report_snapshots", "report_schedules"] as const;
 export type JobKey = (typeof JOB_KEYS)[number];
 
 const MAX_DELIVERY_ATTEMPTS = 3;
@@ -158,7 +159,9 @@ async function runForOrganization(db: Db, job: JobKey, organizationId: string, n
           ? await integrationSync(db, organizationId, run.id, now, fetchImpl)
           : job === "report_snapshots"
             ? await reportSnapshots(db, organizationId, run.id, now, sys)
-            : await reminders(db, organizationId, run.id, now, sys.correlationId, channels, fetchImpl);
+            : job === "report_schedules"
+              ? await reportScheduleJob(db, organizationId, run.id, now, sys)
+              : await reminders(db, organizationId, run.id, now, sys.correlationId, channels, fetchImpl);
     await db.$transaction(async (tx) => {
       await tx.jobRun.update({ where: { id: run.id }, data: { status: "SUCCEEDED", finishedAt: new Date(), summary: summary as unknown as Prisma.InputJsonValue } });
       await recordSystemAudit(tx, sys, { action: "job.run_completed", recordType: "JobRun", recordId: run.id, recordLabel: job, newValues: { ...summary, asOf: now.toISOString() } });
@@ -185,6 +188,17 @@ async function integrationSync(db: Db, organizationId: string, jobRunId: string,
     created: { threatIndicators: created + updated, monitoringSignals: monitoring.signalsCreated, concentrationReviews: monitoring.concentrationReviews },
     suppressedByPreference: 0,
     deliveries: { sent: 0, failed: 0 },
+  };
+}
+
+async function reportScheduleJob(db: Db, organizationId: string, jobRunId: string, now: Date, sys: SystemContext): Promise<RunSummary> {
+  const result = await runReportSchedules(db, organizationId, now, sys, jobRunId);
+  return {
+    people: 0,
+    items: { schedulesDue: result.schedulesDue },
+    created: { reportRuns: result.runsCreated },
+    suppressedByPreference: 0,
+    deliveries: { sent: 0, failed: result.runsFailed },
   };
 }
 
