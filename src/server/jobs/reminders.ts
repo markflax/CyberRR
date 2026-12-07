@@ -1,3 +1,4 @@
+import { isModuleEnabled } from "@/lib/modules";
 import { can, type RequestContext } from "@/server/authz/authorize";
 import { listMyApprovals } from "@/server/domains/assessment/service";
 import { listMyEvidenceDeadlines } from "@/server/domains/evidence/service";
@@ -23,17 +24,17 @@ const day = (d: Date) => todayUtc(d);
 export async function collectWorkItems(ctx: RequestContext, now: Date): Promise<WorkItem[]> {
   const today = todayUtc(now);
   const [riskApprovals, exceptionSteps, policySteps, mappingSteps, soaSteps, deadlines, evidence, reviews, acknowledgements, engagementDeadlines, contractDeadlines] = await Promise.all([
-    can(ctx, "risk.view") ? listMyApprovals(ctx, RISK_APPROVAL_SCAN) : Promise.resolve(null),
-    listMyExceptionApprovalSteps(ctx),
-    listMyPolicyApprovals(ctx, now),
-    listMyMappingApprovals(ctx, now),
-    listMySoaApprovals(ctx, now),
-    listMyExceptionDeadlines(ctx, now),
-    listMyEvidenceDeadlines(ctx, now),
-    listMyPolicyReviews(ctx, now),
-    listMyAcknowledgements(ctx, now),
-    listMyEngagementDeadlines(ctx, now),
-    can(ctx, "vendor.view") ? listContractDeadlinesForOwners(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("risk") && can(ctx, "risk.view") ? listMyApprovals(ctx, RISK_APPROVAL_SCAN) : Promise.resolve(null),
+    isModuleEnabled("exception") ? listMyExceptionApprovalSteps(ctx) : Promise.resolve([]),
+    isModuleEnabled("policy") ? listMyPolicyApprovals(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("framework") ? listMyMappingApprovals(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("soa") ? listMySoaApprovals(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("exception") ? listMyExceptionDeadlines(ctx, now) : Promise.resolve({ expiring: [], expired: [], reviewDue: [] }),
+    isModuleEnabled("evidence") ? listMyEvidenceDeadlines(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("policy") ? listMyPolicyReviews(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("policy") ? listMyAcknowledgements(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("engagement") ? listMyEngagementDeadlines(ctx, now) : Promise.resolve({ overdue: [], reassessmentDue: [] }),
+    isModuleEnabled("vendor") && can(ctx, "vendor.view") ? listContractDeadlinesForOwners(ctx, now) : Promise.resolve([]),
   ]);
   const items: WorkItem[] = [];
 

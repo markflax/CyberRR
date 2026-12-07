@@ -7,6 +7,7 @@
 | Unit | `tests/unit` | nothing external | `npm test` |
 | Integration | `tests/integration` | `cyber_risk_test`, as the runtime role | `npm run test:integration` |
 | End-to-end | `tests/e2e` | `next dev` on port 3100 using `cyber_risk_test` | `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e` |
+| Scoped product e2e | `tests/e2e` (`product-scope`, `link-crawl-scoped`) | same, with `ENABLED_MODULES=risk,exception` | `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e:scope` |
 
 `npm run verify` runs lint, typecheck and both Vitest projects.
 

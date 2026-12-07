@@ -2261,3 +2261,18 @@ time-boxed.
 6. **Executive insights.** Deterministic snapshot comparison reuses `compareReportSnapshots`; not generative AI.
 
 **Consequence.** G34 builds the correlation graph on the same visibility rules.
+
+## ADR-056: Product scope limited to Risk and Exception registers
+
+**Status:** accepted.
+
+**Context.** The owner paused platform expansion phases G34–G41 and asked to hide every other module without deleting code, so modules can be switched back on later.
+
+**Decisions.**
+
+1. **`ENABLED_MODULES` in `src/lib/modules.ts`.** Lists product module ids (risk, exception, control, inventory, policy, frameworks, evidence, findings, remediation, engagement, vendor, reporting, audit, intelligence, integrations, portals, and admin job/workflow surfaces). When unset, only `risk` and `exception` are enabled. `all` or `*` enables every module. Permissions and grants are unchanged; the switch only gates exposure.
+2. **Server enforcement.** `src/proxy.ts` and `apiHandler` return 404 for pages and `/api/v1` routes whose module is disabled, including auditor and vendor portals. Navigation, search groups, metric domains, My Work, scheduled jobs (except reminders), record lookup and cross-module links respect the same switch.
+3. **Reduced shell.** `/home` replaces executive dashboards when the scope is reduced; navigation shows Risk Register, Exception register tabs, My Work and trimmed Settings (users, organization structure, risk methodology).
+4. **No data or permission changes.** No migrations, no seed removal, no dependency changes.
+
+**Consequence.** Re-enabling a module in `ENABLED_MODULES` restores the prior behaviour for roles that already hold that module's permissions. G34–G41 remain in the codebase and plan but are paused (see `docs/GRC_PLATFORM_PLAN.md`).

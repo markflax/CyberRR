@@ -1,3 +1,4 @@
+import { allModulesEnabled, isNavHrefEnabled } from "@/lib/modules";
 import type { Permission } from "@/server/authz/permissions";
 
 /** Serializable section icon id (mapped to Lucide in the client shell). */
@@ -26,6 +27,70 @@ export interface NavSection {
   icon: NavSectionIcon;
   items: NavItem[];
 }
+
+/**
+ * Navigation when ENABLED_MODULES is the default (risk and exception only). Full platform sections
+ * remain in NAV_SECTIONS for when every module is enabled.
+ */
+export const SCOPED_NAV_SECTIONS: NavSection[] = [
+  {
+    id: "home",
+    label: "Home",
+    icon: "home",
+    items: [
+      { label: "Overview", href: "/home", enabled: true },
+      { label: "My Work", href: "/workspace", enabled: true, countKey: "workApprovals" },
+    ],
+  },
+  {
+    id: "risk",
+    label: "Risk",
+    icon: "shield",
+    items: [{ label: "Risk Register", href: "/risks", enabled: true, permission: "risk.view" }],
+  },
+  {
+    id: "exceptions",
+    label: "Exceptions",
+    icon: "clipboard",
+    items: [
+      {
+        label: "Exceptions",
+        href: "/exceptions/register",
+        enabled: true,
+        permission: "exception.view",
+        children: [
+          { label: "Register", href: "/exceptions/register", enabled: true, permission: "exception.view" },
+          { label: "Mine", href: "/exceptions/mine", enabled: true, permission: "exception.view" },
+          {
+            label: "My Approvals",
+            href: "/exceptions/approvals",
+            enabled: true,
+            permission: ["exception.securityReview", "exception.accept"],
+            countKey: "exceptionApprovals",
+          },
+          { label: "Expiring", href: "/exceptions/expiring", enabled: true, permission: "exception.view" },
+          { label: "Overdue", href: "/exceptions/overdue", enabled: true, permission: "exception.view" },
+          { label: "Renewals", href: "/exceptions/renewals", enabled: true, permission: "exception.view" },
+          { label: "Acceptance records", href: "/exceptions/acceptances", enabled: true, permission: "exception.view" },
+          { label: "History", href: "/exceptions/audit", enabled: true, permission: "audit.view" },
+          { label: "Create exception", href: "/exceptions/new", enabled: true, permission: "exception.create", showInTabs: false },
+        ],
+      },
+    ],
+  },
+];
+
+/** Settings visible in the reduced product scope. */
+export const SCOPED_SETTINGS_SECTION: NavSection = {
+  id: "settings",
+  label: "Settings",
+  icon: "settings",
+  items: [
+    { label: "Users & Permissions", href: "/admin/users", enabled: true, permission: "user.manage" },
+    { label: "Organization Structure", href: "/admin/organization", enabled: true, permission: "config.manage" },
+    { label: "Risk Methodology", href: "/admin/methodology", enabled: true, permission: ["methodology.edit", "methodology.approve"] },
+  ],
+};
 
 /** Primary navigation sections (UX1). Settings is pinned separately. */
 export const NAV_SECTIONS: NavSection[] = [
@@ -319,6 +384,15 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+/** Sections for the current ENABLED_MODULES configuration. */
+export function activeNavSections(): NavSection[] {
+  return allModulesEnabled() ? NAV_SECTIONS : SCOPED_NAV_SECTIONS;
+}
+
+export function activeSettingsSection(): NavSection {
+  return allModulesEnabled() ? SETTINGS_SECTION : SCOPED_SETTINGS_SECTION;
+}
+
 /** Flattened groups for legacy callers (unit tests). */
 export const NAVIGATION: NavGroup[] = [...NAV_SECTIONS, SETTINGS_SECTION].map((s) => ({ label: s.label, items: s.items }));
 
@@ -367,8 +441,8 @@ export interface PalettePage {
 export function commandPalettePages(sections: NavSection[]): PalettePage[] {
   const out: PalettePage[] = [];
   const seen = new Set<string>();
-  const add = (label: string, href: string) => {
-    if (seen.has(href)) return;
+  const add = (label: string, href: string, enabled: boolean) => {
+    if (!isNavHrefEnabled(href, enabled) || seen.has(href)) return;
     seen.add(href);
     out.push({ label, href });
   };
@@ -377,10 +451,10 @@ export function commandPalettePages(sections: NavSection[]): PalettePage[] {
       if (!item.enabled) continue;
       if (item.children?.length) {
         for (const child of item.children) {
-          if (child.enabled) add(`${item.label} › ${child.label}`, child.href);
+          if (child.enabled) add(`${item.label} › ${child.label}`, child.href, child.enabled);
         }
       } else {
-        add(item.label, item.href);
+        add(item.label, item.href, item.enabled);
       }
     }
   }
@@ -389,4 +463,13 @@ export function commandPalettePages(sections: NavSection[]): PalettePage[] {
 
 export function adminCapable(visibleSettingsCount: number): boolean {
   return visibleSettingsCount > 0;
+}
+
+/** Whether a nav item should appear for the signed-in user, including the module switch. */
+export function navItemVisible(
+  item: NavItem,
+  holdsPermission: (item: NavItem) => boolean,
+): boolean {
+  if (!isNavHrefEnabled(item.href, item.enabled)) return false;
+  return holdsPermission(item);
 }

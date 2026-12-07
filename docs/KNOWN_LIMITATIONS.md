@@ -4,9 +4,13 @@ Stated plainly so that nobody relies on something that is not there.
 
 ## Scope
 
-- This is the risk register, workflow and exception core, not the full product. See
-  [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for what is built and what is missing, and
-  [GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md) for what is planned.
+- **Delivered product scope (ADR-056):** by default only the Risk Register and Exception Register
+  are exposed. Every other module remains in the codebase but is hidden through `ENABLED_MODULES`
+  until explicitly enabled. Permissions are unchanged; turning a module back on restores its prior
+  behaviour for roles that already hold grants.
+- Platform phases G34–G41 are paused. See [GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md).
+- See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for what is built in the repository
+  versus what is visible in the default configuration.
 - It has never been deployed or used with real data.
 
 ## Methodology

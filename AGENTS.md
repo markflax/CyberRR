@@ -10,8 +10,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Project guidance for agents
 
-Cyber risk register and governance platform. Read `docs/IMPLEMENTATION_STATUS.md` first to see
-what exists, then the rule files in `.cursor/rules/` for the area you are changing.
+Cyber risk register and governance platform. **Default product scope is the Risk Register and
+Exception Register only** (ADR-056). Other modules stay in the repo but are hidden unless
+`ENABLED_MODULES` includes them. Do not re-expose hidden modules in navigation, APIs or jobs
+unless the task explicitly asks for it. Read `docs/IMPLEMENTATION_STATUS.md` first to see what
+exists, then the rule files in `.cursor/rules/` for the area you are changing.
 
 ## Non-negotiable rules
 

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import type { RoleKey } from "@/generated/prisma/enums";
+import { allModulesEnabled } from "@/lib/modules";
 import { getContext } from "@/server/auth/session";
 import { EXTERNAL_ROLES } from "@/server/authz/permissions";
 
@@ -14,6 +15,7 @@ export default async function Home() {
     }
     redirect("/vendor-portal");
   }
+  if (!allModulesEnabled()) redirect("/home");
   if (ctx.roles.some((r) => BOARD_LANDING.includes(r))) redirect("/reporting/board");
   if (ctx.roles.some((r) => EXECUTIVE_LANDING.includes(r))) redirect("/reporting");
   redirect("/workspace");

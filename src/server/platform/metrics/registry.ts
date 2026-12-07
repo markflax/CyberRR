@@ -10,6 +10,7 @@ import { riskMetricDomain } from "@/server/domains/risk/metrics";
 import { vendorMetricDomain } from "@/server/domains/vendor/metrics";
 import { auditEngagementMetricDomain } from "@/server/domains/audit-engagement/metrics";
 import { intelligenceMetricDomain } from "@/server/domains/intelligence/metrics";
+import { isMetricDomainEnabled } from "@/lib/modules";
 import type { RegisteredMetricDomain } from "./domain";
 
 /**
@@ -33,3 +34,8 @@ export const METRIC_DOMAINS = {
 } as const satisfies Record<string, RegisteredMetricDomain>;
 
 export type MetricDomainKey = keyof typeof METRIC_DOMAINS;
+
+/** Metric domains exposed for the current ENABLED_MODULES configuration. */
+export function enabledMetricDomainKeys(): MetricDomainKey[] {
+  return (Object.keys(METRIC_DOMAINS) as MetricDomainKey[]).filter((key) => isMetricDomainEnabled(key));
+}

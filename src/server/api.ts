@@ -1,3 +1,4 @@
+import { isPathAllowedForEnabledModules } from "@/lib/modules";
 import { NextResponse } from "next/server";
 import { getOptionalContext } from "@/server/auth/session";
 import type { RequestContext } from "@/server/authz/authorize";
@@ -23,6 +24,7 @@ export async function apiHandler(request: Request, fn: (ctx: RequestContext) => 
     const ctx = await getOptionalContext();
     if (!ctx) return problem(401, "UNAUTHENTICATED", "Sign in to use this endpoint.");
     const path = new URL(request.url).pathname;
+    if (!isPathAllowedForEnabledModules(path)) return problem(404, "NOT_FOUND", "This endpoint is not available.");
     const portalApi = path.startsWith("/api/v1/vendor-portal") || path.startsWith("/api/v1/auditor-portal");
     if (!portalApi && ctx.roles.length > 0 && ctx.roles.every((r) => EXTERNAL_ROLES.includes(r))) {
       return problem(403, "FORBIDDEN", "You do not have access to this endpoint.");

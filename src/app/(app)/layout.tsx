@@ -4,13 +4,14 @@ import type { ReactNode } from "react";
 import { Shell } from "@/components/shell/ShellClient";
 import { label } from "@/lib/format";
 import {
-  NAV_SECTIONS,
-  SETTINGS_SECTION,
+  activeNavSections,
+  activeSettingsSection,
   commandPalettePages,
   tabItems,
   type NavItem,
   type NavSection,
 } from "@/lib/navigation";
+import { isNavHrefEnabled } from "@/lib/modules";
 import { getContext } from "@/server/auth/session";
 import { can, type RequestContext } from "@/server/authz/authorize";
 import { EXTERNAL_ROLES } from "@/server/authz/permissions";
@@ -22,7 +23,8 @@ import { countMyWorkApprovalsToDecide } from "@/server/domains/workspace/service
 type NavCounts = Record<"workApprovals" | "navApprovals" | "exceptionApprovals", number>;
 
 const visible = (ctx: RequestContext, item: NavItem) =>
-  item.enabled && (!item.permission || (Array.isArray(item.permission) ? item.permission.some((p) => can(ctx, p)) : can(ctx, item.permission)));
+  isNavHrefEnabled(item.href, item.enabled) &&
+  (!item.permission || (Array.isArray(item.permission) ? item.permission.some((p) => can(ctx, p)) : can(ctx, item.permission)));
 
 function mapItem(ctx: RequestContext, item: NavItem, counts: NavCounts) {
   const children = item.children?.filter((child) => visible(ctx, child));
@@ -79,8 +81,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     exceptionApprovals,
   };
 
-  const visibleSections = NAV_SECTIONS.map((s) => filterSection(ctx, s, counts)).filter((s): s is NonNullable<typeof s> => !!s);
-  const settings = filterSection(ctx, SETTINGS_SECTION, counts);
+  const navSections = activeNavSections();
+  const settingsSection = activeSettingsSection();
+  const visibleSections = navSections.map((s) => filterSection(ctx, s, counts)).filter((s): s is NonNullable<typeof s> => !!s);
+  const settings = filterSection(ctx, settingsSection, counts);
 
   const tabGroups = [...visibleSections, ...(settings ? [settings] : [])].flatMap((s) => s.items.map((i) => i.tabGroup).filter((g): g is NonNullable<typeof g> => !!g));
 

@@ -83,6 +83,8 @@ interface Props {
   latestTests: Record<string, LatestTest>;
   /** Whether this draft is checked against reviewed control tests at submission. False for drafts started before G12. */
   controlTestCheck: boolean;
+  /** When false, newest test numbers are plain text (product scope hides the control testing module). */
+  linkControlTests?: boolean;
   people: { id: string; name: string; title: string | null }[];
   previous: { version: number; approvedAt: string | null; inherentScore: number | null; inherentRating: RatingKey | null; residualScore: number | null; residualRating: RatingKey | null; targetScore: number | null; targetRating: RatingKey | null } | null;
   factorKinds: { kind: string; label: string; hint: string }[];
@@ -401,7 +403,11 @@ export function AssessmentWizard(props: Props) {
                               <td className="td text-sm" data-testid={`latest-test-${c?.controlCode ?? row.controlId}`}>
                                 {t ? (
                                   <>
-                                    <Link className="link font-mono text-xs" href={`/controls/tests/${t.testNumber}`}>{t.testNumber}</Link>
+                                    {props.linkControlTests !== false ? (
+                                      <Link className="link font-mono text-xs" href={`/controls/tests/${t.testNumber}`}>{t.testNumber}</Link>
+                                    ) : (
+                                      <span className="font-mono text-xs">{t.testNumber}</span>
+                                    )}
                                     <p>Design: {label(t.design)}</p>
                                     <p>Operation: {label(t.operating)}</p>
                                     <p className="text-xs text-muted">Reviewed {fmtDate(t.reviewedAt)}</p>

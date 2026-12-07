@@ -1,3 +1,4 @@
+import { isRecordTypeEnabled } from "@/lib/modules";
 import { z } from "zod";
 import type { RequestContext } from "@/server/authz/authorize";
 import { searchRecords } from "@/server/platform/records/registry";
@@ -34,13 +35,18 @@ export interface GlobalSearchResult {
   groups: SearchGroup[];
 }
 
+export function enabledSearchGroups(): typeof SEARCH_GROUPS {
+  return SEARCH_GROUPS.filter((g) => isRecordTypeEnabled(g.type));
+}
+
 export async function globalSearch(ctx: RequestContext, raw: unknown): Promise<GlobalSearchResult> {
   const { q } = parse(globalSearchSchema, raw);
+  const groups = enabledSearchGroups();
   const rows = await searchRecords(
     ctx,
     q,
-    SEARCH_GROUPS.map((g) => g.type),
+    groups.map((g) => g.type),
     RESULTS_PER_GROUP,
   );
-  return { groups: groupSearchResults(rows, SEARCH_GROUPS) };
+  return { groups: groupSearchResults(rows, groups) };
 }

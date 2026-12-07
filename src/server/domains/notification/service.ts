@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { recordAudit } from "@/server/audit/audit";
 import type { RequestContext } from "@/server/authz/authorize";
+import { isPathAllowedForEnabledModules } from "@/lib/modules";
 import { getDb } from "@/server/db";
 import { notFound, validation } from "@/server/errors";
 import { parse } from "@/server/validation";
@@ -26,8 +27,7 @@ export async function listMyNotifications(ctx: RequestContext, rawQuery: unknown
   const query = parse(listQuerySchema, rawQuery);
   const db = getDb();
   const where = { organizationId: ctx.organizationId, recipientId: ctx.userId, ...(query.show === "unread" ? { readAt: null } : {}) };
-  const [total, unread, rows] = await Promise.all([
-    db.notification.count({ where }),
+  const [unread, rows] = await Promise.all([
     countMyUnreadNotifications(ctx),
     db.notification.findMany({
       where,
@@ -37,11 +37,20 @@ export async function listMyNotifications(ctx: RequestContext, rawQuery: unknown
       select: { id: true, ruleKey: true, title: true, body: true, href: true, dueOn: true, createdAt: true, readAt: true },
     }),
   ]);
-  return { rows, total, unread, page: query.page, pageSize: PAGE_SIZE, show: query.show };
+  const visible = rows.filter((n) => isPathAllowedForEnabledModules(n.href.split("?")[0] ?? n.href));
+  return { rows: visible, total: visible.length, unread, page: query.page, pageSize: PAGE_SIZE, show: query.show };
+}
+
+function notificationPathAllowed(href: string): boolean {
+  return isPathAllowedForEnabledModules(href.split("?")[0] ?? href);
 }
 
 export async function countMyUnreadNotifications(ctx: RequestContext): Promise<number> {
-  return getDb().notification.count({ where: { organizationId: ctx.organizationId, recipientId: ctx.userId, readAt: null } });
+  const rows = await getDb().notification.findMany({
+    where: { organizationId: ctx.organizationId, recipientId: ctx.userId, readAt: null },
+    select: { href: true },
+  });
+  return rows.filter((n) => notificationPathAllowed(n.href)).length;
 }
 
 const markReadSchema = z.object({ notificationId: z.string().trim().min(1).max(64) });

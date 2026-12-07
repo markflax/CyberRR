@@ -4,6 +4,12 @@ What is built on `main`. "Verified" means covered by automated tests that passed
 run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phase by phase in
 [GRC_PLATFORM_PLAN.md](GRC_PLATFORM_PLAN.md); progress is in the next section.
 
+**Product scope (ADR-056):** unless `ENABLED_MODULES=all`, the running application exposes only
+the Risk Register, the Exception Register, My Work (risk and exception items), `/home`, and
+trimmed admin settings. Other modules below remain in the repository and in tests when
+`ENABLED_MODULES` includes them; they are not visible in the default configuration. Phases G34–G41
+are paused.
+
 ## Platform expansion progress
 
 | Phase | Status |
@@ -43,7 +49,7 @@ run recorded in [TESTING.md](TESTING.md). The platform expansion is planned phas
 | G31: board dashboard and approved board records | delivered: `/reporting/board` with spec board topics from approved snapshots only; `BoardRecord` workflow (CISO plus optional executive stage); immutable publications; three `reporting.board.*` permissions (107 at delivery); `BOARD_VIEWER` sees published records only; see ADR-053 |
 | G32: report builder, scheduled reports and exports | delivered: approved dataset registry (risks, exceptions, findings, vendors, controls) with visibility filters; saved templates and schedules; `report_schedules` job (`REPORT_SCHEDULE_ENABLED` off by default); in-app distribution lists; CSV and Excel (`exceljs`, MIT) exports and printable HTML; printable exception report; `/reporting/builder` and `/reporting/scheduled`; two `reporting.template.*` permissions (109 at delivery); see ADR-054 |
 | G33: rule-based emerging risk alerts, threat intelligence and executive insights | delivered: versioned eleven-signal rule set over existing data; `AnalyticsAlert` with citations and acknowledgement; Threat Intelligence and Executive Insights tabs; Blade 5 navigation; `intelligence` snapshot domain; `analytics_alerts` job (`ANALYTICS_ALERTS_JOB_ENABLED` off by default); three `intelligence.alert.*` permissions (112 total); see ADR-055 |
-| G34 to G41 | not started; see section 8 of the plan |
+| G34 to G41 | paused (ADR-056); code plan unchanged, not exposed in default product scope |
 
 Exception management Phases 1 to 3 are delivered (below). Their remaining phases (E4 to E9) are
 folded into the platform plan.

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ApprovalDecision } from "@/components/ApprovalDecision";
 import { Alert, AppetiteBadge, EmptyState, PageHeader, Panel, Prose, RatingBadge, StatusBadge } from "@/components/ui";
 import { fmtDate, fmtDateTime, label } from "@/lib/format";
+import { isModuleEnabled } from "@/lib/modules";
 import { getContext } from "@/server/auth/session";
 import { can } from "@/server/authz/authorize";
 import { listApprovals } from "@/server/domains/assessment/service";
@@ -24,12 +25,12 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const view = (await searchParams).view === "decided" ? "DECIDED" : "PENDING";
   const [rows, exceptionSteps, policySteps, mappingSteps, soaSteps, templateSteps, engagementSteps] = await Promise.all([
     can(ctx, "risk.view") ? listApprovals(ctx, view) : Promise.resolve([]),
-    countMyExceptionApprovals(ctx),
-    view === "PENDING" ? listMyPolicyApprovals(ctx) : Promise.resolve([]),
-    view === "PENDING" ? listMyMappingApprovals(ctx) : Promise.resolve([]),
-    view === "PENDING" ? listMySoaApprovals(ctx) : Promise.resolve([]),
-    view === "PENDING" ? listMyTemplateApprovals(ctx) : Promise.resolve([]),
-    view === "PENDING" ? listMyEngagementApprovals(ctx) : Promise.resolve([]),
+    isModuleEnabled("exception") ? countMyExceptionApprovals(ctx) : Promise.resolve(0),
+    view === "PENDING" && isModuleEnabled("policy") ? listMyPolicyApprovals(ctx) : Promise.resolve([]),
+    view === "PENDING" && isModuleEnabled("framework") ? listMyMappingApprovals(ctx) : Promise.resolve([]),
+    view === "PENDING" && isModuleEnabled("soa") ? listMySoaApprovals(ctx) : Promise.resolve([]),
+    view === "PENDING" && isModuleEnabled("engagement") ? listMyTemplateApprovals(ctx) : Promise.resolve([]),
+    view === "PENDING" && isModuleEnabled("engagement") ? listMyEngagementApprovals(ctx) : Promise.resolve([]),
   ]);
 
   return (
