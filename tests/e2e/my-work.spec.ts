@@ -32,7 +32,15 @@ function runReminders() {
   const url = process.env.TEST_DATABASE_URL;
   if (!url || !/cyber_risk_test/.test(url)) throw new Error("TEST_DATABASE_URL must point at cyber_risk_test.");
   return execFileSync("npx", ["tsx", "scripts/run-jobs.ts", "--job", "reminders", "--org", "demo-meridian"], {
-    env: { ...process.env, DATABASE_URL: url, NODE_ENV: "test", NOTIFY_EMAIL_ENABLED: "false", NOTIFY_TEAMS_ENABLED: "false" },
+    env: {
+      ...process.env,
+      DATABASE_URL: url,
+      NODE_ENV: "test",
+      NOTIFY_EMAIL_ENABLED: "false",
+      NOTIFY_TEAMS_ENABLED: "false",
+      // Match playwright.config webServer; unset defaults to risk+exception only in modules.ts.
+      ENABLED_MODULES: process.env.ENABLED_MODULES ?? "all",
+    },
     encoding: "utf8",
   });
 }
