@@ -146,7 +146,7 @@ export const exceptionRecords: RecordAdapter<"EXCEPTION"> & { evidence: Evidence
           classification: asset.classification,
           relationship: excluded ? "Excluded from scope" : "In scope",
         })),
-        ...(policy ? [{ ...policy.record, relationship: "Deviates from this policy" }] : []),
+        ...(policy?.record ? [{ ...policy.record, relationship: "Deviates from this policy" }] : []),
       ],
       hidden: links.length - visible.length + assets.size - visibleAssets.length + policyHidden,
     };

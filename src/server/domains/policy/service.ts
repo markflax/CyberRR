@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { PolicyVersionStatus, RoleKey } from "@/generated/prisma/enums";
+import { isModuleEnabled } from "@/lib/modules";
 import { roleLabel } from "@/lib/roles";
 import { diff, recordAudit } from "@/server/audit/audit";
 import {
@@ -1130,13 +1131,15 @@ export async function describePolicyVersion(ctx: RequestContext, versionId: stri
   });
   if (!v) return null;
   const { policyNumber, title } = v.policyDocument;
-  const href = `/policies/${policyNumber}`;
+  const href = isModuleEnabled("policy") ? `/policies/${policyNumber}` : null;
   return {
     id: versionId,
     label: `${policyNumber} v${v.versionNumber} · ${title}`,
     status: v.status,
     href,
-    record: { type: "POLICY_DOCUMENT" as const, id: v.policyDocument.id, label: policyNumber, title, href, classification: v.policyDocument.classification },
+    record: href
+      ? { type: "POLICY_DOCUMENT" as const, id: v.policyDocument.id, label: policyNumber, title, href, classification: v.policyDocument.classification }
+      : null,
   };
 }
 

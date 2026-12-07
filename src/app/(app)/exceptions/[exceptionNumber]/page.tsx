@@ -273,7 +273,11 @@ function OverviewTab({ ex, libraryPolicy }: { ex: ExceptionDetail; libraryPolicy
               <Field name="Policy Library document">
                 {libraryPolicy ? (
                   <>
-                    <Link className="link" href={libraryPolicy.href}>{libraryPolicy.label}</Link>
+                    {libraryPolicy.href ? (
+                      <Link className="link" href={libraryPolicy.href}>{libraryPolicy.label}</Link>
+                    ) : (
+                      <span>{libraryPolicy.label}</span>
+                    )}
                     {libraryPolicy.status !== "PUBLISHED" && <span className="text-muted"> (no longer in force)</span>}
                   </>
                 ) : (
