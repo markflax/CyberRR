@@ -9,6 +9,7 @@ import { remediationMetricDomain } from "@/server/domains/remediation/metrics";
 import { riskMetricDomain } from "@/server/domains/risk/metrics";
 import { vendorMetricDomain } from "@/server/domains/vendor/metrics";
 import { auditEngagementMetricDomain } from "@/server/domains/audit-engagement/metrics";
+import { intelligenceMetricDomain } from "@/server/domains/intelligence/metrics";
 import type { RegisteredMetricDomain } from "./domain";
 
 /**
@@ -28,6 +29,7 @@ export const METRIC_DOMAINS = {
   frameworkCompliance: frameworkComplianceMetricDomain,
   auditEngagement: auditEngagementMetricDomain,
   quant: quantMetricDomain,
+  intelligence: intelligenceMetricDomain,
 } as const satisfies Record<string, RegisteredMetricDomain>;
 
 export type MetricDomainKey = keyof typeof METRIC_DOMAINS;

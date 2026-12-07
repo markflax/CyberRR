@@ -2,7 +2,10 @@ import type { RoleKey } from "@/generated/prisma/enums";
 import type { Permission } from "../permissions";
 import type { Grants } from "./types";
 
-type PlatformPermission = Exclude<Permission, `risk.${string}` | `exception.${string}` | `inventory.${string}` | `evidence.${string}` | `control.${string}`>;
+type PlatformPermission = Exclude<
+  Permission,
+  `risk.${string}` | `exception.${string}` | `inventory.${string}` | `evidence.${string}` | `control.${string}` | `intelligence.${string}`
+>;
 
 /** The dashboard, audit history, methodology, snapshots and administration. */
 export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>>> = {

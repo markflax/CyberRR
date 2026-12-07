@@ -2246,3 +2246,18 @@ time-boxed.
 7. **Exception printable report (E6 remainder).** `/exceptions/{number}/print` lays out a single exception for browser print/PDF, audited as `exception.printed`.
 
 **Consequence.** G33 rule-based alerts can reuse the dataset registry pattern for read-only rollups.
+
+## ADR-055: Rule-based emerging risk alerts, threat intelligence and executive insights (platform phase G33)
+
+**Status:** accepted.
+
+**Decisions.**
+
+1. **Three additive migrations.** `20270104000000_g33_enums`, `20270104000100_analytics_alerts`, and `20270104000200_snapshot_domain_intelligence` add `AnalyticsAlert` and `AnalyticsAlertSource`, the versioned eleven-signal rule set (`g33-alerts-v1`), `analytics_alerts` job (`ANALYTICS_ALERTS_JOB_ENABLED` off by default), and `intelligence` as a reporting snapshot section domain.
+2. **Rule-based only.** Alerts are labelled `rule-based`, cite source records and `ruleSetVersion`, and are produced by pure functions over existing data. No AI, ML, or outbound threat fetch on intelligence pages.
+3. **Visibility.** Listing and API responses omit any alert when the caller cannot see every cited source (record registry and domain permissions). Acknowledgement requires `intelligence.alert.acknowledge` and is audited.
+4. **Permissions.** `intelligence.alert.view`, `intelligence.alert.acknowledge`, and `intelligence.alert.manage` for the cyber risk office and selected readers. `BOARD_VIEWER`, `EXTERNAL_AUDITOR` and `VENDOR_RESPONDENT` receive none. Executives and read-only users may view only.
+5. **Blade 5 navigation.** `/intelligence` with Overview, Emerging Risks, Threat Intelligence and Executive Insights tabs; future G34–G39 tabs stay `enabled: false`. Reporting blade unchanged.
+6. **Executive insights.** Deterministic snapshot comparison reuses `compareReportSnapshots`; not generative AI.
+
+**Consequence.** G34 builds the correlation graph on the same visibility rules.

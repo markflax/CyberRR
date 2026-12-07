@@ -12,6 +12,7 @@ import { runReportSnapshots } from "@/server/domains/reporting/job";
 import { runReportSchedules } from "@/server/domains/report-builder/job";
 import { syncOrganizationConnectors } from "@/server/domains/integration/sync";
 import { runVendorMonitoringJobs } from "@/server/domains/vendor/monitoring/job";
+import { runAnalyticsAlerts } from "@/server/domains/intelligence/alerts/job";
 import { collectWorkItems } from "./reminders";
 
 /**
@@ -31,7 +32,7 @@ import { collectWorkItems } from "./reminders";
  */
 
 export const SERVICE_IDENTITY = "scheduler";
-export const JOB_KEYS = ["reminders", "assessment_schedules", "integration_sync", "report_snapshots", "report_schedules"] as const;
+export const JOB_KEYS = ["reminders", "assessment_schedules", "integration_sync", "report_snapshots", "report_schedules", "analytics_alerts"] as const;
 export type JobKey = (typeof JOB_KEYS)[number];
 
 const MAX_DELIVERY_ATTEMPTS = 3;
@@ -161,7 +162,9 @@ async function runForOrganization(db: Db, job: JobKey, organizationId: string, n
             ? await reportSnapshots(db, organizationId, run.id, now, sys)
             : job === "report_schedules"
               ? await reportScheduleJob(db, organizationId, run.id, now, sys)
-              : await reminders(db, organizationId, run.id, now, sys.correlationId, channels, fetchImpl);
+              : job === "analytics_alerts"
+                ? await analyticsAlertsJob(db, organizationId, run.id, now, sys)
+                : await reminders(db, organizationId, run.id, now, sys.correlationId, channels, fetchImpl);
     await db.$transaction(async (tx) => {
       await tx.jobRun.update({ where: { id: run.id }, data: { status: "SUCCEEDED", finishedAt: new Date(), summary: summary as unknown as Prisma.InputJsonValue } });
       await recordSystemAudit(tx, sys, { action: "job.run_completed", recordType: "JobRun", recordId: run.id, recordLabel: job, newValues: { ...summary, asOf: now.toISOString() } });
@@ -199,6 +202,17 @@ async function reportScheduleJob(db: Db, organizationId: string, jobRunId: strin
     created: { reportRuns: result.runsCreated },
     suppressedByPreference: 0,
     deliveries: { sent: 0, failed: result.runsFailed },
+  };
+}
+
+async function analyticsAlertsJob(db: Db, organizationId: string, _jobRunId: string, now: Date, sys: SystemContext): Promise<RunSummary> {
+  const result = await runAnalyticsAlerts(db, organizationId, now, sys);
+  return {
+    people: 0,
+    items: { evaluated: result.evaluated },
+    created: { analyticsAlerts: result.created, analyticsAlertsUpdated: result.updated, analyticsAlertsCleared: result.cleared },
+    suppressedByPreference: 0,
+    deliveries: { sent: 0, failed: 0 },
   };
 }
 

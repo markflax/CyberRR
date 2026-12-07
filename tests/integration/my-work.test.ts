@@ -465,7 +465,14 @@ describe("My Work and scheduled jobs pages", () => {
 
   it("shows job runs to administrators of the organization only", async () => {
     const runs = await listJobRuns(admin);
-    expect(runs.jobs.map((j) => j.key)).toEqual(["assessment_schedules", "integration_sync", "reminders", "report_schedules", "report_snapshots"]);
+    expect(runs.jobs.map((j) => j.key)).toEqual([
+      "analytics_alerts",
+      "assessment_schedules",
+      "integration_sync",
+      "reminders",
+      "report_schedules",
+      "report_snapshots",
+    ]);
     expect(runs.runs.length).toBeGreaterThan(0);
     expect(runs.runs.every((r) => r.jobKey === "reminders")).toBe(true);
     const theirs = new Set((await listJobRuns(outsider)).runs.map((r) => r.id));

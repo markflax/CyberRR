@@ -16,6 +16,7 @@ import { VENDOR_GRANTS } from "./grants/vendor";
 import { VENDOR_PORTAL_GRANTS } from "./grants/vendor-portal";
 import { AUDIT_ENGAGEMENT_GRANTS } from "./grants/audit-engagement";
 import { AUDITOR_PORTAL_GRANTS } from "./grants/auditor-portal";
+import { INTELLIGENCE_GRANTS } from "./grants/intelligence";
 
 /**
  * Authorization policy: one table, composed from per-domain files in `grants/` and exhaustively
@@ -100,6 +101,9 @@ export const PERMISSIONS = [
   "reporting.board.approve",
   "reporting.template.view",
   "reporting.template.manage",
+  "intelligence.alert.view",
+  "intelligence.alert.acknowledge",
+  "intelligence.alert.manage",
   "config.manage",
   "integration.manage",
   "integration.view",
@@ -190,7 +194,7 @@ export const ROLE_CLEARANCE: Record<RoleKey, Classification> = {
  */
 export const EXTERNAL_ROLES: readonly RoleKey[] = ["EXTERNAL_AUDITOR", "VENDOR_RESPONDENT"];
 
-const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, INVENTORY_GRANTS, VENDOR_GRANTS, VENDOR_PORTAL_GRANTS, AUDIT_ENGAGEMENT_GRANTS, AUDITOR_PORTAL_GRANTS, EVIDENCE_GRANTS, POLICY_GRANTS, CONTROL_GRANTS, FRAMEWORK_GRANTS, SOA_GRANTS, TEMPLATE_GRANTS, ENGAGEMENT_GRANTS, QUANT_GRANTS, FINDING_GRANTS, PLATFORM_GRANTS] as const;
+const DOMAIN_GRANTS = [RISK_GRANTS, EXCEPTION_GRANTS, INVENTORY_GRANTS, VENDOR_GRANTS, VENDOR_PORTAL_GRANTS, AUDIT_ENGAGEMENT_GRANTS, AUDITOR_PORTAL_GRANTS, EVIDENCE_GRANTS, POLICY_GRANTS, CONTROL_GRANTS, FRAMEWORK_GRANTS, SOA_GRANTS, TEMPLATE_GRANTS, ENGAGEMENT_GRANTS, QUANT_GRANTS, FINDING_GRANTS, INTELLIGENCE_GRANTS, PLATFORM_GRANTS] as const;
 
 export const ROLE_GRANTS: Record<RoleKey, Partial<Record<Permission, Scope>>> = Object.fromEntries(
   (Object.keys(ROLE_CLEARANCE) as RoleKey[]).map((role) => [role, Object.assign({}, ...DOMAIN_GRANTS.map((domain) => domain[role] ?? {}))]),

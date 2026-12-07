@@ -32,7 +32,7 @@ describe("board record rules", () => {
     expect(narrative.map((t) => t.summary)).toEqual(["Complete IAM rollout.", "Approve additional headcount."]);
     const posture = topics.find((t) => t.key === "enterprisePosture");
     expect(posture?.figures.some((f) => f.label === "Open risks" && f.value === "5")).toBe(true);
-    expect(topics.find((t) => t.key === "emergingThreats")?.unavailableReason).toMatch(/G33/);
+    expect(topics.find((t) => t.key === "emergingThreats")?.unavailableReason).toMatch(/intelligence metrics/);
   });
 
   it("keeps the default workflow definition in sync with the migration seed", () => {

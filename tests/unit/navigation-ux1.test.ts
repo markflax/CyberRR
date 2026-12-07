@@ -49,8 +49,9 @@ describe("UX1 navigation visibility", () => {
 
   it("hides Settings items from read-only users", () => {
     const readOnly = countNavLinks(ctx(["READ_ONLY_USER"]));
-    const admin = countNavLinks(ctx(["SYSTEM_ADMINISTRATOR"]));
-    expect(readOnly).toBeLessThan(admin);
+    const ciso = countNavLinks(ctx(["CISO"]));
+    expect(readOnly).toBeGreaterThan(40);
+    expect(ciso).toBeGreaterThan(readOnly);
     expect(SETTINGS_SECTION.items.filter((i) => visible(ctx(["READ_ONLY_USER"]), i))).toHaveLength(0);
   });
 

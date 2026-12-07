@@ -17,6 +17,7 @@ import {
   Scale,
   Settings,
   Shield,
+  Sparkles,
   Sun,
 } from "lucide-react";
 import type { NavSectionIcon } from "@/lib/navigation";
@@ -52,6 +53,7 @@ const SECTION_ICONS: Record<NavSectionIcon, LucideIcon> = {
   building: Building2,
   scale: Scale,
   landmark: Landmark,
+  sparkles: Sparkles,
   settings: Settings,
 };
 

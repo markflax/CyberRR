@@ -1,7 +1,7 @@
 import type { Permission } from "@/server/authz/permissions";
 
 /** Serializable section icon id (mapped to Lucide in the client shell). */
-export type NavSectionIcon = "home" | "shield" | "clipboard" | "building" | "scale" | "landmark" | "settings";
+export type NavSectionIcon = "home" | "shield" | "clipboard" | "building" | "scale" | "landmark" | "sparkles" | "settings";
 
 export type NavCountKey = "workApprovals" | "navApprovals" | "exceptionApprovals";
 
@@ -38,7 +38,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Executive Overview", href: "/reporting", enabled: true, permission: "dashboard.view" },
       { label: "Position Snapshots", href: "/snapshots", enabled: true, permission: "snapshot.view", showInTabs: false },
       { label: "Enterprise Risk Profile", href: "/risk-profile", enabled: false },
-      { label: "Emerging Risks", href: "/emerging-risks", enabled: false },
+      { label: "Emerging Risks", href: "/intelligence/emerging", enabled: true, permission: "intelligence.alert.view", showInTabs: false },
     ],
   },
   {
@@ -256,6 +256,33 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Position Snapshots", href: "/snapshots", enabled: true, permission: "snapshot.view", showInTabs: false },
       { label: "Audit History", href: "/audit", enabled: true, permission: "audit.view" },
       { label: "Incident Materiality", href: "/materiality", enabled: false },
+    ],
+  },
+  {
+    id: "intelligence",
+    label: "AI & Analytics",
+    icon: "sparkles",
+    items: [
+      {
+        label: "Intelligence",
+        href: "/intelligence",
+        enabled: true,
+        permission: "intelligence.alert.view",
+        children: [
+          { label: "Overview", href: "/intelligence", enabled: true, permission: "intelligence.alert.view" },
+          { label: "Emerging Risks", href: "/intelligence/emerging", enabled: true, permission: "intelligence.alert.view" },
+          { label: "Threat Intelligence", href: "/intelligence/threats", enabled: true, permission: "intelligence.alert.view" },
+          { label: "Executive Insights", href: "/intelligence/insights", enabled: true, permission: ["intelligence.alert.view", "reporting.snapshot.view"] },
+          { label: "AI Risk Analyst", href: "/intelligence/analyst", enabled: false },
+          { label: "Predictive Analytics", href: "/intelligence/forecasts", enabled: false },
+          { label: "Risk Correlation", href: "/intelligence/correlation", enabled: false },
+          { label: "Scenario Analysis", href: "/intelligence/scenarios", enabled: false },
+          { label: "Remediation Prioritization", href: "/intelligence/prioritization", enabled: false },
+          { label: "AI Recommendations", href: "/intelligence/recommendations", enabled: false },
+          { label: "AI Governance", href: "/intelligence/governance", enabled: false },
+          { label: "Model Configuration", href: "/intelligence/models", enabled: false },
+        ],
+      },
     ],
   },
 ];
