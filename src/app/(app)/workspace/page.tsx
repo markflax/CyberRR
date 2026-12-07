@@ -8,6 +8,7 @@ import { ENGAGEMENT_STATUS_LABEL } from "@/lib/engagement";
 import { REMEDIATION_STATUS_LABEL } from "@/lib/findings";
 import { MAPPING_DISCLAIMER } from "@/lib/frameworks";
 import { SOA_DISCLAIMER } from "@/lib/soa";
+import { isModuleEnabled } from "@/lib/modules";
 import { getContext } from "@/server/auth/session";
 import { can } from "@/server/authz/authorize";
 import { getMyWork, type getWorkspace } from "@/server/domains/workspace/service";
@@ -126,43 +127,45 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
                 </Table>
               )}
             </section>
-            <section data-testid="policy-approvals" aria-labelledby="policy-approvals-h">
-              <h3 id="policy-approvals-h" className="px-3 pb-1 text-xs font-semibold uppercase text-muted">
-                Policy steps waiting for my decision or escalated to me
-              </h3>
-              {work.approvals.policies.length === 0 ? (
-                <p className="px-3 text-muted">No policy step is waiting for you. Versions you submitted, wrote or own are not offered to you.</p>
-              ) : (
-                <Table headers={["Policy", "Step", "Submitted by", "Target", "Status"]}>
-                  {work.approvals.policies.map((p) => (
-                    <tr key={p.stepId} data-policy-approval={p.policyNumber} className="hover:bg-surface-2">
-                      <td className="td min-w-64">
-                        <Link className="hover:underline" href={`/policies/${p.policyNumber}?tab=versions`}>
-                          <span className="link font-mono text-xs">{p.policyNumber}</span> {p.title} <span className="text-muted">v{p.versionNumber}</span>
-                        </Link>
-                      </td>
-                      <td className="td">
-                        {p.step} <span className="text-muted">({p.stage})</span>
-                      </td>
-                      <td className="td">{p.submittedBy}</td>
-                      <td className="td whitespace-nowrap">
-                        {p.slaDueAt ? fmtDate(p.slaDueAt) : <span className="text-muted">No target</span>}
-                        {p.overdue && <Badge className={`ml-1 ${RATING_CLASS.CRITICAL}`}>Overdue</Badge>}
-                      </td>
-                      <td className="td">
-                        {p.escalated ? (
-                          <span className="text-muted">Escalated to you for follow-up{p.blocker ? `: ${p.blocker}` : ""}</span>
-                        ) : p.onBehalfOfName ? (
-                          <span>For your decision, on behalf of {p.onBehalfOfName}</span>
-                        ) : (
-                          <span>For your decision</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </Table>
-              )}
-            </section>
+            {isModuleEnabled("policy") && (
+              <section data-testid="policy-approvals" aria-labelledby="policy-approvals-h">
+                <h3 id="policy-approvals-h" className="px-3 pb-1 text-xs font-semibold uppercase text-muted">
+                  Policy steps waiting for my decision or escalated to me
+                </h3>
+                {work.approvals.policies.length === 0 ? (
+                  <p className="px-3 text-muted">No policy step is waiting for you. Versions you submitted, wrote or own are not offered to you.</p>
+                ) : (
+                  <Table headers={["Policy", "Step", "Submitted by", "Target", "Status"]}>
+                    {work.approvals.policies.map((p) => (
+                      <tr key={p.stepId} data-policy-approval={p.policyNumber} className="hover:bg-surface-2">
+                        <td className="td min-w-64">
+                          <Link className="hover:underline" href={`/policies/${p.policyNumber}?tab=versions`}>
+                            <span className="link font-mono text-xs">{p.policyNumber}</span> {p.title} <span className="text-muted">v{p.versionNumber}</span>
+                          </Link>
+                        </td>
+                        <td className="td">
+                          {p.step} <span className="text-muted">({p.stage})</span>
+                        </td>
+                        <td className="td">{p.submittedBy}</td>
+                        <td className="td whitespace-nowrap">
+                          {p.slaDueAt ? fmtDate(p.slaDueAt) : <span className="text-muted">No target</span>}
+                          {p.overdue && <Badge className={`ml-1 ${RATING_CLASS.CRITICAL}`}>Overdue</Badge>}
+                        </td>
+                        <td className="td">
+                          {p.escalated ? (
+                            <span className="text-muted">Escalated to you for follow-up{p.blocker ? `: ${p.blocker}` : ""}</span>
+                          ) : p.onBehalfOfName ? (
+                            <span>For your decision, on behalf of {p.onBehalfOfName}</span>
+                          ) : (
+                            <span>For your decision</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </Table>
+                )}
+              </section>
+            )}
             {work.approvals.mappings.length > 0 && (
               <section data-testid="mapping-approvals" aria-labelledby="mapping-approvals-h">
                 <h3 id="mapping-approvals-h" className="px-3 pb-1 text-xs font-semibold uppercase text-muted">
