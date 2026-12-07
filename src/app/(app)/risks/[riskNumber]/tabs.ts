@@ -1,3 +1,4 @@
+import { isModuleEnabled } from "@/lib/modules";
 import { defineRecordTabs } from "@/lib/record-tabs";
 
 export const RISK_TABS = defineRecordTabs([
@@ -10,3 +11,12 @@ export const RISK_TABS = defineRecordTabs([
   { key: "exceptions", label: "Exceptions", standard: "relationships" },
   { key: "activity", label: "Activity History", standard: "history" },
 ] as const);
+
+/** Tabs shown for the current ENABLED_MODULES configuration. */
+export function visibleRiskTabs() {
+  return RISK_TABS.filter((t) => {
+    if (t.key === "controls") return isModuleEnabled("control");
+    if (t.key === "inventory") return isModuleEnabled("inventory") || isModuleEnabled("vendor");
+    return true;
+  });
+}

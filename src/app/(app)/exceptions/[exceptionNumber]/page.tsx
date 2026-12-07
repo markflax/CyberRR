@@ -16,6 +16,7 @@ import { ExceptionRiskLinkForm, ExceptionRiskUnlink } from "@/components/Excepti
 import { ExceptionStepDecision } from "@/components/ExceptionStepDecision";
 import { Alert, AppetiteBadge, EmptyState, ExceptionStatusBadge, Field, Panel, Prose, RatingBadge, StatusBadge, ValidityBadge } from "@/components/ui";
 import { APPETITE_LABEL, fmtDate, fmtDateTime, label, type RatingKey } from "@/lib/format";
+import { isModuleEnabled } from "@/lib/modules";
 import { currentTab } from "@/lib/record-tabs";
 import { ExceptionDocumentKind } from "@/generated/prisma/enums";
 import { getContext } from "@/server/auth/session";
@@ -325,7 +326,9 @@ function OverviewTab({ ex, libraryPolicy }: { ex: ExceptionDetail; libraryPolicy
 }
 
 function ScopeTab({ ctx, ex }: { ctx: RequestContext; ex: ExceptionDetail }) {
+  const showInventoryAsset = isModuleEnabled("inventory");
   const flags = [ex.internetExposed && "Internet-exposed", ex.crownJewel && "Crown jewel", ex.privacyImpact && "Privacy implications", ex.soxRelevant && "SOX-relevant"].filter(Boolean);
+  const scopeHeaders = ["Kind", "Identifier", ...(showInventoryAsset ? ["Inventory asset"] : []), "Description", "In scope"];
   return (
     <div className="space-y-3">
       <Panel title="Characteristics">
@@ -335,13 +338,16 @@ function ScopeTab({ ctx, ex }: { ctx: RequestContext; ex: ExceptionDetail }) {
           <Field name="Category requirements">{ex.category.requirements.length ? ex.category.requirements.map(requirementLabel).join("; ") : "None"}</Field>
         </dl>
       </Panel>
-      <Panel title="Items in scope" actions="Recorded by identifier, with an inventory asset where one is linked">
+      <Panel
+        title="Items in scope"
+        actions={showInventoryAsset ? "Recorded by identifier, with an inventory asset where one is linked" : "Recorded by identifier"}
+      >
         {ex.scopeItems.length === 0 ? (
           <EmptyState title="No scope items recorded" />
         ) : (
           <table className="w-full border-collapse">
             <thead>
-              <tr>{["Kind", "Identifier", "Inventory asset", "Description", "In scope"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
+              <tr>{scopeHeaders.map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr>
             </thead>
             <tbody>
               {ex.scopeItems.map((i) => {
@@ -350,18 +356,20 @@ function ScopeTab({ ctx, ex }: { ctx: RequestContext; ex: ExceptionDetail }) {
                   <tr key={i.id}>
                     <td className="td">{label(i.kind)}</td>
                     <td className="td font-mono text-xs">{i.identifier}</td>
-                    <td className="td">
-                      {asset === null ? (
-                        <span className="text-muted">Not linked</span>
-                      ) : asset === "hidden" ? (
-                        <span className="text-muted">An asset you do not have access to</span>
-                      ) : (
-                        <Link className="link" href={`/inventory/assets/${asset.assetNumber}`}>
-                          {asset.assetNumber} · {asset.name}
-                          {asset.status === "RETIRED" ? " (retired)" : ""}
-                        </Link>
-                      )}
-                    </td>
+                    {showInventoryAsset && (
+                      <td className="td">
+                        {asset === null ? (
+                          <span className="text-muted">Not linked</span>
+                        ) : asset === "hidden" ? (
+                          <span className="text-muted">An asset you do not have access to</span>
+                        ) : (
+                          <Link className="link" href={`/inventory/assets/${asset.assetNumber}`}>
+                            {asset.assetNumber} · {asset.name}
+                            {asset.status === "RETIRED" ? " (retired)" : ""}
+                          </Link>
+                        )}
+                      </td>
+                    )}
                     <td className="td">{i.description ?? "—"}</td>
                     <td className="td">{i.excluded ? "Excluded" : "Included"}</td>
                   </tr>
@@ -497,7 +505,8 @@ async function RemediationTab({ ex, ctx }: { ex: ExceptionDetail; ctx: RequestCo
   const max = durationLimitDays(policy, ex.assessment?.residualRating ?? null, ex.category.maxDurationDays, ex.emergency);
   const terminal = ["REVOKED", "REJECTED", "WITHDRAWN", "CLOSED"].includes(ex.status);
   const canAdd = !terminal && can(ctx, "remediation.manage");
-  const actions = can(ctx, "finding.view") ? await listRemediationFor(ctx, { exceptionId: ex.id }) : null;
+  const actions =
+    isModuleEnabled("finding") && can(ctx, "finding.view") ? await listRemediationFor(ctx, { exceptionId: ex.id }) : null;
   return (
     <div className="space-y-3">
     <div className="grid gap-3 xl:grid-cols-2">
@@ -728,7 +737,7 @@ async function DocumentsTab({ ex, ctx }: { ex: ExceptionDetail; ctx: RequestCont
           />
         </Panel>
       )}
-      {workspace.can.add && can(ctx, "evidence.view") && (
+      {workspace.can.add && isModuleEnabled("evidence") && can(ctx, "evidence.view") && (
         <Panel title="Link existing evidence" actions="Reuse a document already in the evidence library">
           {candidates.length === 0 ? (
             <EmptyState title="No library documents can be linked here">Documents must be current, visible to you, and classified at or above this exception.</EmptyState>

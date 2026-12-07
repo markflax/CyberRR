@@ -5,6 +5,7 @@ import { AssessmentWizard } from "@/components/AssessmentWizard";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Alert, PageHeader } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
+import { isModuleEnabled } from "@/lib/modules";
 import { getContext } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
 import { submissionIssues } from "@/server/domains/assessment/rules";
@@ -67,6 +68,7 @@ export default async function AssessPage({ params }: { params: Promise<{ riskNum
         evidenceChoices={evidenceChoices}
         selectedEvidence={selectedEvidence}
         latestTests={latestTests}
+        linkControlTests={isModuleEnabled("control")}
         controlTestCheck={draft.controlTestCheck}
         factorKinds={ASSESSMENT_FACTOR_KINDS.map((kind) => ({ kind, label: FACTOR_KIND_LABEL[kind], hint: FACTOR_KIND_HINT[kind] }))}
         people={people}

@@ -1046,6 +1046,8 @@ These come from the repository rules:
   - integration: alerts respect visibility; acknowledgement is audited
 - Criteria: 1, 7.
 
+**G34–G41 (paused, ADR-056).** Platform phases G34 through G41 are paused while the delivered product scope is limited to the Risk Register and Exception Register. Code and plan text remain; work resumes only when the owner re-opens these phases or re-enables modules through `ENABLED_MODULES`.
+
 **G34. Risk correlation, duplicate detection and remediation prioritization**
 - Scope:
   - relationship graph built from the typed links (risks, assets, processes, vendors, controls, policies, exceptions, requirements, remediation, signals) through registry adapters, so it never shows hidden nodes

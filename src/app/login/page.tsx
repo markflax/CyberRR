@@ -4,6 +4,7 @@ import { LoginPanel } from "@/components/LoginPanel";
 import { roleLabel } from "@/lib/roles";
 import { devLoginEnabled, entraConfig } from "@/server/auth/config";
 import { getOptionalContext } from "@/server/auth/session";
+import { allModulesEnabled } from "@/lib/modules";
 import { getDb } from "@/server/db";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -11,7 +12,8 @@ export const dynamic = "force-dynamic";
 
 /** Only same-origin relative paths are accepted as a post-sign-in destination. */
 function safeCallback(value: string | undefined): string {
-  return value && value.startsWith("/") && !value.startsWith("//") && !value.includes("\\") ? value : "/dashboard";
+  const fallback = allModulesEnabled() ? "/dashboard" : "/home";
+  return value && value.startsWith("/") && !value.startsWith("//") && !value.includes("\\") ? value : fallback;
 }
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ callbackUrl?: string; error?: string }> }) {

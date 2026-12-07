@@ -222,6 +222,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
           </div>
         </Panel>
 
+        {work.acknowledgements && (
         <Panel title="Policy acknowledgements" actions={<span className="text-muted">{work.acknowledgements.length} requested</span>}>
           <div id="acknowledgements" data-testid="my-acknowledgements">
             {work.acknowledgements.length === 0 ? (
@@ -249,6 +250,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
             )}
           </div>
         </Panel>
+        )}
 
         {work.remediation && (
           <Panel
@@ -594,7 +596,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
           </Panel>
         )}
 
-        {(work.delegations.canDelegate || work.delegations.received.length > 0) && (
+        {work.delegations && (work.delegations.canDelegate || work.delegations.received.length > 0) && (
           <Panel title="Approval delegations">
             <div id="delegations" className="space-y-4 py-2" data-testid="my-delegations">
               <p className="px-3 text-muted">
@@ -623,7 +625,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   );
 }
 
-type DelegationRow = Awaited<ReturnType<typeof getMyWork>>["delegations"]["given"][number];
+type DelegationRow = NonNullable<Awaited<ReturnType<typeof getMyWork>>["delegations"]>["given"][number];
 
 function DelegationTable({ title, rows, other }: { title: string; rows: DelegationRow[]; other: "delegate" | "delegator" }) {
   return (

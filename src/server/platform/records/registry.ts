@@ -1,3 +1,4 @@
+import { isPathAllowedForEnabledModules, isRecordTypeEnabled } from "@/lib/modules";
 import { z } from "zod";
 import type { EvidenceSubjectType } from "@/generated/prisma/enums";
 import type { RequestContext } from "@/server/authz/authorize";
@@ -92,18 +93,23 @@ export function parseRecordRef(raw: unknown): RecordRef {
 /** The record, if the caller may see it. Otherwise, and for an unknown type, not found. */
 export async function findRecord(db: Db | Tx, ctx: RequestContext, raw: unknown): Promise<RecordHandle> {
   const ref = parseRecordRef(raw);
+  if (!isRecordTypeEnabled(ref.type)) throw notFound("Record");
   return adapterFor(ref.type).find(db, ctx, ref.id);
 }
 
 export async function canViewRecord(ctx: RequestContext, raw: unknown): Promise<boolean> {
   const parsed = recordRefSchema.safeParse(raw);
   if (!parsed.success) return false;
+  if (!isRecordTypeEnabled(parsed.data.type)) return false;
   return adapterFor(parsed.data.type).canView(ctx, parsed.data.id);
 }
 
 export async function listRelatedRecords(ctx: RequestContext, raw: unknown): Promise<RelatedRecords> {
   const ref = parseRecordRef(raw);
-  return adapterFor(ref.type).listRelated(ctx, ref.id);
+  const related = await adapterFor(ref.type).listRelated(ctx, ref.id);
+  const rows = related.rows.filter((r) => isRecordTypeEnabled(r.type) && isPathAllowedForEnabledModules(r.href));
+  const moduleOmitted = related.rows.length - rows.length;
+  return { rows, hidden: related.hidden + moduleOmitted };
 }
 
 export const SEARCH_LIMIT = 10;

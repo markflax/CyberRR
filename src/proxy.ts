@@ -1,3 +1,4 @@
+import { isPathAllowedForEnabledModules } from "@/lib/modules";
 import { getToken } from "next-auth/jwt";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -54,6 +55,15 @@ export async function proxy(request: NextRequest) {
       const login = new URL("/login", request.url);
       if (pathname !== "/") login.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
       return NextResponse.redirect(login);
+    }
+    if (!isPathAllowedForEnabledModules(pathname)) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json(
+          { error: { code: "NOT_FOUND", message: "This endpoint is not available.", correlationId } },
+          { status: 404, headers: { "x-correlation-id": correlationId } },
+        );
+      }
+      return NextResponse.rewrite(new URL("/not-found", request.url), { headers: { "x-correlation-id": correlationId } });
     }
   }
 

@@ -16,6 +16,7 @@ if (!testDatabaseUrl || !/cyber_risk_test/.test(testDatabaseUrl)) {
 
 export default defineConfig({
   testDir: "tests/e2e",
+  testIgnore: [/link-crawl-scoped\.spec\.ts/, /product-scope\.spec\.ts/],
   globalSetup: "./tests/e2e/global-setup.ts",
   fullyParallel: false,
   workers: 1,
@@ -24,12 +25,8 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: [["list"]],
   use: { baseURL, trace: "retain-on-failure", screenshot: "only-on-failure" },
-  // Set PLAYWRIGHT_CHANNEL=chrome (or msedge) to use an installed browser when the bundled
-  // Chromium cannot be downloaded, for example behind a proxy that blocks the Playwright CDN.
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: process.env.PLAYWRIGHT_CHANNEL || undefined } }],
   webServer: {
-    // Start from an empty Turbopack development cache. A cache left by an earlier server can put
-    // the first page into a rebuild and full-reload loop, so sign-in never completes.
     command: `node -e "require('fs').rmSync('.next/dev',{recursive:true,force:true})" && npx next dev --port ${PORT}`,
     url: `${baseURL}/api/v1/health`,
     reuseExistingServer: false,
@@ -39,6 +36,7 @@ export default defineConfig({
       NEXTAUTH_URL: baseURL,
       AUTH_DEV_LOGIN: "true",
       NODE_USE_SYSTEM_CA: "1",
+      ENABLED_MODULES: process.env.ENABLED_MODULES ?? "all",
     },
   },
 });

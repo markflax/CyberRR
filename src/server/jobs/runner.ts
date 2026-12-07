@@ -13,6 +13,7 @@ import { runReportSchedules } from "@/server/domains/report-builder/job";
 import { syncOrganizationConnectors } from "@/server/domains/integration/sync";
 import { runVendorMonitoringJobs } from "@/server/domains/vendor/monitoring/job";
 import { runAnalyticsAlerts } from "@/server/domains/intelligence/alerts/job";
+import { isJobEnabledForModules } from "@/lib/modules";
 import { collectWorkItems } from "./reminders";
 
 /**
@@ -127,6 +128,10 @@ export async function runJob(job: JobKey, options: RunOptions = {}): Promise<Org
     if (!definition) throw new Error(`Job ${job} is not installed. Run the database migrations.`);
     if (!definition.enabled) {
       log(`Job ${job} is disabled; nothing to do.`);
+      return [];
+    }
+    if (!isJobEnabledForModules(job)) {
+      log(`Job ${job} is not enabled for the current product modules; nothing to do.`);
       return [];
     }
     await closeAbandonedRuns(db, job, now);

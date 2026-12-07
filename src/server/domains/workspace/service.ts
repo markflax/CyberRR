@@ -1,3 +1,4 @@
+import { isModuleEnabled } from "@/lib/modules";
 import { can, requirePermission, type RequestContext } from "@/server/authz/authorize";
 import { listMyApprovals, listMyAssessments } from "@/server/domains/assessment/service";
 import { listMyDelegations } from "@/server/domains/delegation/service";
@@ -119,11 +120,11 @@ export type Workspace = Awaited<ReturnType<typeof getWorkspace>>;
 /** Approvals waiting across modules (same total as My Work's "to decide" headline). */
 export async function countMyWorkApprovalsToDecide(ctx: RequestContext, now: Date = new Date()) {
   const [risk, exceptionApprovals, policyApprovals, mappingApprovals, soaApprovals] = await Promise.all([
-    can(ctx, "risk.view") ? listMyApprovals(ctx, 1) : Promise.resolve(null),
-    listMyExceptionApprovalSteps(ctx),
-    listMyPolicyApprovals(ctx, now),
-    listMyMappingApprovals(ctx, now),
-    listMySoaApprovals(ctx, now),
+    isModuleEnabled("risk") && can(ctx, "risk.view") ? listMyApprovals(ctx, 1) : Promise.resolve(null),
+    isModuleEnabled("exception") ? listMyExceptionApprovalSteps(ctx) : Promise.resolve([]),
+    isModuleEnabled("policy") ? listMyPolicyApprovals(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("framework") ? listMyMappingApprovals(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("soa") ? listMySoaApprovals(ctx, now) : Promise.resolve([]),
   ]);
   return (
     (risk?.toDecide.total ?? 0) +
@@ -145,20 +146,20 @@ export async function countMyWorkApprovalsToDecide(ctx: RequestContext, now: Dat
  */
 export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
   const [risk, exceptionApprovals, policyApprovals, mappingApprovals, soaApprovals, exceptions, evidence, policyReviews, acknowledgements, findings, remediation, controlTests, engagementAssessments, delegations, notifications] = await Promise.all([
-    can(ctx, "risk.view") ? getWorkspace(ctx, now) : Promise.resolve(null),
-    listMyExceptionApprovalSteps(ctx),
-    listMyPolicyApprovals(ctx, now),
-    listMyMappingApprovals(ctx, now),
-    listMySoaApprovals(ctx, now),
-    listMyExceptionDeadlines(ctx, now, WORKSPACE_LIST_LIMIT),
-    listMyEvidenceDeadlines(ctx, now, WORKSPACE_LIST_LIMIT),
-    listMyPolicyReviews(ctx, now, WORKSPACE_LIST_LIMIT),
-    listMyAcknowledgements(ctx, now, WORKSPACE_LIST_LIMIT),
-    listMyFindings(ctx, WORKSPACE_LIST_LIMIT),
-    listMyRemediation(ctx, WORKSPACE_LIST_LIMIT, now),
-    listMyControlTests(ctx, WORKSPACE_LIST_LIMIT),
-    can(ctx, "engagement.view") ? listMyEngagementAssessments(ctx, WORKSPACE_LIST_LIMIT) : Promise.resolve([]),
-    listMyDelegations(ctx, now),
+    isModuleEnabled("risk") && can(ctx, "risk.view") ? getWorkspace(ctx, now) : Promise.resolve(null),
+    isModuleEnabled("exception") ? listMyExceptionApprovalSteps(ctx) : Promise.resolve([]),
+    isModuleEnabled("policy") ? listMyPolicyApprovals(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("framework") ? listMyMappingApprovals(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("soa") ? listMySoaApprovals(ctx, now) : Promise.resolve([]),
+    isModuleEnabled("exception") ? listMyExceptionDeadlines(ctx, now, WORKSPACE_LIST_LIMIT) : Promise.resolve(null),
+    isModuleEnabled("evidence") ? listMyEvidenceDeadlines(ctx, now, WORKSPACE_LIST_LIMIT) : Promise.resolve(null),
+    isModuleEnabled("policy") ? listMyPolicyReviews(ctx, now, WORKSPACE_LIST_LIMIT) : Promise.resolve(null),
+    isModuleEnabled("policy") ? listMyAcknowledgements(ctx, now, WORKSPACE_LIST_LIMIT) : Promise.resolve([]),
+    isModuleEnabled("finding") ? listMyFindings(ctx, WORKSPACE_LIST_LIMIT) : Promise.resolve(null),
+    isModuleEnabled("remediation") || isModuleEnabled("finding") ? listMyRemediation(ctx, WORKSPACE_LIST_LIMIT, now) : Promise.resolve(null),
+    isModuleEnabled("control") ? listMyControlTests(ctx, WORKSPACE_LIST_LIMIT) : Promise.resolve(null),
+    isModuleEnabled("engagement") && can(ctx, "engagement.view") ? listMyEngagementAssessments(ctx, WORKSPACE_LIST_LIMIT) : Promise.resolve(null),
+    isModuleEnabled("policy") ? listMyDelegations(ctx, now) : Promise.resolve(null),
     listMyNotifications(ctx, { show: "unread" }),
   ]);
   return {
@@ -180,15 +181,15 @@ export async function getMyWork(ctx: RequestContext, now: Date = new Date()) {
       mappings: mappingApprovals,
       soas: soaApprovals,
     },
-    exceptions: can(ctx, "exception.view") ? exceptions : null,
-    evidence: can(ctx, "evidence.view") ? evidence : null,
-    policyReviews: can(ctx, "policy.view") ? policyReviews : null,
-    acknowledgements,
-    findings: can(ctx, "finding.view") ? findings : null,
-    remediation: can(ctx, "finding.view") ? remediation : null,
-    controlTests: can(ctx, "control.test") || can(ctx, "control.reviewTest") ? controlTests : null,
-    engagementAssessments: can(ctx, "engagement.view") ? engagementAssessments : null,
-    delegations,
+    exceptions: isModuleEnabled("exception") && can(ctx, "exception.view") ? exceptions : null,
+    evidence: isModuleEnabled("evidence") && can(ctx, "evidence.view") ? evidence : null,
+    policyReviews: isModuleEnabled("policy") && can(ctx, "policy.view") ? policyReviews : null,
+    acknowledgements: isModuleEnabled("policy") ? acknowledgements : null,
+    findings: isModuleEnabled("finding") && can(ctx, "finding.view") ? findings : null,
+    remediation: isModuleEnabled("finding") && can(ctx, "finding.view") ? remediation : null,
+    controlTests: isModuleEnabled("control") && (can(ctx, "control.test") || can(ctx, "control.reviewTest")) ? controlTests : null,
+    engagementAssessments: isModuleEnabled("engagement") && can(ctx, "engagement.view") ? engagementAssessments : null,
+    delegations: isModuleEnabled("policy") ? delegations : null,
     notifications: { unread: notifications.unread, rows: notifications.rows.slice(0, 5) },
   };
 }

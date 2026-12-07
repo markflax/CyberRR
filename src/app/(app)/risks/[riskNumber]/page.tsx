@@ -28,7 +28,8 @@ import { scoreIfComplete } from "@/server/domains/scoring/engine";
 import { loadScoringDefinition } from "@/server/domains/scoring/repository";
 import { ASSESSABLE_STATES } from "@/server/domains/workflow/lifecycle";
 import { listRecordTimeline } from "@/server/platform/comments/service";
-import { RISK_TABS } from "./tabs";
+import { isModuleEnabled } from "@/lib/modules";
+import { visibleRiskTabs } from "./tabs";
 
 type Props = { params: Promise<{ riskNumber: string }>; searchParams: Promise<{ tab?: string; submitted?: string }> };
 
@@ -50,7 +51,8 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
   const { riskNumber } = await params;
   const { tab: tabParam, submitted } = await searchParams;
   const { ctx, risk } = await load(riskNumber);
-  const tab = currentTab(RISK_TABS, tabParam);
+  const tabs = visibleRiskTabs();
+  const tab = currentTab(tabs, tabParam);
 
   const openAssessment = risk.assessments.find((a) => a.status === "DRAFT" || a.status === "SUBMITTED");
   const current = risk.assessments.find((a) => a.id === risk.currentAssessmentId) ?? null;
@@ -149,7 +151,7 @@ export default async function RiskDetailPage({ params, searchParams }: Props) {
         <StageCard title="Target" note="After planned treatment · estimate" l={risk.targetLikelihood} i={risk.targetImpact} score={risk.targetScore} rating={risk.targetRating} />
       </section>
 
-      <RecordTabs label="Risk sections" tabs={RISK_TABS} current={tab} basePath={`/risks/${risk.riskNumber}`} />
+      <RecordTabs label="Risk sections" tabs={tabs} current={tab} basePath={`/risks/${risk.riskNumber}`} />
 
       {tab === "overview" && <OverviewTab risk={risk} appetiteExplanation={appetite.explanation} />}
       {tab === "assessment" && <AssessmentTab risk={risk} current={current} organizationId={ctx.organizationId} />}
@@ -393,13 +395,13 @@ function ControlsTab({ risk, current }: { risk: RiskDetail; current: RiskDetail[
             const e = evaluated.get(control.id);
             return (
               <tr key={control.id}>
-                <td className="td"><Link className="link font-mono text-xs" href={`/controls/${control.controlCode}`}>{control.controlCode}</Link> {control.name}</td>
+                <td className="td"><span className="font-mono text-xs">{control.controlCode}</span> {control.name}</td>
                 <td className="td whitespace-nowrap">{label(control.nature)} · {label(control.automation)}</td>
                 <td className="td">{control.owner?.name ?? "—"}</td>
                 <td className="td">{e ? <StatusBadge value={e.designEffectiveness} /> : <span className="text-muted">Not evaluated</span>}</td>
                 <td className="td">{e ? <StatusBadge value={e.operatingEffectiveness} /> : <span className="text-muted">Not evaluated</span>}</td>
                 <td className="td">
-                  {e?.evidence && <Link className="link font-mono text-xs" href={`/evidence/${e.evidence.evidenceNumber}`}>{e.evidence.evidenceNumber}</Link>}
+                  {e?.evidence && <span className="font-mono text-xs">{e.evidence.evidenceNumber}</span>}
                   {e?.evidence && e.evidenceReference && " · "}
                   {e?.evidenceReference}
                   {!e?.evidence && !e?.evidenceReference && <span className="text-muted">None identified</span>}
@@ -569,8 +571,8 @@ async function ExceptionsTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestCont
 }
 
 async function InventoryTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestContext }) {
-  const showInventory = hasPermission(ctx, "inventory.view");
-  const showVendors = hasPermission(ctx, "vendor.view");
+  const showInventory = isModuleEnabled("inventory") && hasPermission(ctx, "inventory.view");
+  const showVendors = isModuleEnabled("vendor") && hasPermission(ctx, "vendor.view");
   if (!showInventory && !showVendors) return <Alert tone="info">Your role does not include viewing linked inventory or vendors.</Alert>;
   const [{ assets, processes, canEdit }, choices, vendors, vendorChoices] = await Promise.all([
     showInventory ? listRiskInventory(ctx, risk.id) : Promise.resolve({ assets: { rows: [], hidden: 0 }, processes: { rows: [], hidden: 0 }, canEdit: false }),
@@ -602,7 +604,9 @@ async function InventoryTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestConte
             <tbody>
               {assets.rows.map((a) => (
                 <tr key={a.id}>
-                  <td className="td font-mono text-xs"><Link className="link" href={`/inventory/assets/${a.assetNumber}`}>{a.assetNumber}</Link></td>
+                  <td className="td font-mono text-xs">
+                    <Link className="link" href={`/inventory/assets/${a.assetNumber}`}>{a.assetNumber}</Link>
+                  </td>
                   <td className="td">{a.name} {a.crownJewel && <CrownJewelBadge />}</td>
                   <td className="td">{label(a.kind)}</td>
                   <td className="td">{a.dataClassification ? label(a.dataClassification) : <span className="text-muted">Not recorded</span>}</td>
@@ -630,7 +634,9 @@ async function InventoryTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestConte
             <tbody>
               {processes.rows.map((p) => (
                 <tr key={p.id}>
-                  <td className="td font-mono text-xs"><Link className="link" href={`/inventory/processes/${p.processNumber}`}>{p.processNumber}</Link></td>
+                  <td className="td font-mono text-xs">
+                    <Link className="link" href={`/inventory/processes/${p.processNumber}`}>{p.processNumber}</Link>
+                  </td>
                   <td className="td">{p.name} {p.crownJewel && <CrownJewelBadge />}</td>
                   <td className="td">{p.criticality ? label(p.criticality) : <span className="text-muted">Not recorded</span>}</td>
                   <td className="td"><StatusBadge value={p.status} /></td>
@@ -658,7 +664,9 @@ async function InventoryTab({ risk, ctx }: { risk: RiskDetail; ctx: RequestConte
             <tbody>
               {vendors.rows.map((v) => (
                 <tr key={v.id}>
-                  <td className="td font-mono text-xs"><Link className="link" href={`/vendors/inventory/${v.vendorNumber}`}>{v.vendorNumber}</Link></td>
+                  <td className="td font-mono text-xs">
+                    <Link className="link" href={`/vendors/inventory/${v.vendorNumber}`}>{v.vendorNumber}</Link>
+                  </td>
                   <td className="td">{v.legalName}</td>
                   <td className="td">{vendorCategoryLabel(v.category)}</td>
                   <td className="td"><StatusBadge value={v.lifecycleStatus} /></td>
