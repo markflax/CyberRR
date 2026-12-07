@@ -594,3 +594,15 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 - Rate limiting for the public accept endpoint is in-process only; production should place a
   reverse proxy limit in front of `/api/v1/auditor-portal/accept`.
 - Engagement and request registers have no saved views or CSV export yet.
+
+## Report builder and scheduled reports (G32)
+
+- Five register datasets are available (risks, exceptions, findings, vendors, controls). Metrics,
+  snapshots and cross-domain blends are not user-composable; use reporting snapshots (G27) for
+  period positions.
+- PowerPoint export is not built; deferred by decision M9.
+- Scheduled report email uses `REPORT_EMAIL_ENABLED`, which stays off until outbound notification
+  approval (M10). Delivery is in-app only: completed runs appear on `/reporting/scheduled`.
+- The `report_schedules` job is disabled unless `REPORT_SCHEDULE_ENABLED` is `true`.
+- Grouping is column sort only; pivot tables and charts are not built.
+- PDF export uses printable HTML and the browser's print or "save as PDF"; no server-side PDF.

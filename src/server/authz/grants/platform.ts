@@ -27,6 +27,8 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
     "reporting.board.view": "any",
     "reporting.board.prepare": "any",
     "reporting.board.approve": "any",
+    "reporting.template.view": "any",
+    "reporting.template.manage": "any",
     "job.view": "any",
     "integration.view": "any",
   },
@@ -41,12 +43,15 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
     "reporting.board.view": "any",
     "reporting.board.prepare": "any",
     "reporting.board.approve": "any",
+    "reporting.template.view": "any",
+    "reporting.template.manage": "any",
     "job.view": "any",
     "integration.view": "any",
   },
   SECURITY_ANALYST: {
     "dashboard.view": "any",
     "reporting.snapshot.view": "any",
+    "reporting.template.view": "any",
   },
   BUSINESS_RISK_OWNER: {
     "dashboard.view": "any",
@@ -64,6 +69,7 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
     "dashboard.view": "any",
     "audit.view": "any",
     "reporting.snapshot.view": "any",
+    "reporting.template.view": "any",
   },
   INTERNAL_AUDITOR: {
     "dashboard.view": "any",
@@ -71,12 +77,14 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
     "integration.view": "any",
     "reporting.snapshot.view": "any",
     "reporting.board.view": "any",
+    "reporting.template.view": "any",
   },
   COMPLIANCE_MANAGER: {
     "dashboard.view": "any",
     "audit.view": "any",
     "reporting.snapshot.view": "any",
     "reporting.board.view": "any",
+    "reporting.template.view": "any",
   },
   LEGAL_REVIEWER: {
     "dashboard.view": "any",
@@ -89,6 +97,7 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
     "reporting.snapshot.view": "any",
     "reporting.board.view": "any",
     "reporting.board.approve": "any",
+    "reporting.template.view": "any",
   },
   BOARD_VIEWER: {
     "reporting.board.view": "any",
@@ -97,6 +106,7 @@ export const PLATFORM_GRANTS: Partial<Record<RoleKey, Grants<PlatformPermission>
     "dashboard.view": "any",
     "reporting.snapshot.view": "any",
     "reporting.board.view": "any",
+    "reporting.template.view": "any",
   },
   CONTROL_TESTER: { "dashboard.view": "any" },
   VENDOR_MANAGER: { "dashboard.view": "any" },

@@ -58,7 +58,7 @@ describe("findings permissions", () => {
       "remediation.manage",
       "remediation.validate",
     ]);
-    expect(PERMISSIONS).toHaveLength(107);
+    expect(PERMISSIONS).toHaveLength(109);
   });
 
   it("gives management and validation to the remediation leads only", () => {

@@ -136,6 +136,7 @@ import { commitImport, dryRunImport } from "@/server/domains/risk/import";
 import { viewPath } from "@/server/domains/savedview/rules";
 import { createSavedView, deleteSavedView } from "@/server/domains/savedview/service";
 import { captureReportSnapshot } from "@/server/domains/reporting/service";
+import { createReportSchedule, createReportTemplate, updateReportTemplate } from "@/server/domains/report-builder/service";
 import {
   createBoardRecord,
   decideBoardStep,
@@ -486,6 +487,73 @@ export async function captureReportSnapshotAction(input: { label: string; period
   const result = await run((ctx) => captureReportSnapshot(ctx, input));
   if (result.ok) revalidatePath("/reporting/snapshots");
   return result;
+}
+
+export async function saveReportTemplateAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const body = formObject(formData);
+  let definition: unknown;
+  try {
+    definition = JSON.parse(String(body.definition ?? "{}"));
+  } catch {
+    return { message: "The report definition could not be read. Reload and try again.", issues: [] };
+  }
+  const result = await run((ctx) =>
+    createReportTemplate(ctx, {
+      name: body.name,
+      description: body.description ?? "",
+      datasetKey: body.datasetKey,
+      definition,
+    }),
+  );
+  if (result.ok) {
+    revalidatePath("/reporting/builder");
+    return null;
+  }
+  return { message: result.message, issues: result.issues };
+}
+
+export async function updateReportTemplateAction(templateId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const body = formObject(formData);
+  let definition: unknown;
+  try {
+    definition = JSON.parse(String(body.definition ?? "{}"));
+  } catch {
+    return { message: "The report definition could not be read. Reload and try again.", issues: [] };
+  }
+  const result = await run((ctx) =>
+    updateReportTemplate(ctx, templateId, {
+      name: body.name,
+      description: body.description ?? "",
+      datasetKey: body.datasetKey,
+      definition,
+      rowVersion: Number(body.rowVersion),
+    }),
+  );
+  if (result.ok) {
+    revalidatePath("/reporting/builder");
+    return null;
+  }
+  return { message: result.message, issues: result.issues };
+}
+
+export async function createReportScheduleAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const body = formObject(formData);
+  const recipientIds = formData.getAll("recipientIds").map(String).filter(Boolean);
+  const result = await run((ctx) =>
+    createReportSchedule(ctx, {
+      title: body.title,
+      templateId: body.templateId,
+      frequency: body.frequency,
+      firstRunOn: body.firstRunOn,
+      recipientIds,
+      enabled: body.enabled !== "false",
+    }),
+  );
+  if (result.ok) {
+    revalidatePath("/reporting/scheduled");
+    return null;
+  }
+  return { message: result.message, issues: result.issues };
 }
 
 export async function createBoardRecordAction(_prev: ActionResult<unknown> | null, formData: FormData): Promise<ActionResult<{ boardNumber: string }>> {

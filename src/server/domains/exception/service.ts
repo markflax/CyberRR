@@ -2420,3 +2420,26 @@ export async function listExceptionsForEvidence(ctx: RequestContext, limit = 300
   });
   return rows.filter((ex) => canOnException(ctx, "exception.edit", ex)).map((ex) => ({ id: ex.id, exceptionNumber: ex.exceptionNumber, title: ex.title, classification: ex.classification }));
 }
+
+/** Printable exception summary (G32 / E6). Requires exception.export; audited as print. */
+export async function getExceptionPrint(ctx: RequestContext, exceptionNumber: string, now: Date = new Date()) {
+  requirePermission(ctx, "exception.export");
+  const ex = await getExceptionByNumber(ctx, exceptionNumber);
+  const today = todayUtc(now);
+  const printedEffective = effectiveStatus(ex, today);
+  await getDb().$transaction((tx) =>
+    recordAudit(tx, ctx, {
+      action: "exception.printed",
+      recordType: "Exception",
+      recordId: ex.id,
+      recordLabel: ex.exceptionNumber,
+      newValues: {
+        format: "print",
+        effectiveStatus: printedEffective,
+        generatedAt: now.toISOString(),
+        filters: { exceptionNumber: ex.exceptionNumber },
+      },
+    }),
+  );
+  return { exception: ex, effectiveStatus: printedEffective, printedAt: now.toISOString() };
+}

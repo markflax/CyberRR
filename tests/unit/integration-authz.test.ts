@@ -16,7 +16,7 @@ const ctx = (roles: RequestContext["roles"]): RequestContext => ({
 describe("integration.view (G20)", () => {
   it("remains in the permission table after G21", () => {
     expect(PERMISSIONS).toContain("integration.view");
-    expect(PERMISSIONS).toHaveLength(107);
+    expect(PERMISSIONS).toHaveLength(109);
   });
 
   it("is granted to administrators, risk leads and internal audit", () => {
