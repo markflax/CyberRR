@@ -14,6 +14,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // exceljs pulls unzipper; patched unzipper 0.12.x optionally requires @aws-sdk/client-s3 for S3
+  // streaming (unused here). Keep both external so Turbopack does not resolve that path.
+  serverExternalPackages: ["exceljs", "unzipper"],
   // src/proxy.ts runs on every request, so Next.js buffers each request body up to this size and
   // silently truncates beyond it. It must cover the largest evidence upload (10 MB file plus
   // multipart framing) or a valid upload would arrive cut short. The upload route enforces its own limit.
