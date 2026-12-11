@@ -25,6 +25,7 @@ updates:
       - dependency-name: react-dom
         update-types:
           - version-update:semver-major
+      # Revisit when eslint-config-next declares peer support for ESLint 10.
       - dependency-name: eslint
         update-types:
           - version-update:semver-major

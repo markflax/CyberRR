@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { csvCell } from "@/server/csv";
 import { REPORT_DATASET_KEYS } from "@/server/platform/reporting/datasets/registry";
-import { reportRowsToCsv } from "@/server/domains/report-builder/export";
+import { Readable } from "node:stream";
+import ExcelJS from "exceljs";
+import { reportRowsToCsv, reportRowsToXlsx } from "@/server/domains/report-builder/export";
 import { can } from "@/server/authz/authorize";
 import { PERMISSIONS, ROLE_GRANTS } from "@/server/authz/permissions";
 import { RoleKey } from "@/generated/prisma/enums";
@@ -9,6 +11,24 @@ import { RoleKey } from "@/generated/prisma/enums";
 describe("G32 report builder", () => {
   it("matches registered dataset keys to the database check constraint", () => {
     expect([...REPORT_DATASET_KEYS].sort()).toEqual(["controls", "exceptions", "findings", "risks", "vendors"]);
+  });
+
+  it("round-trips risk-like rows through exceljs xlsx write and read", async () => {
+    const header = ["Risk ID", "Title", "Residual score"];
+    const rows = [{ riskId: "CYB-2026-0001", title: "Phishing awareness", residualScore: 12 }];
+    const columnKeys = ["riskId", "title", "residualScore"];
+    const buffer = await reportRowsToXlsx(header, rows, columnKeys, "Risks");
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.read(Readable.from(buffer));
+    const sheet = book.getWorksheet("Risks");
+    expect(sheet).toBeDefined();
+    expect(sheet!.rowCount).toBe(2);
+    expect(sheet!.getRow(1).getCell(1).value).toBe("Risk ID");
+    expect(sheet!.getRow(1).getCell(2).value).toBe("Title");
+    expect(sheet!.getRow(1).getCell(3).value).toBe("Residual score");
+    expect(sheet!.getRow(2).getCell(1).value).toBe("CYB-2026-0001");
+    expect(sheet!.getRow(2).getCell(2).value).toBe("Phishing awareness");
+    expect(sheet!.getRow(2).getCell(3).value).toBe(12);
   });
 
   it("neutralizes formula injection in CSV exports", () => {

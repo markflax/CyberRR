@@ -510,15 +510,6 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 - Tested in Chrome on a desktop only.
 - No container image and no backup procedure.
 - CI runs on GitHub (`.github/workflows/ci.yml`; see TESTING.md).
-- **Accepted risk (product owner, 3 December 2026):** `npm audit` reports three high-severity
-  advisories in the Prisma toolchain (`prisma` and `@prisma/config`, through `effect`
-  <= 3.22.0, advisory GHSA-7589-6fvf-x4pw, a ReDoS in the compiled regex of
-  `Schema.TemplateLiteral`). They are accepted for now. The only fix npm offers is a breaking
-  downgrade to Prisma 6.12.0, which has not been taken and is a separate decision. Whether the
-  advisory is reachable through this application's use of Prisma has not been assessed. CI fails
-  on critical advisories in production dependencies and reports the highs without failing.
-  Revisit when a Prisma 7 release depends on a fixed `effect`, or when the downgrade is decided.
-
 ## Research
 
 - [RESEARCH_AND_BENCHMARKS.md](RESEARCH_AND_BENCHMARKS.md) and
@@ -535,8 +526,15 @@ administrator, Entra ID sign-in is untested, no security scanning, no independen
 - Browser tests need an installed Chrome or Edge (`PLAYWRIGHT_CHANNEL`).
 - The `pg` driver emits a deprecation warning about concurrent queries during tests; not
   investigated.
-- ESLint 9 is reported as deprecated by npm.
+- ESLint 9 is pinned below 10 because `eslint-config-next` does not yet declare peer support for
+  ESLint 10; npm may still report ESLint 9 as past its support window.
 - TLS interception on the build machine required `NODE_USE_SYSTEM_CA=1`.
+- **npm deprecation noise (exceljs transitive tree):** `exceljs@4.4.0` still pulls deprecated
+  packages we cannot remove without replacing exceljs: `lodash.isequal` (via `fast-csv`),
+  `fstream` and `rimraf@2` (via `unzipper` reading paths), and `inflight` plus `glob@7` (via
+  `rimraf@2`, which needs the glob 7 API so we do not override it). `uuid` and direct `glob`
+  advisories under exceljs are addressed with targeted `package.json` overrides; see the dependency
+  hygiene PR for details.
 
 ## Control testing and deficiencies (G12)
 
